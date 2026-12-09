@@ -5675,6 +5675,321 @@ app.post('/api/backup/restore-r2', (req, res) => {
   }
 });
 
+/* ── SELLER OS v2: Gemini Vision Auto-Cataloging & Edge Static Feed + Media Cache Publishing ── */
+const SELLER_OS_FEEDS_DIR = path.resolve(__dirname, 'data', 'seller-os-feeds');
+const SELLER_OS_MEDIA_DIR = path.resolve(__dirname, 'data', 'r2-mirror', 'media');
+const VALID_SELLER_OS_FEEDS = new Set(['arutemika-export.json', 'b2b-catalog.json', 'd2c-catalog.json']);
+const VALID_MEDIA_KEY_RE = /^[a-f0-9]{16,32}\.(jpg|jpeg|png|webp)$/;
+const sellerOsFeedsMemory = new Map();
+const ALLOWED_VISION_IMAGE_HOSTS = new Set([
+  'lh3.googleusercontent.com',
+  'drive.google.com',
+  'firebasestorage.googleapis.com',
+  'storage.googleapis.com',
+]);
+
+async function resolveSafeImageBuffer(coverUrl) {
+  if (!coverUrl || typeof coverUrl !== 'string') return null;
+  const trimmed = coverUrl.trim();
+  const dataUriMatch = trimmed.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (dataUriMatch) {
+    const mimeType = dataUriMatch[1] === 'image/jpg' ? 'image/jpeg' : dataUriMatch[1];
+    return { mimeType, buffer: Buffer.from(dataUriMatch[2], 'base64') };
+  }
+  if (trimmed.startsWith('/uploads/')) {
+    const uploadsBase = path.resolve(__dirname, 'uploads');
+    const resolved = path.resolve(__dirname, trimmed.replace(/^\/+/, ''));
+    if (resolved.startsWith(uploadsBase + path.sep) && fs.existsSync(resolved)) {
+      const ext = path.extname(resolved).toLowerCase();
+      const mimeType = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+      return { mimeType, buffer: fs.readFileSync(resolved) };
+    }
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || !ALLOWED_VISION_IMAGE_HOSTS.has(parsed.hostname.toLowerCase())) {
+      return null;
+    }
+    const resp = await fetch(parsed.toString(), { signal: AbortSignal.timeout(5000) });
+    if (!resp.ok) return null;
+    const ct = (resp.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
+    if (!ct.startsWith('image/')) return null;
+    const buf = Buffer.from(await resp.arrayBuffer());
+    if (buf.byteLength > 6 * 1024 * 1024) return null;
+    return { mimeType: ct, buffer: buf };
+  } catch {
+    return null;
+  }
+}
+
+async function resolveSafeVisionImagePart(coverUrl) {
+  const resolved = await resolveSafeImageBuffer(coverUrl);
+  if (!resolved) return null;
+  return { inlineData: { mimeType: resolved.mimeType, data: resolved.buffer.toString('base64') } };
+}
+
+async function mirrorImageToEdgeCache(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  if (rawUrl.startsWith('/api/seller-os/media/')) return rawUrl;
+  const resolved = await resolveSafeImageBuffer(rawUrl);
+  if (!resolved) return null;
+  const ext = resolved.mimeType.includes('png') ? 'png' : resolved.mimeType.includes('webp') ? 'webp' : 'jpg';
+  const hash = createHash('sha256').update(rawUrl).update(resolved.buffer.subarray(0, 512)).digest('hex').slice(0, 20);
+  const filename = `${hash}.${ext}`;
+  if (!VALID_MEDIA_KEY_RE.test(filename)) return null;
+  fs.mkdirSync(SELLER_OS_MEDIA_DIR, { recursive: true });
+  const targetPath = path.resolve(SELLER_OS_MEDIA_DIR, filename);
+  if (!targetPath.startsWith(SELLER_OS_MEDIA_DIR + path.sep)) return null;
+  if (!fs.existsSync(targetPath)) {
+    fs.writeFileSync(targetPath, resolved.buffer);
+  }
+  return `/api/seller-os/media/${filename}`;
+}
+
+app.post('/api/seller-os/ai-autofill', async (req, res) => {
+  const ai = getGeminiAI();
+  if (!ai) {
+    return res.status(503).json({ ok: false, error: 'GEMINI_API_KEY is not configured on the server.' });
+  }
+  const inputItems = Array.isArray(req.body?.items) ? req.body.items.slice(0, 12) : [];
+  if (inputItems.length === 0) {
+    return res.status(400).json({ ok: false, error: 'No staged items provided for Gemini Vision auto-fill.' });
+  }
+
+  try {
+    const enriched = [];
+    for (const item of inputItems) {
+      const imgPart = await resolveSafeVisionImagePart(item.coverUrl);
+      const isAru = Boolean(item.arutemikaTarget);
+      const prompt = [
+        `Inspect this product photo and filename (${item.filename || item.sku}) for HANDS & HEAD merchandising.`,
+        isAru
+          ? 'Target channel is Arutemika (arutemika.com): Independent Real Leather Exporter — Tech by HANDS & HEAD. NEVER include RAWx. Focus on full-grain leather grade, MOLD #, FOB USD price, and 7-10 day sample lead time.'
+          : 'Populate luxury export leather goods or 280 GSM RAWx streetwear catalog attributes.',
+      ].join(' ');
+
+      const parts = imgPart ? [imgPart, { text: prompt }] : [{ text: prompt }];
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: [{ role: 'user', parts }],
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              commercialTitle: { type: Type.STRING },
+              seoHandle: { type: Type.STRING },
+              category: { type: Type.STRING },
+              materialSpec: { type: Type.STRING },
+              leatherGrade: { type: Type.STRING },
+              suggestedSku: { type: Type.STRING },
+              moldNumber: { type: Type.STRING },
+              suggestedBdt: { type: Type.NUMBER },
+              suggestedFobUsd: { type: Type.NUMBER },
+            },
+            required: ['commercialTitle', 'seoHandle', 'category', 'materialSpec', 'suggestedSku'],
+          },
+        },
+      });
+      const parsed = JSON.parse(response.text || '{}');
+      enriched.push({ id: item.id, ...parsed });
+    }
+    return res.json({ ok: true, items: enriched });
+  } catch (err) {
+    console.error('Gemini Vision Seller OS error:', err);
+    return res.status(502).json({ ok: false, error: err?.message || 'Gemini Vision generation failed.' });
+  }
+});
+
+function compileSellerOsFeeds(products, mediaUrlMap = new Map()) {
+  const list = Array.isArray(products) ? products : [];
+  const generatedAt = new Date().toISOString();
+  const resolveImages = (angles) =>
+    (Array.isArray(angles) ? angles : []).map((a) => {
+      const raw = String(a?.thumbnailUrl || a?.driveUrl || '');
+      return mediaUrlMap.get(raw) || raw;
+    }).filter(Boolean);
+
+  const arutemikaItems = list
+    .filter((p) => p?.channels?.arutemika)
+    .map((p) => ({
+      id: p.id,
+      sku: p.sku,
+      moldNumber: p.moldNumber || `MOLD-${String(p.sku || '01').slice(-3)}`,
+      title: String(p.title || '').replace(/\brawx\b/gi, '').trim(),
+      handle: p.handle,
+      category: p.category || 'Real Leather Goods',
+      leatherGrade: p.leatherGrade || p.materialSpec || 'Full-Grain Vegetable-Tanned Cowhide',
+      sampleLeadTime: p.sampleLeadTime || '7-10 days',
+      fobPriceUsd: Number(p.fobPriceUsd || 22),
+      fobPort: 'Chattogram / Dhaka',
+      moq: Number(p.moq || 100),
+      images: resolveImages(p.angles),
+      entity: 'Arutemika',
+      technologyProvider: 'HANDS & HEAD',
+      note: 'Independent Real Leather Exporter — Tech by HANDS & HEAD',
+    }));
+
+  const b2bItems = list.filter((p) => p?.channels?.b2b).map((p) => ({
+    ...p,
+    images: resolveImages(p.angles),
+  }));
+  const b2bFeed = {
+    brand: 'HANDS & HEAD',
+    domain: 'b2b.handsandhead.com',
+    generatedAt,
+    row01Manufacturing: b2bItems.filter((p) => p.b2bRow !== 'ROW_03_RAWX_HOOK'),
+    row03RawxHook: b2bItems
+      .filter((p) => p.b2bRow === 'ROW_03_RAWX_HOOK' && !p?.channels?.arutemika)
+      .map((p) => ({ ...p, brandTag: 'RAWx' })),
+  };
+
+  const d2cFeed = {
+    brand: 'HANDS & HEAD',
+    domain: 'd2c.handsandhead.com',
+    generatedAt,
+    count: list.filter((p) => p?.channels?.d2c).length,
+    items: list
+      .filter((p) => p?.channels?.d2c)
+      .map((p) => ({
+        id: p.id,
+        sku: p.sku,
+        title: p.title,
+        handle: p.handle,
+        category: p.category,
+        priceBdt: Number(p.retailPriceBdt || 0),
+        currency: 'BDT',
+        stock: Number(p.stock || 0),
+        materialSpec: p.materialSpec,
+        variants: p.variants || [],
+        images: resolveImages(p.angles),
+      })),
+  };
+
+  return {
+    'arutemika-export.json': {
+      entity: 'Arutemika',
+      domain: 'arutemika.com',
+      relationship: 'Independent Real Leather Exporter — Tech by HANDS & HEAD',
+      generatedAt,
+      count: arutemikaItems.length,
+      items: arutemikaItems,
+    },
+    'b2b-catalog.json': b2bFeed,
+    'd2c-catalog.json': d2cFeed,
+  };
+}
+
+app.get('/api/seller-os/media/:filename', (req, res) => {
+  const filename = String(req.params.filename || '').trim();
+  if (!VALID_MEDIA_KEY_RE.test(filename)) {
+    return res.status(400).json({ ok: false, error: 'Invalid cached media key.' });
+  }
+  const resolved = path.resolve(SELLER_OS_MEDIA_DIR, filename);
+  if (!resolved.startsWith(SELLER_OS_MEDIA_DIR + path.sep) || !fs.existsSync(resolved)) {
+    return res.status(404).json({ ok: false, error: 'Cached media not found.' });
+  }
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  return res.sendFile(resolved);
+});
+
+app.post('/api/seller-os/publish', async (req, res) => {
+  try {
+    const products = Array.isArray(req.body?.products) ? req.body.products : [];
+    const mediaUrlMap = new Map();
+    let mirroredMediaCount = 0;
+
+    for (const p of products) {
+      const angles = Array.isArray(p?.angles) ? p.angles : [];
+      for (const a of angles) {
+        const src = String(a?.thumbnailUrl || a?.driveUrl || '').trim();
+        if (!src || mediaUrlMap.has(src)) continue;
+        const cachedUrl = await mirrorImageToEdgeCache(src);
+        if (cachedUrl) {
+          mediaUrlMap.set(src, cachedUrl);
+          mirroredMediaCount++;
+        }
+      }
+    }
+
+    const compiled = compileSellerOsFeeds(products, mediaUrlMap);
+    fs.mkdirSync(SELLER_OS_FEEDS_DIR, { recursive: true });
+
+    const feedMeta = {};
+    for (const [filename, payload] of Object.entries(compiled)) {
+      if (!VALID_SELLER_OS_FEEDS.has(filename)) continue;
+      const targetPath = path.resolve(SELLER_OS_FEEDS_DIR, filename);
+      if (!targetPath.startsWith(SELLER_OS_FEEDS_DIR + path.sep)) continue;
+      const serialized = JSON.stringify(payload, null, 2);
+      fs.writeFileSync(targetPath, serialized, 'utf8');
+      sellerOsFeedsMemory.set(filename, serialized);
+      const count = Array.isArray(payload.items)
+        ? payload.items.length
+        : (payload.row01Manufacturing?.length || 0) + (payload.row03RawxHook?.length || 0);
+      feedMeta[filename] = { url: `/api/seller-os/feeds/${filename}`, count };
+    }
+
+    let githubCommit = { committed: false, message: 'Static feeds & edge media cached locally.' };
+    const gh = req.body?.github;
+    const token = (process.env.GITHUB_TOKEN || gh?.sessionToken || '').trim();
+    if (gh?.enabled && token && /^[a-zA-Z0-9._-]+$/.test(gh.owner || '') && /^[a-zA-Z0-9._-]+$/.test(gh.repo || '')) {
+      const ghPath = String(gh.path || 'public/export-catalog.json').replace(/^\/+/, '');
+      const ghBranch = /^[a-zA-Z0-9._/-]+$/.test(gh.branch || '') ? gh.branch : 'main';
+      const apiUrl = `https://api.github.com/repos/${gh.owner}/${gh.repo}/contents/${ghPath}`;
+      const existing = await fetch(`${apiUrl}?ref=${encodeURIComponent(ghBranch)}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' },
+      }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+
+      const contentB64 = Buffer.from(JSON.stringify(compiled, null, 2), 'utf8').toString('base64');
+      const commitRes = await fetch(apiUrl, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          message: `chore(seller-os): publish ${products.length} curated SKUs`,
+          content: contentB64,
+          branch: ghBranch,
+          ...(existing?.sha ? { sha: existing.sha } : {}),
+        }),
+      });
+      if (commitRes.ok) {
+        const cr = await commitRes.json();
+        githubCommit = { committed: true, sha: cr?.commit?.sha, message: 'Committed to GitHub.' };
+      } else {
+        githubCommit = { committed: false, message: `GitHub API returned ${commitRes.status}` };
+      }
+    }
+
+    broadcastSync('products', { action: 'seller-os-publish', count: products.length });
+    return res.json({ ok: true, feeds: feedMeta, mirroredMediaCount, githubCommit });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || 'Publish failed' });
+  }
+});
+
+app.get('/api/seller-os/feeds/:feedName', (req, res) => {
+  const feedName = String(req.params.feedName || '').trim();
+  if (!VALID_SELLER_OS_FEEDS.has(feedName)) {
+    return res.status(404).json({ ok: false, error: 'Feed not found' });
+  }
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
+  if (sellerOsFeedsMemory.has(feedName)) {
+    return res.send(sellerOsFeedsMemory.get(feedName));
+  }
+  const targetPath = path.resolve(SELLER_OS_FEEDS_DIR, feedName);
+  if (targetPath.startsWith(SELLER_OS_FEEDS_DIR + path.sep) && fs.existsSync(targetPath)) {
+    const raw = fs.readFileSync(targetPath, 'utf8');
+    sellerOsFeedsMemory.set(feedName, raw);
+    return res.send(raw);
+  }
+  return res.json({ count: 0, items: [], generatedAt: new Date().toISOString() });
+});
+
 app.use(express.static(__dirname, {
   etag: false,
   lastModified: false,

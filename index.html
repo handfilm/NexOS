@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,viewport-fit=cover"/>
-<meta name="theme-color" content="#EBF1F8"/>
+<meta name="theme-color" content="#0a0a0a"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
-<meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="apple-mobile-web-app-title" content="HANDS & HEAD"/>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
@@ -14,11 +14,11 @@
 <meta name="description" content="H&amp;H NEXUS Business Command Center — Unified customer, order, product, and WhatsApp campaign operations with BayXBengal Verified Garment Exporters Registry, B2B Deal &amp; Revenue Engine, Production Floor &amp; Settlement Bridge, Vault &amp; Reorder Engine, and Enterprise Sourcing &amp; Factory Escrow."/>
 <meta property="og:title" content="Hands &amp; Head"/>
 <meta property="og:description" content="H&amp;H NEXUS Business Command Center — Unified customer, order, product, and WhatsApp campaign operations with BayXBengal Verified Garment Exporters Registry, B2B Deal &amp; Revenue Engine, Production Floor &amp; Settlement Bridge, Vault &amp; Reorder Engine, and Enterprise Sourcing &amp; Factory Escrow."/>
-<title>Hands &amp; Head</title>
+<title>HANDS &amp; HEAD — Nexus Command Cockpit</title>
 <base href="/">
 
 <script>
-  /* ── Immediate Zero-Flicker Dark Mode Initialization ── */
+  /* ── Immediate Zero-Flicker Theme Initialization (Respects User Choice) ── */
   (function() {
     try {
       var saved = localStorage.getItem('nx_theme');
@@ -31,13 +31,17 @@
         document.documentElement.classList.remove('dark');
         document.documentElement.setAttribute('data-theme', 'light');
       }
+      var ver = localStorage.getItem('nx_os_version');
+      if (ver === 'cockpit' && document.body) {
+        document.body.classList.add('cockpit-active');
+      }
     } catch(e) {}
   })();
 </script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Anton&family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 
 <link rel="stylesheet" href="css/theme.css?v=4.1.0">
 <!-- Leaflet Map Visualizer Styles -->
@@ -104,6 +108,61 @@
 }
 #react-app-root .suppliers-router-view .animate-drawer-slide-in {
   animation: drawerSlideInRight 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Topbar OS Version Toggle Pill [Classic OS | Cockpit OS] */
+.os-version-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--wire, rgba(148,163,184,0.35));
+  background: var(--bg-neu, rgba(15,23,42,0.12));
+  gap: 2px;
+  flex-shrink: 0;
+}
+.os-version-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-3, #64748b);
+  font-family: var(--mono, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.os-version-btn.active {
+  background: linear-gradient(135deg, #FF5B35, #E11D48);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(225, 29, 72, 0.3);
+}
+@media (max-width: 720px) {
+  .os-version-btn { font-size: 9px; padding: 3px 6px; }
+}
+
+/* Non-Destructive Overlay & Cockpit OS Scoping */
+#react-app-root {
+  display: none;
+}
+body.cockpit-active .topbar,
+body.cockpit-active .marquee-strip,
+body.cockpit-active #body,
+body.cockpit-active .tabbar,
+body.cockpit-active #radar-canvas,
+body.cockpit-active .noise-overlay,
+body.cockpit-active .vignette,
+body.cockpit-active .body-glow {
+  display: none !important;
+}
+body.cockpit-active #react-app-root,
+body.has-react-overlay #react-app-root {
+  display: block !important;
+}
+body.has-react-overlay .tabbar {
+  display: none !important;
 }
 </style>
 
@@ -402,6 +461,15 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
             <span class="ops-head-title">SECURITY &amp; MODES</span>
             <span class="ops-head-badge">OPERATOR</span>
           </div>
+          <div class="ops-item" onclick="if(window.closeAllOpsMenus){window.closeAllOpsMenus();}else{document.getElementById('operationsDropdownMenu').style.display='none';} if(window.openDriveProductStudio){window.openDriveProductStudio();}else{window.dispatchEvent(new CustomEvent('nexus:open-drive-studio'));}">
+            <div class="ops-item-icon" style="background:rgba(16,185,129,0.16);color:#10B981;">
+              <svg viewBox="0 0 24 24" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div class="ops-item-content">
+              <div class="ops-item-name" style="color:#10B981;font-weight:800;">Drive Product Studio (1-Click)</div>
+              <div class="ops-item-desc">Multi-Site Publisher (B2B · Arutemika · D2C)</div>
+            </div>
+          </div>
           <div class="ops-item" onclick="if(window.closeAllOpsMenus){window.closeAllOpsMenus();}else{document.getElementById('operationsDropdownMenu').style.display='none';} openGate('expert');">
             <div class="ops-item-icon" style="background:rgba(212,175,55,0.2);color:#D4AF37;">
               <svg viewBox="0 0 24 24" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -425,6 +493,12 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         <svg viewBox="0 0 24 24" style="width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </div>
     </button>
+
+    <!-- Non-Destructive OS Version Switcher [Classic OS | Cockpit OS] -->
+    <div class="os-version-pill" id="osVersionToggle" role="group" aria-label="Workspace View Mode">
+      <button type="button" class="os-version-btn active" id="osVerClassicBtn" onclick="window.setOsVersion && window.setOsVersion('classic')">Classic OS</button>
+      <button type="button" class="os-version-btn" id="osVerCockpitBtn" onclick="window.setOsVersion && window.setOsVersion('cockpit')">Cockpit OS</button>
+    </div>
 
     <!-- Top-Right User Account Menu -->
     <div class="user-account-menu-wrap" id="userAccountMenuWrap">
@@ -531,8 +605,7 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 </div>
 
 <div class="body" id="body"></div>
-
-<div class="tabbar"><div class="pill-bar" id="tabbar"></div></div>
+<div class="tabbar" id="tabbar"></div>
 
 <div class="scrim" id="scrim" onclick="closeSheet()"></div>
 <div class="sheet" id="sheet"></div>
@@ -668,9 +741,58 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 <script src="js/modules.js?v=5.2.0"></script>
 <script src="js/firebase-modules-patch.js?v=5.2.0"></script>
 
-<!-- React Engine Root & TechPack/Voice PO App Bundle -->
+<!-- React Engine Root & Brutalist Cockpit Bundle -->
 <div id="react-app-root"></div>
-<script src="js/react-app.bundle.js?v=5.2.0"></script>
+<script src="js/react-app.bundle.js?v=6.0.0"></script>
+
+<script>
+/* ── Self-Healing Boot Watchdog (1500ms Blank-Screen Guard for admin.handsandhead.com) ── */
+(function() {
+  setTimeout(function() {
+    try {
+      var osVer = 'classic';
+      try { osVer = localStorage.getItem('nx_os_version') === 'cockpit' ? 'cockpit' : 'classic'; } catch (e) {}
+      var bodyEl = document.getElementById('body');
+      var rootEl = document.getElementById('react-app-root');
+      var isOverlay = document.body.classList.contains('has-react-overlay');
+      var reactMounted = !!(rootEl && rootEl.childElementCount > 0 && (osVer === 'cockpit' || isOverlay));
+      var legacyMounted = !!(bodyEl && bodyEl.childElementCount > 0 && bodyEl.style.display !== 'none');
+
+      if (!reactMounted && !legacyMounted) {
+        console.warn('[BootWatchdog] Blank screen detected at 1500ms — triggering self-healing recovery.');
+        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistrations().then(function(regs) {
+            regs.forEach(function(r) { r.unregister(); });
+          }).catch(function() {});
+        }
+        if (typeof caches !== 'undefined') {
+          caches.keys().then(function(keys) {
+            keys.forEach(function(k) { caches.delete(k); });
+          }).catch(function() {});
+        }
+        if (osVer === 'classic' && typeof window.render === 'function') {
+          document.body.classList.remove('cockpit-active');
+          window.render();
+          setTimeout(function() {
+            var stillEmpty = !(bodyEl && bodyEl.childElementCount > 0);
+            if (stillEmpty && typeof window.mountApp === 'function') {
+              document.body.classList.add('cockpit-active');
+              window.mountApp();
+            }
+          }, 500);
+        } else {
+          document.body.classList.add('cockpit-active');
+          if (rootEl) rootEl.style.display = 'block';
+          if (typeof window.mountApp === 'function') window.mountApp();
+          window.dispatchEvent(new CustomEvent('nexus:mount-cockpit'));
+        }
+      }
+    } catch (e) {
+      console.error('[BootWatchdog] Recovery notice:', e);
+    }
+  }, 1500);
+})();
+</script>
 
 </body>
 </html>

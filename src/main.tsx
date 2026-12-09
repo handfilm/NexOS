@@ -616,6 +616,18 @@ if (typeof window !== 'undefined') {
   (window as any).render['Garment Exporters'] = renderSuppliersManagementComponent;
   (window as any).renderSuppliersManagementComponent = renderSuppliersManagementComponent;
 
+  (window as any).openDriveProductStudio = () => {
+    window.dispatchEvent(new CustomEvent('nexus:open-drive-studio'));
+  };
+  (window as any).render.DriveStudio = (container?: HTMLElement) => {
+    if (container) {
+      const root = getOrCreateRoot(container);
+      root.render(<div className="p-4 text-xs font-mono text-zinc-200">Opening Drive Product Studio…</div>);
+    }
+    (window as any).openDriveProductStudio();
+  };
+  (window as any).render.SELLER_OS = (window as any).render.DriveStudio;
+
   if (typeof (window as any).openSuppliersManagement !== 'function') {
     (window as any).openSuppliersManagement = () => {
       if (typeof (window as any).NexusApp?.navigate === 'function') {
@@ -659,30 +671,86 @@ export function renderSuppliersManagementComponent(container?: HTMLElement) {
   }
 }
 
-// ── 4. Main React App Root Mount ──
+// ── 4. Main React App Root Mount with Defensive ErrorBoundary ──
+class CockpitErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="min-h-screen bg-[#0a0a0a] text-zinc-100 p-6 font-mono flex flex-col items-center justify-center gap-3">
+          <div className="border border-[#e11d48] bg-[#121212] p-5 max-w-lg w-full space-y-3">
+            <div className="text-xs font-bold uppercase text-[#e11d48]">NEXOS SELF-HEALING BOOT RECOVERY</div>
+            <div className="text-xs text-zinc-300">{this.state.error.message}</div>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-3 py-1.5 bg-[#e11d48] text-white text-xs font-bold uppercase cursor-pointer"
+            >
+              RELOAD TERMINAL
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 let appRootInstance: Root | null = null;
 
 export function mountApp() {
   if (typeof document === 'undefined') return;
 
   try {
+    let isCockpit = false;
+    try {
+      isCockpit = window.localStorage.getItem('nx_os_version') === 'cockpit';
+    } catch {}
+
     let rootEl = document.getElementById('react-app-root');
     if (!rootEl) {
       rootEl = document.createElement('div');
       rootEl.id = 'react-app-root';
       document.body.appendChild(rootEl);
     }
+    if (isCockpit) {
+      document.body.classList.add('cockpit-active');
+      rootEl.style.display = 'block';
+    } else {
+      document.body.classList.remove('cockpit-active');
+    }
 
     if (!appRootInstance) {
       appRootInstance = createRoot(rootEl);
-      appRootInstance.render(<App />);
+      appRootInstance.render(
+        <CockpitErrorBoundary>
+          <App />
+        </CockpitErrorBoundary>
+      );
     }
   } catch (err) {
     console.error('mountApp error:', err);
   }
 }
 
-// Auto-mount when script executes
+if (typeof window !== 'undefined') {
+  (window as any).mountApp = mountApp;
+  window.addEventListener('nexus:mount-cockpit', () => {
+    try {
+      window.localStorage.setItem('nx_os_version', 'cockpit');
+    } catch {}
+    mountApp();
+    window.dispatchEvent(new CustomEvent('nexus:os-version-change', { detail: { version: 'cockpit' } }));
+  });
+}
+
+// Auto-mount headless bridge + modal manager (non-blocking in Classic OS)
 if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', mountApp);

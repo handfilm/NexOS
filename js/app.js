@@ -1345,43 +1345,56 @@ function applyTheme(m) {
 
 /* ── Main Render ── */
 function render() {
-  const mTag = document.getElementById("modeTag");
-  if (mTag) {
-    if (mode === "lite")       mTag.innerText = "Lite Seller";
-    else if (mode === "expert") mTag.innerText = "Expert OS";
-    else if (mode === "production") mTag.innerText = "Production";
+  try {
+    const mTag = document.getElementById("modeTag");
+    if (mTag) {
+      if (mode === "lite")       mTag.innerText = "Lite Seller";
+      else if (mode === "expert") mTag.innerText = "Expert OS";
+      else if (mode === "production") mTag.innerText = "Production";
+    }
+    const b = document.getElementById("body");
+    if (!b) return;
+    b.innerHTML = "";
+    if (expScreen && expScreen !== "dashboard" && expScreen !== "Home") {
+      openAppModule(expScreen);
+    } else {
+      if (mode === "production") renderProductionView(b);
+      else renderLiteHome(b);
+    }
+    renderTabbar();
+  } catch (err) {
+    console.error("[NexOS] render() guard caught error:", err);
   }
-  const b = document.getElementById("body");
-  if (!b) return;
-  b.innerHTML = "";
-  if (expScreen && expScreen !== "dashboard" && expScreen !== "Home") {
-    openAppModule(expScreen);
-  } else {
-    if (mode === "production") renderProductionView(b);
-    else renderLiteHome(b);
-  }
-  renderTabbar();
 }
 
-/* ── Lite / Expert Home (Dynamic Drag-and-Drop Dashboard System) ── */
+/* ── Lite / Expert Home (Self-Healing Non-Blocking Render) ── */
 async function renderLiteHome(b) {
   let s = LS.get("stats");
   let o = LS.get("orders");
+  const withTimeout = (promise, ms) => Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(null), ms))
+  ]);
+
   if (!s || !o) {
     try {
-      const [sf, of2] = await Promise.all([spine("getStats"), spine("listOrders")]);
-      if (sf) { s = sf; LS.set("stats", sf); }
-      if (of2 && of2.items) { o = of2.items; LS.set("orders", o); }
+      const res = await withTimeout(Promise.all([spine("getStats"), spine("listOrders")]), 1200);
+      if (Array.isArray(res)) {
+        const [sf, of2] = res;
+        if (sf) { s = sf; LS.set("stats", sf); }
+        if (of2 && of2.items) { o = of2.items; LS.set("orders", o); }
+      }
     } catch(e) {}
   }
   s = s || {salesToday:0,ordersToday:0,pending:0};
   o = o || [];
 
-  // Get FX for hero stat
   let fxLine = '';
   try {
-    const fxList = await FXRates.formatAll(s.salesToday || 0);
-    fxLine = fxList.slice(0,3).map(f=>`${f.symbol}${f.amount} ${f.currency}`).join(' · ');
+    const fxList = await withTimeout(FXRates.formatAll(s.salesToday || 0), 600);
+    if (Array.isArray(fxList)) {
+      fxLine = fxList.slice(0,3).map(f=>`${f.symbol}${f.amount} ${f.currency}`).join(' · ');
+    }
   } catch(e) {}
 
   const engine = window.DashboardEngine;
@@ -1615,187 +1628,23 @@ async function renderLiteHome(b) {
 
       case 'quick_access':
         contentHtml = `
-          <div class="sec-h" style="padding-top:10px;display:flex;justify-content:space-between;align-items:center;">
-            <span class="sec-h-label">Quick Access Launchpad · All Ecosystem Apps</span>
-            <span style="font-family:var(--mono);font-size:9.5px;color:var(--gold-dim);text-transform:uppercase;letter-spacing:1px;">One-Touch Navigation</span>
+          <div class="sec-h" style="padding-top:10px;">
+            <span class="sec-h-label">Quick Access Launchpad</span>
+            <span class="sec-h-action" onclick="(window.openDriveProductStudio ? window.openDriveProductStudio() : window.dispatchEvent(new CustomEvent('nexus:open-drive-studio')))">Drive Studio →</span>
           </div>
-          <div class="action-rail">
-            <!-- 1. Logistics & Buyer Orders Settlement Hub -->
-            <button class="action-node" onclick="window.openLogisticsSettlementHub ? window.openLogisticsSettlementHub() : openAppModule('Logistics')" title="Open Logistics & Buyer Orders Ledger (Live Run-Sheet, D3 Trends, Force Re-sync & Settlement)" style="border-color:rgba(255,107,0,0.45);background:rgba(255,107,0,0.06);">
-              <div class="action-icon" style="color:#FF6B00;">${I.truck}</div>
-              <div class="action-label" style="color:#FF6B00;font-weight:800;">Logistics</div>
-              ${((window.orders && window.orders.length) || (s && s.pending > 0)) ? `<div class="action-badge" style="background:#FF6B00;box-shadow:0 0 8px #FF6B00;" title="Active Orders Queue"></div>` : ''}
-            </button>
-
-            <!-- 2. Verified Garment Exporters & Suppliers Registry -->
-            <button class="action-node" onclick="window.openSuppliersManagement ? window.openSuppliersManagement() : openAppModule('Suppliers')" title="Open Verified Garment Exporters & Suppliers Registry (400+ Factories, Map & Bonded Status)" style="border-color:rgba(217,119,6,0.45);background:rgba(217,119,6,0.06);">
-              <div class="action-icon" style="color:#D97706;">${I.warehouse}</div>
-              <div class="action-label" style="color:#D97706;font-weight:800;">Suppliers</div>
-              <div class="action-badge" style="background:#D97706;box-shadow:0 0 8px #D97706;" title="400+ Verified Exporters"></div>
-            </button>
-
-            <!-- 3. B2B Deal & Revenue Engine -->
-            <button class="action-node" onclick="window.openB2BDealEngine ? window.openB2BDealEngine() : openAppModule('B2BDealEngine')" title="Open B2B Deal & Revenue Engine" style="border-color:rgba(255,85,0,0.45);background:rgba(255,85,0,0.06);">
-              <div class="action-icon" style="color:#FF5500;">⚡</div>
-              <div class="action-label" style="color:#FF5500;font-weight:800;">B2B Deals</div>
-            </button>
-
-            <!-- 4. Production Floor & Settlement Bridge -->
-            <button class="action-node" onclick="window.openProductionFloorBridge ? window.openProductionFloorBridge() : openAppModule('ProductionFloorBridge')" title="Open Production Floor & Settlement Bridge" style="border-color:rgba(0,229,255,0.45);background:rgba(0,229,255,0.06);">
-              <div class="action-icon" style="color:#00E5FF;">${I.factory}</div>
-              <div class="action-label" style="color:#00E5FF;font-weight:800;">Floor Bridge</div>
-            </button>
-
-            <!-- 5. Vault & Reorder Engine -->
-            <button class="action-node" onclick="window.openVaultReorderEngine ? window.openVaultReorderEngine() : openAppModule('VaultAndReorderEngine')" title="Open Vault & Reorder Engine (B2B Repeat Contracts & Stock Archives)" style="border-color:rgba(0,229,153,0.45);background:rgba(0,229,153,0.06);">
-              <div class="action-icon" style="color:#00E599;">💎</div>
-              <div class="action-label" style="color:#00E599;font-weight:800;">Vault &amp; Reorder</div>
-            </button>
-
-            <!-- 6. Factory Floor SLA & Milestone Tracker -->
-            <button class="action-node" onclick="window.openFactorySlaFloorTracker ? window.openFactorySlaFloorTracker() : openAppModule('FactorySla')" title="Open Factory SLA & Production Floor Tracker" style="border-color:rgba(234,179,8,0.45);background:rgba(234,179,8,0.06);">
-              <div class="action-icon" style="color:#EAB308;">${I.hammer}</div>
-              <div class="action-label" style="color:#EAB308;font-weight:800;">Factory SLA</div>
-            </button>
-
-            <!-- 7. Enterprise Sourcing & Factory Escrow -->
-            <button class="action-node" onclick="window.openSourcingEscrow ? window.openSourcingEscrow() : openAppModule('EnterpriseSourcingAndFactoryEscrow')" title="Open Enterprise Sourcing & Factory Escrow" style="border-color:rgba(168,85,247,0.45);background:rgba(168,85,247,0.06);">
-              <div class="action-icon" style="color:#A855F7;">${I.lock}</div>
-              <div class="action-label" style="color:#A855F7;font-weight:800;">Escrow</div>
-            </button>
-
-            <!-- 8. Tech-Pack PO Engine -->
-            <button class="action-node" onclick="window.openTechPackPOEngine ? window.openTechPackPOEngine() : openAppModule('TechPackPO')" title="Open Tech-Pack PO Engine" style="border-color:rgba(217,119,6,0.35);">
-              <div class="action-icon" style="color:var(--gold);">📋</div>
-              <div class="action-label" style="color:var(--gold);font-weight:700;">Tech-Pack</div>
-            </button>
-
-            <!-- 9. Voice PO Ingestion & Audio AI Dock -->
-            <button class="action-node" onclick="window.openVoicePOIngestion ? window.openVoicePOIngestion() : openAppModule('VoiceIngest')" title="Open Voice PO Ingestion & Audio AI Dock (Gemini Flash Voice PO Ingestion)" style="border-color:rgba(255,91,53,0.35);">
-              <div class="action-icon" style="color:var(--coral);">🎙️</div>
-              <div class="action-label" style="color:var(--coral);font-weight:700;">Voice PO</div>
-            </button>
-
-            <!-- 10. Quick Sale 2.0 POS -->
-            <button class="action-node" onclick="window.openQuickSale ? window.openQuickSale() : openAppModule('QuickSale')" title="Open Instant Quick Sale 2.0 POS (bKash/Nagad/Cash POS)" style="border-color:rgba(226,184,102,0.45);background:rgba(226,184,102,0.06);">
-              <div class="action-icon" style="color:var(--gold);">${I.orders}</div>
-              <div class="action-label" style="color:var(--gold);font-weight:800;">Quick Sale</div>
-            </button>
-
-            <!-- 11. AI Sourcing & Supply Chain Advisor -->
-            <button class="action-node" onclick="window.openAIAssistant ? window.openAIAssistant() : openAppModule('NexAI')" title="Open Gemini AI Sourcing & Supply Chain Advisor" style="border-color:rgba(249,115,22,0.45);background:rgba(249,115,22,0.06);">
-              <div class="action-icon" style="color:#F97316;">${I.ai}</div>
-              <div class="action-label" style="color:#F97316;font-weight:800;">AI Advisor</div>
-            </button>
-
-            <!-- 12. Corporate Supplies & B2B Custom Merch -->
-            <button class="action-node" onclick="window.openCorporateSupplies ? window.openCorporateSupplies() : openAppModule('CorporateSupplies')" title="Open Corporate Supplies & B2B Merchandising" style="border-color:rgba(59,130,246,0.35);">
-              <div class="action-icon" style="color:#3B82F6;">${I.store}</div>
-              <div class="action-label" style="color:#3B82F6;font-weight:700;">Corporate</div>
-            </button>
-
-            <!-- 13. WhatsApp Broadcast Studio -->
-            <button class="action-node" onclick="window.openWhatsAppCampaignStudio ? window.openWhatsAppCampaignStudio() : openAppModule('WhatsAppStudio')" title="Open WhatsApp Broadcast Studio (Reach 15,000+ Retail Buyers)" style="border-color:rgba(34,197,94,0.4);background:rgba(34,197,94,0.06);">
-              <div class="action-icon" style="color:#22C55E;">${I.megaphone}</div>
-              <div class="action-label" style="color:#22C55E;font-weight:700;">WhatsApp</div>
-            </button>
-
-            <!-- 14. Voice Operator Engine -->
-            <button class="action-node" onclick="(window.VoiceEngine && typeof window.VoiceEngine.toggle === 'function') ? window.VoiceEngine.toggle() : (window.openVoicePOIngestion ? window.openVoicePOIngestion() : openAppModule('VoiceIngest'))" title="Toggle Voice Command Assistant & Microphone Operator">
-              <div class="action-icon" style="color:var(--coral);">${I.mic}</div>
-              <div class="action-label">Voice</div>
-            </button>
-
-            <!-- 15. Optical Scanner & Camera -->
-            <button class="action-node" onclick="typeof window.startCamera === 'function' ? window.startCamera('barcode') : openAppModule('Capture')" title="Open Optical Hangtag & Barcode Scanner">
-              <div class="action-icon">${I.cam}</div>
-              <div class="action-label">Capture</div>
-            </button>
-
-            <!-- 16. Products Catalog & Stock Matrix -->
-            <button class="action-node" onclick="openAppModule('Products')" title="Open Master Product Catalog & SKU Matrix">
-              <div class="action-icon">${I.tag}</div>
-              <div class="action-label">Products</div>
-            </button>
-
-            <!-- 17. Accounting ERP Sync -->
-            <button class="action-node" onclick="openAppModule('Accounting')" title="Open Accounting ERP Sync (account.handsandhead.com)">
-              <div class="action-icon" style="color:var(--gold);">${I.wallet}</div>
-              <div class="action-label">Accounting</div>
-            </button>
-
-            <!-- 18. EU Buyer Portal -->
-            <button class="action-node" onclick="openAppModule('EUPortal')" title="Open EU Buyer Portal & Trade Regulations">
-              <div class="action-icon">${I.eu}</div>
-              <div class="action-label">EU Portal</div>
-            </button>
-
-            <!-- 19. Analytics & Forecasting -->
-            <button class="action-node" onclick="openAppModule('Analytics')" title="Open Sales Analytics, Profit Margins & Volume Forecasts">
-              <div class="action-icon">${I.chart}</div>
-              <div class="action-label">Analytics</div>
-            </button>
-
-            <!-- 20. B2B Quote Builder -->
-            <button class="action-node" onclick="openAppModule('QuoteBuilder')" title="Open B2B Quotation & Proforma Generator">
-              <div class="action-icon">${I.doc}</div>
-              <div class="action-label">Quote</div>
-            </button>
-
-            <!-- 21. Buyer CRM & 360 Profiles -->
-            <button class="action-node" onclick="openAppModule('CRM')" title="Open Buyer CRM & 360-Degree Customer History">
-              <div class="action-icon">${I.users}</div>
-              <div class="action-label">CRM</div>
-            </button>
-
-            <!-- 22. Inventory Stock Matrix -->
-            <button class="action-node" onclick="openAppModule('Inventory')" title="Open Multi-Warehouse Stock & Materials Inventory">
-              <div class="action-icon">${I.box}</div>
-              <div class="action-label">Stock</div>
-              ${(s.pending||0)>0?'<div class="action-badge"></div>':''}
-            </button>
-
-            <!-- 23. Shipment Tracking -->
-            <button class="action-node" onclick="openAppModule('Tracking')" title="Open Courier Consignment Tracking (Steadfast, Pathao, Paperfly)">
-              <div class="action-icon">${I.truck}</div>
-              <div class="action-label">Track</div>
-            </button>
-
-            <!-- 24. Arutemika Leather EU Portal -->
-            <button class="action-node" onclick="openAppModule('PortalArutemika')" title="Open Arutemika Leather EU Export Portal (In-App Atelier)">
-              <div class="action-icon" style="color:#d97706;">${I.leather}</div>
-              <div class="action-label">Leather EU</div>
-            </button>
-
-            <!-- 25. Hands & Head RMG Export Portal -->
-            <button class="action-node" onclick="openAppModule('PortalRMG')" title="Open Hands & Head RMG Apparel Export Portal (In-App Manufacturing Hub)">
-              <div class="action-icon" style="color:#0284c7;">${I.rmg}</div>
-              <div class="action-label">RMG Apparel</div>
-            </button>
-
-            <!-- 26. Shopify Omnichannel Suite -->
-            <button class="action-node" onclick="openAppModule('ShopifySuite')" title="Open Shopify Omnichannel & B2B Draft Orders Suite" style="border-color:rgba(150,195,62,0.35);">
-              <div class="action-icon" style="color:#96bf48;">${I.store}</div>
-              <div class="action-label">Shopify</div>
-            </button>
-
-            <!-- 27. Custom Apps & Pages Studio -->
-            <button class="action-node" onclick="openAppModule('CustomApps')" title="Open Custom Apps & Pages Studio (Atelier Drops & Micro-Frontends)">
-              <div class="action-icon" style="color:var(--ink-2);">${I.grid}</div>
-              <div class="action-label">App Studio</div>
-            </button>
-
-            <!-- 28. D2C Storefront (shop.handsandhead.com) -->
-            <button class="action-node" onclick="openAppModule('FrontEnd')" title="Open D2C Online Storefront (shop.handsandhead.com)">
-              <div class="action-icon" style="color:var(--gold);">${I.globe}</div>
-              <div class="action-label">Storefront</div>
-            </button>
-
-            <!-- 29. Admin Control Center & Audit Ledger -->
-            <button class="action-node" onclick="openAppModule('AdminCenter')" title="Open System Audit Logs & Admin Control Center">
-              <div class="action-icon" style="color:var(--coral);">${I.gear}</div>
-              <div class="action-label">Admin</div>
-            </button>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin:0 20px 8px;">
+            <button class="btn btn-sm btn-gold" onclick="window.openQuickSale && window.openQuickSale()" style="justify-content:flex-start;gap:6px;padding:9px 10px;">⚡ Quick Sale POS</button>
+            <button class="btn btn-sm btn-dark" onclick="(window.openDriveProductStudio ? window.openDriveProductStudio() : window.dispatchEvent(new CustomEvent('nexus:open-drive-studio')))" style="justify-content:flex-start;gap:6px;padding:9px 10px;border-color:rgba(16,185,129,0.5);color:#10B981;">📂 Drive Studio</button>
+            <button class="btn btn-sm btn-dark" onclick="openAppModule('Products')" style="justify-content:flex-start;gap:6px;padding:9px 10px;">🏷 All Products</button>
+            <button class="btn btn-sm btn-dark" onclick="openAppModule('Orders')" style="justify-content:flex-start;gap:6px;padding:9px 10px;">📦 All Orders</button>
+            <button class="btn btn-sm btn-dark" onclick="openAppModule('CRM')" style="justify-content:flex-start;gap:6px;padding:9px 10px;">👥 Customers</button>
+            <button class="btn btn-sm btn-dark" onclick="openAppModule('Suppliers')" style="justify-content:flex-start;gap:6px;padding:9px 10px;">🏢 Suppliers</button>
+            <button class="btn btn-sm btn-dark" onclick="openAppModule('LogisticsSettlementHub')" style="justify-content:flex-start;gap:6px;padding:9px 10px;">🚚 COD Remittance</button>
+            <button class="btn btn-sm btn-dark" onclick="window.openWhatsAppCampaignStudio && window.openWhatsAppCampaignStudio()" style="justify-content:flex-start;gap:6px;padding:9px 10px;">📣 WhatsApp Drop</button>
+            <button class="btn btn-sm btn-dark" onclick="window.startCamera && window.startCamera('barcode')" style="justify-content:flex-start;gap:6px;padding:9px 10px;">📷 Scan Barcode</button>
+            <button class="btn btn-sm btn-dark" onclick="window.openSystemBackupVault ? window.openSystemBackupVault('vault') : window.dispatchEvent(new CustomEvent('nexus:open-backup-vault',{detail:{tab:'vault'}}))" style="justify-content:flex-start;gap:6px;padding:9px 10px;">🛡 Backup Vault</button>
+            <button class="btn btn-sm btn-dark" onclick="openAiChat()" style="justify-content:flex-start;gap:6px;padding:9px 10px;">✨ Gemini AI</button>
+            <button class="btn btn-sm btn-dark" onclick="openAppModule('Analytics')" style="justify-content:flex-start;gap:6px;padding:9px 10px;">📊 Analytics</button>
           </div>
         `;
         break;
@@ -2293,57 +2142,23 @@ function renderInventoryInline() {
   </div>`;
 }
 
-/* ── Responsive Dock Navigation ── */
+/* ── Classic OS Floating Bottom Pill Dock ── */
 function renderTabbar() {
-  const bar = document.getElementById("tabbar"); if(!bar) return;
-  const isHome = (!expScreen || expScreen === "dashboard" || expScreen === "Home");
-  const isOrders = expScreen === 'Orders';
-  const isProducts = expScreen === 'Products';
-  const isOtherActive = !isHome && !isOrders && !isProducts;
-
+  const bar = document.getElementById("tabbar");
+  if (!bar) return;
+  const cur = expScreen || "dashboard";
+  const isHome = cur === "dashboard" || cur === "Home";
   bar.innerHTML = `
-    <!-- Top 3 Essential Navigation Buttons (Desktop + Mobile) -->
-    <button class="tb tb-essential ${isHome ? 'on' : ''}" onclick="navTo('Home')" title="Home Command">
-      ${I.home}
-    </button>
-    <button class="tb tb-essential ${isOrders ? 'on' : ''}" onclick="openAppModule('Orders')" title="Commerce Orders (High Density)">
-      ${I.orders}
-    </button>
-    <button class="tb tb-essential ${isProducts ? 'on' : ''}" onclick="openAppModule('Products')" title="Products & Catalog">
-      ${I.tag}
-    </button>
-
-    <!-- Desktop-Only Expanded Dock Buttons -->
-    <button class="tb tb-desktop-only ${expScreen === 'CRM' || expScreen === 'Customers' ? 'on' : ''}" onclick="openAppModule('CRM')" title="Buyer CRM & Accounts">
-      ${I.inbox}
-    </button>
-    <button class="tb tb-desktop-only ${expScreen === 'Suppliers' ? 'on' : ''}" onclick="window.handleOpsSelect('Suppliers')" title="Garment Exporters Registry" style="color:#38BDF8;">
-      <svg viewBox="0 0 24 24" style="width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;"><path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/><rect width="12" height="12" x="6" y="10"/></svg>
-    </button>
-    <button class="tb tb-desktop-only ${expScreen === 'B2BDealEngine' ? 'on' : ''}" onclick="openAppModule('B2BDealEngine')" title="B2B Deal Engine" style="color:#FF5500;">
-      <svg viewBox="0 0 24 24" style="width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-    </button>
-    <button class="tb tb-desktop-only ${expScreen === 'LogisticsSettlementHub' ? 'on' : ''}" onclick="openAppModule('LogisticsSettlementHub')" title="Logistics & COD Dock" style="color:#FF4400;">
-      <svg viewBox="0 0 24 24" style="width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;"><path d="M1 3h15v13H1zM16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-    </button>
-    <button class="tb tb-desktop-only ${expScreen === 'FactorySlaFloorTracker' ? 'on' : ''}" onclick="openAppModule('FactorySlaFloorTracker')" title="Factory Floor SLA Monitor" style="color:#00E599;">
-      <svg viewBox="0 0 24 24" style="width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;"><path d="M2 20h20M5 20V9l5 4V9l5 4V4h5v16"/></svg>
-    </button>
-    <button class="tb tb-desktop-only ${expScreen === 'VaultAndReorderEngine' ? 'on' : ''}" onclick="openAppModule('VaultAndReorderEngine')" title="Vault & Reorder Engine" style="color:#A855F7;">
-      <svg viewBox="0 0 24 24" style="width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-    </button>
-    <button class="tb cam-fab tb-desktop-only" onclick="startCamera()" title="Capture Optics">
-      ${I.cam}
-    </button>
-    <button class="tb tb-desktop-only" onclick="openDrawer()" title="Terminal Drawer">
-      <svg viewBox="0 0 24 24" style="width:19px;height:19px;stroke:currentColor;stroke-width:1.7;fill:none;"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-    </button>
-
-    <!-- Mobile-Only "More" (•••) Popover Button -->
-    <button class="tb tb-more-btn ${isOtherActive ? 'on' : ''}" onclick="window.openDockMoreMenu()" title="More Modules &amp; Hubs" aria-label="Open More Modules Menu">
-      <svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor;stroke:none;"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>
-      ${isOtherActive ? '<span class="dock-active-dot"></span>' : ''}
-    </button>
+    <div class="pill-bar">
+      <button class="tb tb-essential ${isHome ? 'on' : ''}" onclick="navTo('Home')" title="Home Dashboard">${I.home}</button>
+      <button class="tb tb-essential ${cur === 'Orders' ? 'on' : ''}" onclick="openAppModule('Orders')" title="Orders">${I.orders}</button>
+      <button class="tb tb-essential cam-fab" onclick="startCamera('barcode')" title="Scan Barcode / Quick Capture">${I.cam}</button>
+      <button class="tb tb-desktop-only ${cur === 'Products' ? 'on' : ''}" onclick="openAppModule('Products')" title="All Products">${I.tag}</button>
+      <button class="tb tb-desktop-only" onclick="window.openDriveProductStudio ? window.openDriveProductStudio() : window.dispatchEvent(new CustomEvent('nexus:open-drive-studio'))" title="Drive Product Studio (1-Click Publisher)">${I.spark}</button>
+      <button class="tb tb-desktop-only ${cur === 'CRM' ? 'on' : ''}" onclick="openAppModule('CRM')" title="Customer Directory">${I.users}</button>
+      <button class="tb tb-desktop-only" onclick="openQuickSale()" title="Quick Sale POS">+</button>
+      <button class="tb tb-more-btn" onclick="window.openDockMoreMenu && window.openDockMoreMenu()" title="More Operations">${I.grid}</button>
+    </div>
   `;
 }
 
@@ -2524,6 +2339,7 @@ const NAV_SECTIONS = [
     desc: "Primary commerce terminals and live order queues",
     items: [
       { label: "Home", icon: I.home, app: "Home", desc: "Main operator terminal & pinned shelf", ext: "DASH" },
+      { label: "Drive Product Studio", icon: I.spark, app: "DriveStudio", fn: "window.openDriveProductStudio ? window.openDriveProductStudio() : window.dispatchEvent(new CustomEvent('nexus:open-drive-studio'))", chev: true, desc: "1-Click Multi-Site Publisher (B2B · Arutemika · D2C) with Gemini Vision", ext: "STUDIO", extClass: "gold" },
       { label: "Products", icon: I.tag, app: "Products", chev: true, desc: "Inventory catalog, variants & pricing matrix", ext: "CATALOG" },
       { label: "Orders", icon: I.orders, app: "Orders", chev: true, desc: "Live order stream & fulfillment tracker", ext: "POS" },
       { label: "Customers", icon: I.inbox, app: "CRM", chev: true, desc: "Global wholesale buyer CRM & accounts", ext: "CRM" },
@@ -2753,6 +2569,10 @@ const MODULE_MAP = {
   "Factory": "FactorySlaFloorTracker",
   "Orders": "Orders",
   "Products": "Products",
+  "DriveStudio": "DriveStudio",
+  "Drive Product Studio": "DriveStudio",
+  "SellerOS": "DriveStudio",
+  "SELLER_OS": "DriveStudio",
   "DriveSync": "DriveSync",
   "Drive Sync": "DriveSync",
   "Drive Sync Monitor": "DriveSync",
@@ -3166,6 +2986,15 @@ function openAppModule(appName) {
       window.openSuppliersManagement();
       return;
     }
+  }
+
+  if (modKey === "DriveStudio" || modKey === "SellerOS") {
+    if (typeof window.openDriveProductStudio === "function") {
+      window.openDriveProductStudio();
+    } else {
+      window.dispatchEvent(new CustomEvent("nexus:open-drive-studio"));
+    }
+    return;
   }
 
   if (modKey === "QuickSale" || modKey === "quicksale" || modKey === "POS" || modKey === "pos") {
@@ -4880,29 +4709,84 @@ window.openAppModule=openAppModule; window.openAiChat=openAiChat; window.openSea
 window.openQuickSale=openQuickSale; window.ordersListHtml=ordersListHtml; window.dCat=dCat; window.dCompanies=dCompanies;
 window.SyncEngine=SyncEngine;
 
-/* ── Boot ── */
-if (window.NexTheme && typeof window.NexTheme.init === 'function') {
-  window.NexTheme.init();
+/* ── Self-Healing Defensive Boot ── */
+try {
+  if (window.NexTheme && typeof window.NexTheme.init === 'function') {
+    window.NexTheme.init();
+  }
+} catch (e) {
+  console.warn('[NexOS Boot] NexTheme fallback:', e);
 }
-if (mode === "expert" || mode === "production") {
-  applyTheme(mode);
+try {
+  if (mode === "expert" || mode === "production") {
+    applyTheme(mode);
+  }
+} catch (e) {
+  console.warn('[NexOS Boot] applyTheme fallback:', e);
 }
-render();
+try {
+  render();
+} catch (e) {
+  console.error('[NexOS Boot] render fallback:', e);
+}
+try {
+  if (typeof window !== "undefined" && window.syncTopbarUserProfile) {
+    window.syncTopbarUserProfile();
+  }
+} catch (e) {}
+try {
+  if (typeof window !== "undefined" && window.NexEvents) {
+    window.NexEvents.on(window.NexEvents.EVENTS.AUTH_CHANGED, () => {
+      try { if (window.syncTopbarUserProfile) window.syncTopbarUserProfile(); } catch(err) {}
+    });
+  }
+} catch (e) {}
+try {
+  if (typeof window !== "undefined" && window.SyncEngine) {
+    window.SyncEngine.init();
+  }
+} catch (e) {
+  console.warn('[NexOS Boot] SyncEngine notice:', e);
+}
 
-if (typeof window !== "undefined" && window.syncTopbarUserProfile) {
-  window.syncTopbarUserProfile();
-}
+/* ── Non-Destructive Top Header Version Switcher [Classic OS | Cockpit OS] ── */
+window.getOsVersion = function() {
+  try {
+    return localStorage.getItem('nx_os_version') === 'cockpit' ? 'cockpit' : 'classic';
+  } catch (e) {
+    return 'classic';
+  }
+};
 
-if (typeof window !== "undefined" && window.NexEvents) {
-  window.NexEvents.on(window.NexEvents.EVENTS.AUTH_CHANGED, () => {
-    if (window.syncTopbarUserProfile) window.syncTopbarUserProfile();
-  });
-}
+window.syncOsVersionButtons = function(ver) {
+  const activeVer = ver || window.getOsVersion();
+  const classicBtn = document.getElementById('osVerClassicBtn');
+  const cockpitBtn = document.getElementById('osVerCockpitBtn');
+  if (classicBtn) classicBtn.classList.toggle('active', activeVer === 'classic');
+  if (cockpitBtn) cockpitBtn.classList.toggle('active', activeVer === 'cockpit');
+};
 
-// Initialize Continuous Cross-Device Sync Engine
-if (typeof window !== "undefined" && window.SyncEngine) {
-  window.SyncEngine.init();
-}
+window.setOsVersion = function(nextVer) {
+  const ver = nextVer === 'cockpit' ? 'cockpit' : 'classic';
+  try { localStorage.setItem('nx_os_version', ver); } catch (e) {}
+  window.syncOsVersionButtons(ver);
+  if (ver === 'cockpit') {
+    document.body.classList.add('cockpit-active');
+    const rootEl = document.getElementById('react-app-root');
+    if (rootEl) rootEl.style.display = 'block';
+    if (typeof window.mountApp === 'function') window.mountApp();
+  } else {
+    document.body.classList.remove('cockpit-active', 'has-react-overlay');
+    const rootEl = document.getElementById('react-app-root');
+    if (rootEl) rootEl.style.display = 'none';
+    if (typeof window.render === 'function') window.render();
+  }
+  window.dispatchEvent(new CustomEvent('nexus:os-version-change', { detail: { version: ver } }));
+};
+
+try {
+  window.syncOsVersionButtons(window.getOsVersion());
+} catch (e) {}
 
 // ── Sync Toggle Popover & Live Dual-Site Health Pill Bridge ──
 window.toggleSyncMirrorPopover = function(evt) {

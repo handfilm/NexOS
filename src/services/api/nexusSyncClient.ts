@@ -546,16 +546,16 @@ class NexusSyncClient {
   private getOrderedApiRoots(): ReadonlyArray<{ readonly key: MirrorNodeKey; readonly root: string }> {
     if (this.activeNode === 'primary') {
       return [
+        { key: 'local', root: RELATIVE_API_ROOT },
         { key: 'primary', root: PRIMARY_API_ROOT },
         { key: 'backup', root: BACKUP_API_ROOT },
-        { key: 'local', root: RELATIVE_API_ROOT },
       ];
     }
     if (this.activeNode === 'backup') {
       return [
+        { key: 'local', root: RELATIVE_API_ROOT },
         { key: 'backup', root: BACKUP_API_ROOT },
         { key: 'primary', root: PRIMARY_API_ROOT },
-        { key: 'local', root: RELATIVE_API_ROOT },
       ];
     }
     return [
