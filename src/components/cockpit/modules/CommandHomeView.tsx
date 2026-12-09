@@ -104,7 +104,7 @@ export const CommandHomeView: React.FC<CommandHomeViewProps> = ({
       barPct: 86,
       specs: [
         { label: 'EU Export VIP', value: '1,420 Accounts', highlight: true },
-        { label: 'D2C Direct', value: '13,834 Accounts' },
+        { label: 'Shop Vault Direct', value: '13,834 Accounts' },
         { label: 'Sync Node', value: 'Firestore Live' },
       ],
       actions: [
@@ -166,7 +166,7 @@ export const CommandHomeView: React.FC<CommandHomeViewProps> = ({
       icon: <FolderSync className="w-11 h-11 text-[#e11d48]" strokeWidth={1.6} />,
       barPct: 64,
       specs: [
-        { label: 'Channels', value: 'B2B / D2C / Arutemika', highlight: true },
+        { label: 'Channels', value: 'B2B / Shop Vault / Arutemika', highlight: true },
         { label: 'AI Engine', value: 'Gemini Vision' },
         { label: 'Feed SLA', value: '<50ms Edge JSON' },
       ],
@@ -187,7 +187,7 @@ export const CommandHomeView: React.FC<CommandHomeViewProps> = ({
       icon: <Layers className="w-11 h-11 text-[#10b981]" strokeWidth={1.6} />,
       barPct: 78,
       specs: [
-        { label: 'HANDS & HEAD', value: 'B2B + D2C' },
+        { label: 'HANDS & HEAD', value: 'B2B + shop.handsandhead.com' },
         { label: 'Arutemika', value: 'Independent Exporter', highlight: true },
         { label: 'Tier Ladders', value: '3 FOB Tiers' },
       ],

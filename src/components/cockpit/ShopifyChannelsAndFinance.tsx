@@ -14,12 +14,19 @@ import {
 import { HoverDetailCard } from './HoverDetailCard';
 import { CHANNEL_STOREFRONTS, openLegacyModuleFromCockpit } from './shopifyCockpitConfig';
 import { VaultAndReorderCockpitView } from './modules/VaultAndReorderCockpitView';
+import { CockpitDrawerPayload } from './CockpitActionDrawer';
+import { AgenticSwarmHub } from './AgenticSwarmHub';
+import { SwarmAgentId, SwarmRunResult } from './swarmAgentConfig';
 
 export interface ChannelsTabProps {
   onOpenDriveStudio: () => void;
+  onOpenDrawer: (payload: CockpitDrawerPayload) => void;
 }
 
-export const ShopifySalesChannelsView: React.FC<ChannelsTabProps> = ({ onOpenDriveStudio }) => {
+export const ShopifySalesChannelsView: React.FC<ChannelsTabProps> = ({
+  onOpenDriveStudio,
+  onOpenDrawer,
+}) => {
   const [counts, setCounts] = useState<Record<string, number>>({});
 
   useEffect(() => {
@@ -50,6 +57,7 @@ export const ShopifySalesChannelsView: React.FC<ChannelsTabProps> = ({ onOpenDri
             aspect="compact"
             accent={ch.accent}
             statusDot="lime"
+            onCardClick={() => onOpenDrawer({ kind: 'channel', channelId: ch.id })}
             emblem={<Globe className="w-9 h-9 text-zinc-400" />}
             topLeftBadge={
               <span className="px-1.5 py-0.5 bg-[#0a0a0a]/90 border border-[#242424] font-mono text-[9px] text-zinc-200">
@@ -70,11 +78,11 @@ export const ShopifySalesChannelsView: React.FC<ChannelsTabProps> = ({ onOpenDri
             ]}
             actions={[
               {
-                id: 'studio',
-                label: 'Curate in Studio',
+                id: 'sync',
+                label: 'Sync & Inspect',
                 icon: <FolderSync className="w-3 h-3" />,
                 tone: 'lime',
-                onClick: () => onOpenDriveStudio(),
+                onClick: () => onOpenDrawer({ kind: 'channel', channelId: ch.id }),
               },
               {
                 id: 'json',
@@ -89,7 +97,8 @@ export const ShopifySalesChannelsView: React.FC<ChannelsTabProps> = ({ onOpenDri
       <div className="border border-[#242424] bg-[#121212] p-3 font-mono text-[11px] text-zinc-300 flex flex-wrap items-center justify-between gap-2">
         <span>
           <strong className="text-white">Arutemika</strong> (arutemika.com) operates strictly as an Independent Real
-          Leather Exporter — Tech by <strong className="text-[#10b981]">HANDS &amp; HEAD</strong>. Zero <strong className="text-white">RAWx</strong> tags cross into Arutemika feeds.
+          Leather Exporter — Tech by <strong className="text-[#10b981]">HANDS &amp; HEAD</strong>. Retail drops route to{' '}
+          <strong className="text-[#10b981]">shop.handsandhead.com</strong> (Full Drop Vault).
         </span>
         <button
           type="button"
@@ -106,9 +115,14 @@ export const ShopifySalesChannelsView: React.FC<ChannelsTabProps> = ({ onOpenDri
 export interface FinanceTabProps {
   onSwitchToClassic: () => void;
   onOpenLogistics: () => void;
+  onOpenDrawer: (payload: CockpitDrawerPayload) => void;
 }
 
-export const ShopifyFinanceView: React.FC<FinanceTabProps> = ({ onSwitchToClassic, onOpenLogistics }) => {
+export const ShopifyFinanceView: React.FC<FinanceTabProps> = ({
+  onSwitchToClassic,
+  onOpenLogistics,
+  onOpenDrawer,
+}) => {
   const [subView, setSubView] = useState<'cards' | 'remittance'>('cards');
 
   if (subView === 'remittance') {
@@ -135,6 +149,7 @@ export const ShopifyFinanceView: React.FC<FinanceTabProps> = ({ onSwitchToClassi
         aspect="compact"
         accent="lime"
         statusDot="lime"
+        onCardClick={() => onOpenDrawer({ kind: 'finance', section: 'erp', title: 'Accounting ERP Sync' })}
         emblem={<Wallet className="w-9 h-9 text-[#10b981]" />}
         layer1Title="ACCOUNTING ERP"
         layer1Metric="QBO · XERO"
@@ -144,10 +159,10 @@ export const ShopifyFinanceView: React.FC<FinanceTabProps> = ({ onSwitchToClassi
         actions={[
           {
             id: 'erp',
-            label: 'Open Accounting',
+            label: 'Open Drawer',
             icon: <Wallet className="w-3 h-3" />,
             tone: 'lime',
-            onClick: () => openLegacyModuleFromCockpit('Accounting', onSwitchToClassic),
+            onClick: () => onOpenDrawer({ kind: 'finance', section: 'erp', title: 'Accounting ERP Sync' }),
           },
           {
             id: 'fx',
@@ -160,18 +175,19 @@ export const ShopifyFinanceView: React.FC<FinanceTabProps> = ({ onSwitchToClassi
         aspect="compact"
         accent="crimson"
         statusDot="amber"
+        onCardClick={() => onOpenDrawer({ kind: 'finance', section: 'cod', title: 'Courier COD Reconciler' })}
         emblem={<Truck className="w-9 h-9 text-[#e11d48]" />}
         layer1Title="COURIER COD"
         layer1Metric="REMITTANCE"
-        layer1MetricSub="Steadfast · Pathao · RedX"
+        layer1MetricSub="Steadfast · Pathao · RedX · DHL"
         overlayTitle="Courier COD Remittance"
         overlaySubtitle="Reconcile COD Payouts & Deadstock"
         actions={[
           {
             id: 'cod',
-            label: 'COD Terminal',
+            label: 'Reconcile Drawer',
             tone: 'crimson',
-            onClick: () => setSubView('remittance'),
+            onClick: () => onOpenDrawer({ kind: 'finance', section: 'cod', title: 'Courier COD Reconciler' }),
           },
           {
             id: 'dock',
@@ -184,6 +200,7 @@ export const ShopifyFinanceView: React.FC<FinanceTabProps> = ({ onSwitchToClassi
         aspect="compact"
         accent="lime"
         statusDot="lime"
+        onCardClick={() => onOpenDrawer({ kind: 'finance', section: 'analytics', title: 'Business Analytics Audit' })}
         emblem={<BarChart3 className="w-9 h-9 text-zinc-300" />}
         layer1Title="ANALYTICS"
         layer1Metric="LIVE KPIs"
@@ -193,8 +210,13 @@ export const ShopifyFinanceView: React.FC<FinanceTabProps> = ({ onSwitchToClassi
         actions={[
           {
             id: 'an',
-            label: 'Open Analytics',
+            label: 'Analytics Drawer',
             tone: 'lime',
+            onClick: () => onOpenDrawer({ kind: 'finance', section: 'analytics', title: 'Business Analytics Audit' }),
+          },
+          {
+            id: 'full',
+            label: 'Full Module',
             onClick: () => openLegacyModuleFromCockpit('Analytics', onSwitchToClassic),
           },
         ]}
@@ -204,98 +226,96 @@ export const ShopifyFinanceView: React.FC<FinanceTabProps> = ({ onSwitchToClassi
 };
 
 export interface AiSettingsTabProps {
+  runningAgent: SwarmAgentId | null;
+  lastSwarmRun: SwarmRunResult | null;
+  swarmError: string | null;
+  swarmApplying: boolean;
+  onRunAgent: (agentId: SwarmAgentId) => void;
+  onApplySwarmChanges: () => void;
+  onOpenDriveStudio: () => void;
   onOpenAssistant: () => void;
   onOpenVoice: () => void;
   onOpenVault: (tab: 'vault' | 'endpoints' | 'roas') => void;
 }
 
 export const ShopifyAiSettingsView: React.FC<AiSettingsTabProps> = ({
+  runningAgent,
+  lastSwarmRun,
+  swarmError,
+  swarmApplying,
+  onRunAgent,
+  onApplySwarmChanges,
+  onOpenDriveStudio,
   onOpenAssistant,
   onOpenVoice,
   onOpenVault,
 }) => (
-  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-    <HoverDetailCard
-      aspect="compact"
-      accent="crimson"
-      statusDot="lime"
-      emblem={<Sparkles className="w-8 h-8 text-[#e11d48]" />}
-      layer1Title="GEMINI AI"
-      layer1Metric="ONLINE"
-      layer1MetricSub="Sourcing & Spec Assistant"
-      overlayTitle="Gemini AI Assistant"
-      actions={[
-        {
-          id: 'ai',
-          label: 'Open AI Chat',
-          tone: 'crimson',
-          onClick: onOpenAssistant,
-        },
-      ]}
+  <div className="space-y-4">
+    <AgenticSwarmHub
+      runningAgent={runningAgent}
+      lastRun={lastSwarmRun}
+      errorMsg={swarmError}
+      applying={swarmApplying}
+      onRunAgent={onRunAgent}
+      onApplyChanges={onApplySwarmChanges}
+      onOpenDriveStudio={onOpenDriveStudio}
     />
-    <HoverDetailCard
-      aspect="compact"
-      accent="lime"
-      statusDot="lime"
-      emblem={<Mic className="w-8 h-8 text-[#10b981]" />}
-      layer1Title="VOICE COMMANDS"
-      layer1Metric="HANDS-FREE"
-      layer1MetricSub="Voice POS & PO Capture"
-      overlayTitle="Voice Assistant & Audio PO"
-      actions={[
-        {
-          id: 'vpo',
-          label: 'Audio PO',
-          tone: 'lime',
-          onClick: onOpenVoice,
-        },
-        {
-          id: 'mic',
-          label: 'Mic Toggle',
-          onClick: () => (window as any).VoiceEngine?.toggle?.(),
-        },
-      ]}
-    />
-    <HoverDetailCard
-      aspect="compact"
-      accent="crimson"
-      statusDot="lime"
-      emblem={<TrendingUp className="w-8 h-8 text-amber-400" />}
-      layer1Title="AD ROAS VAULT"
-      layer1Metric="10-CLIP"
-      layer1MetricSub="Meta Spend vs Live Orders"
-      overlayTitle="10-Clip Ad ROAS Telemetry"
-      actions={[
-        {
-          id: 'roas',
-          label: 'Open ROAS',
-          tone: 'crimson',
-          onClick: () => onOpenVault('roas'),
-        },
-      ]}
-    />
-    <HoverDetailCard
-      aspect="compact"
-      accent="lime"
-      statusDot="lime"
-      emblem={<ShieldCheck className="w-8 h-8 text-[#10b981]" />}
-      layer1Title="SYNC & BACKUP"
-      layer1Metric="R2 MIRROR"
-      layer1MetricSub="Dual-Site Snapshot Vault"
-      overlayTitle="Sync Settings & R2 Snapshots"
-      actions={[
-        {
-          id: 'vault',
-          label: 'Backup Vault',
-          tone: 'lime',
-          onClick: () => onOpenVault('vault'),
-        },
-        {
-          id: 'nodes',
-          label: 'Endpoints',
-          onClick: () => onOpenVault('endpoints'),
-        },
-      ]}
-    />
+
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <HoverDetailCard
+        aspect="compact"
+        accent="crimson"
+        statusDot="lime"
+        onCardClick={onOpenAssistant}
+        emblem={<Sparkles className="w-8 h-8 text-[#e11d48]" />}
+        layer1Title="GEMINI AI"
+        layer1Metric="ONLINE"
+        layer1MetricSub="Sourcing & Spec Assistant"
+        overlayTitle="Gemini AI Assistant"
+        actions={[{ id: 'ai', label: 'Open AI Chat', tone: 'crimson', onClick: onOpenAssistant }]}
+      />
+      <HoverDetailCard
+        aspect="compact"
+        accent="lime"
+        statusDot="lime"
+        onCardClick={onOpenVoice}
+        emblem={<Mic className="w-8 h-8 text-[#10b981]" />}
+        layer1Title="VOICE COMMANDS"
+        layer1Metric="HANDS-FREE"
+        layer1MetricSub="Voice POS & PO Capture"
+        overlayTitle="Voice Assistant & Audio PO"
+        actions={[
+          { id: 'vpo', label: 'Audio PO', tone: 'lime', onClick: onOpenVoice },
+          { id: 'mic', label: 'Mic Toggle', onClick: () => (window as any).VoiceEngine?.toggle?.() },
+        ]}
+      />
+      <HoverDetailCard
+        aspect="compact"
+        accent="crimson"
+        statusDot="lime"
+        onCardClick={() => onOpenVault('roas')}
+        emblem={<TrendingUp className="w-8 h-8 text-amber-400" />}
+        layer1Title="AD ROAS VAULT"
+        layer1Metric="10-CLIP"
+        layer1MetricSub="Meta Spend vs Live Orders"
+        overlayTitle="10-Clip Ad ROAS Telemetry"
+        actions={[{ id: 'roas', label: 'Open ROAS', tone: 'crimson', onClick: () => onOpenVault('roas') }]}
+      />
+      <HoverDetailCard
+        aspect="compact"
+        accent="lime"
+        statusDot="lime"
+        onCardClick={() => onOpenVault('vault')}
+        emblem={<ShieldCheck className="w-8 h-8 text-[#10b981]" />}
+        layer1Title="SYNC & BACKUP"
+        layer1Metric="R2 MIRROR"
+        layer1MetricSub="Dual-Site Snapshot Vault"
+        overlayTitle="Sync Settings & R2 Snapshots"
+        actions={[
+          { id: 'vault', label: 'Backup Vault', tone: 'lime', onClick: () => onOpenVault('vault') },
+          { id: 'nodes', label: 'Endpoints', onClick: () => onOpenVault('endpoints') },
+        ]}
+      />
+    </div>
   </div>
 );

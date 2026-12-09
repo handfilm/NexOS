@@ -26,93 +26,93 @@ export const BulkSpreadsheetEditor: React.FC<BulkSpreadsheetEditorProps> = ({
             <th className="p-2">SKU / MOLD #</th>
             <th className="p-2 min-w-[180px]">COMMERCIAL TITLE</th>
             <th className="p-2 min-w-[130px]">CATEGORY</th>
-            <th className="p-2">D2C BDT</th>
-            <th className="p-2">FOB USD</th>
-            <th className="p-2">MOQ</th>
-            <th className="p-2">B2B HOOK</th>
-            <th className="p-2">CHANNELS (ARU≠RAWx)</th>
-            <th className="p-2">STAGE</th>
-            <th className="p-2">VARIANTS</th>
-          </tr>
-        </thead>
-        <tbody>
-          {products.map((p) => (
-            <tr key={p.id} className="border-b border-[#242424] hover:bg-[#171717]">
-              <td className="p-1.5">
-                <input
-                  value={p.sku}
-                  onChange={(e) => onUpdateProduct(p.id, { sku: e.target.value.toUpperCase() })}
-                  className="w-28 bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] px-1.5 py-1 text-white outline-none tabular-nums"
-                />
-              </td>
-              <td className="p-1.5">
-                <input
-                  value={p.title}
-                  onChange={(e) => onUpdateProduct(p.id, { title: e.target.value })}
-                  className="w-full bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] px-1.5 py-1 text-white outline-none"
-                />
-              </td>
-              <td className="p-1.5">
-                <input
-                  value={p.category}
-                  onChange={(e) => onUpdateProduct(p.id, { category: e.target.value })}
-                  className="w-full bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] px-1.5 py-1 text-zinc-200 outline-none"
-                />
-              </td>
-              <td className="p-1.5">
-                <input
-                  type="number"
-                  value={p.retailPriceBdt}
-                  onChange={(e) => onUpdateProduct(p.id, { retailPriceBdt: Number(e.target.value) || 0 })}
-                  className="w-20 bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] px-1.5 py-1 text-[#10b981] outline-none tabular-nums"
-                />
-              </td>
-              <td className="p-1.5">
-                <input
-                  type="number"
-                  value={p.fobPriceUsd}
-                  onChange={(e) => onUpdateProduct(p.id, { fobPriceUsd: Number(e.target.value) || 0 })}
-                  className="w-16 bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] px-1.5 py-1 text-zinc-100 outline-none tabular-nums"
-                />
-              </td>
-              <td className="p-1.5">
-                <input
-                  type="number"
-                  value={p.moq}
-                  onChange={(e) => onUpdateProduct(p.id, { moq: Number(e.target.value) || 1 })}
-                  className="w-16 bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] px-1.5 py-1 text-zinc-200 outline-none tabular-nums"
-                />
-              </td>
-              <td className="p-1.5">
-                <select
-                  value={p.b2bRow}
-                  disabled={p.channels.arutemika}
-                  onChange={(e) => onUpdateProduct(p.id, { b2bRow: e.target.value as B2bShowcaseRow })}
-                  className="bg-[#0a0a0a] border border-[#242424] px-1.5 py-1 text-[10px] text-zinc-200 outline-none disabled:opacity-40"
-                >
-                  <option value="ROW_01_MANUFACTURING">ROW 01 · MFG</option>
-                  <option value="ROW_03_RAWX_HOOK">ROW 03 · RAWx</option>
-                </select>
-              </td>
-              <td className="p-1.5 whitespace-nowrap">
-                <div className="flex items-center gap-1">
-                  {(['b2b', 'arutemika', 'd2c'] as const).map((k) => {
-                    const active = p.channels[k];
-                    return (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => onUpdateProduct(p.id, { channels: { ...p.channels, [k]: !active } })}
-                        className={`px-1.5 py-0.5 border text-[9px] uppercase cursor-pointer ${
-                          active ? 'bg-[#10b981]/20 border-[#10b981] text-[#10b981]' : 'bg-[#0a0a0a] border-[#242424] text-zinc-500'
-                        }`}
-                      >
-                        {k === 'arutemika' ? 'ARU' : k.toUpperCase()}
-                      </button>
-                    );
-                  })}
-                </div>
-              </td>
+              <th className="p-2">SHOP BDT</th>
+              <th className="p-2">FOB USD</th>
+              <th className="p-2">MOQ</th>
+              <th className="p-2">B2B HOOK</th>
+              <th className="p-2">CHANNELS (ARU≠RAWx)</th>
+              <th className="p-2">STAGE</th>
+              <th className="p-2">VARIANTS</th>
+            </tr>
+          </thead>
+          <tbody>
+            {products.map((p) => (
+              <tr key={p.id} className="border-b border-[#242424] hover:bg-[#171717]">
+                <td className="p-1.5">
+                  <input
+                    value={p.sku}
+                    onChange={(e) => onUpdateProduct(p.id, { sku: e.target.value.toUpperCase() })}
+                    className="w-28 bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] px-1.5 py-1 text-white outline-none tabular-nums"
+                  />
+                </td>
+                <td className="p-1.5">
+                  <input
+                    value={p.title}
+                    onChange={(e) => onUpdateProduct(p.id, { title: e.target.value })}
+                    className="w-full bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] px-1.5 py-1 text-white outline-none"
+                  />
+                </td>
+                <td className="p-1.5">
+                  <input
+                    value={p.category}
+                    onChange={(e) => onUpdateProduct(p.id, { category: e.target.value })}
+                    className="w-full bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] px-1.5 py-1 text-zinc-200 outline-none"
+                  />
+                </td>
+                <td className="p-1.5">
+                  <input
+                    type="number"
+                    value={p.retailPriceBdt}
+                    onChange={(e) => onUpdateProduct(p.id, { retailPriceBdt: Number(e.target.value) || 0 })}
+                    className="w-20 bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] px-1.5 py-1 text-[#10b981] outline-none tabular-nums"
+                  />
+                </td>
+                <td className="p-1.5">
+                  <input
+                    type="number"
+                    value={p.fobPriceUsd}
+                    onChange={(e) => onUpdateProduct(p.id, { fobPriceUsd: Number(e.target.value) || 0 })}
+                    className="w-16 bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] px-1.5 py-1 text-zinc-100 outline-none tabular-nums"
+                  />
+                </td>
+                <td className="p-1.5">
+                  <input
+                    type="number"
+                    value={p.moq}
+                    onChange={(e) => onUpdateProduct(p.id, { moq: Number(e.target.value) || 1 })}
+                    className="w-16 bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] px-1.5 py-1 text-zinc-200 outline-none tabular-nums"
+                  />
+                </td>
+                <td className="p-1.5">
+                  <select
+                    value={p.b2bRow}
+                    disabled={p.channels.arutemika}
+                    onChange={(e) => onUpdateProduct(p.id, { b2bRow: e.target.value as B2bShowcaseRow })}
+                    className="bg-[#0a0a0a] border border-[#242424] px-1.5 py-1 text-[10px] text-zinc-200 outline-none disabled:opacity-40"
+                  >
+                    <option value="ROW_01_MANUFACTURING">ROW 01 · MFG</option>
+                    <option value="ROW_03_RAWX_HOOK">ROW 03 · RAWx</option>
+                  </select>
+                </td>
+                <td className="p-1.5 whitespace-nowrap">
+                  <div className="flex items-center gap-1">
+                    {(['b2b', 'arutemika', 'd2c'] as const).map((k) => {
+                      const active = p.channels[k];
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => onUpdateProduct(p.id, { channels: { ...p.channels, [k]: !active } })}
+                          className={`px-1.5 py-0.5 border text-[9px] uppercase cursor-pointer ${
+                            active ? 'bg-[#10b981]/20 border-[#10b981] text-[#10b981]' : 'bg-[#0a0a0a] border-[#242424] text-zinc-500'
+                          }`}
+                        >
+                          {k === 'arutemika' ? 'ARU' : k === 'd2c' ? 'SHOP' : k.toUpperCase()}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </td>
               <td className="p-1.5">
                 <select
                   value={p.stage}

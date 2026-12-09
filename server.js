@@ -35,8 +35,9 @@ const EXACT_ALLOWED_CORS_ORIGINS = new Set([
   'https://handsandhead.com',
   'https://www.handsandhead.com',
   'https://storyboard.handsandhead.com',
-  'https://d2c.handsandhead.com',
+  'https://shop.handsandhead.com',
   'https://b2b.handsandhead.com',
+  'https://arutemika.com',
 ]);
 
 const ALLOWED_HTTPS_CORS_SUFFIXES = [
@@ -1478,9 +1479,74 @@ function isValidBangladeshMobile(phone) {
 
 // In-memory customer cache for ultra-low latency (<2ms) across 15,000+ records
 let _cachedCustomers = null;
+function loadCustomersFromCsvFallback() {
+  const csvPath = path.join(DATA_DIR, 'customers.csv');
+  if (!fs.existsSync(csvPath)) return [];
+  try {
+    const wb = XLSX.readFile(csvPath, { raw: false });
+    const firstSheet = wb.SheetNames[0];
+    if (!firstSheet) return [];
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: '' });
+    const nowIso = new Date().toISOString();
+    return rows.map((row, idx) => {
+      const norm = {};
+      for (const [k, v] of Object.entries(row || {})) {
+        norm[String(k).toLowerCase().replace(/[^a-z0-9]+/g, '')] = v;
+      }
+      const first = String(norm.firstname || norm.first || '').trim();
+      const last = String(norm.lastname || norm.last || '').trim();
+      const rawName = String(
+        norm.name || norm.customername || norm.fullname || norm.customer || `${first} ${last}` || norm.company || norm.companyname || `Patron ${idx + 1}`
+      ).trim();
+      const company = String(norm.companyname || norm.company || norm.business || '').trim();
+      const email = String(norm.email || norm.emailaddress || '').trim();
+      const rawPhone = String(norm.phone || norm.mobile || norm.whatsapp || norm.tel || norm.phonenumber || '').trim();
+      const phone = normalizeBangladeshPhone(rawPhone);
+      const rawCountry = String(norm.country || norm.countrycode || 'BD').trim().toUpperCase();
+      const country = rawCountry.length === 2 ? rawCountry : rawCountry.includes('BANGLA') ? 'BD' : rawCountry.slice(0, 2) || 'BD';
+      const city = String(norm.city || norm.district || norm.zone || 'Dhaka').trim();
+      const addressLine1 = String(norm.addressline1 || norm.address || norm.street || '').trim();
+      const totalSpent = Number(String(norm.totalspent || norm.spent || norm.lifetimevalue || norm.ltv || '0').replace(/[^0-9.-]/g, '')) || 0;
+      const totalOrders = Number(String(norm.totalorders || norm.orderscount || norm.orders || '0').replace(/[^0-9.-]/g, '')) || 0;
+      const rawTags = String(norm.tags || norm.cohort || norm.segment || '').split(/[;,|]+/).map((t) => t.trim().toLowerCase()).filter(Boolean);
+      if (totalSpent >= 50000 && !rawTags.includes('vip')) rawTags.push('vip');
+      if (totalOrders >= 2 && !rawTags.includes('repeat')) rawTags.push('repeat');
+      if (['NL', 'DE', 'GB', 'FR', 'ES', 'IT', 'US', 'JP'].includes(country) && !rawTags.includes('europe')) rawTags.push('europe');
+      if (company && !rawTags.includes('wholesale')) rawTags.push('wholesale');
+      if (rawTags.length === 0) rawTags.push('atelier');
+      const cohortTag = rawTags.includes('vip') ? 'vip' : rawTags.includes('wholesale') ? 'wholesale' : rawTags[0];
+      return {
+        id: String(norm.id || norm.customerid || `csv_cust_${idx + 1}`).trim(),
+        name: rawName,
+        companyName: company || undefined,
+        contactPerson: rawName,
+        email,
+        phone,
+        canonicalPhone: phone,
+        country,
+        city,
+        addressLine1,
+        totalSpent,
+        totalOrders,
+        tags: rawTags,
+        cohortTag,
+        lastOrderAt: String(norm.lastorderat || norm.lastorderdate || norm.updatedat || nowIso).trim(),
+        updatedAt: String(norm.updatedat || norm.createdat || nowIso).trim(),
+      };
+    });
+  } catch (err) {
+    console.error('[Storage] Failed CSV fallback for customers:', err?.message);
+    return [];
+  }
+}
+
 function getCustomersList() {
   if (!_cachedCustomers) {
-    _cachedCustomers = safeReadJson(CUSTOMERS_FILE, []);
+    let loaded = safeReadJson(CUSTOMERS_FILE, []);
+    if (!Array.isArray(loaded) || loaded.length === 0) {
+      loaded = loadCustomersFromCsvFallback();
+    }
+    _cachedCustomers = Array.isArray(loaded) ? loaded : [];
     console.log(`[Storage] Loaded ${_cachedCustomers.length} permanent customers into in-memory cache.`);
   }
   return _cachedCustomers;
@@ -1952,6 +2018,30 @@ app.delete('/api/products/:id', (req, res) => {
 });
 
 /* ── 2. CUSTOMERS REST API ── */
+function matchesCustomerCohort(c, activeTag) {
+  const tLower = String(activeTag || '').toLowerCase().trim();
+  if (!tLower || tLower === 'all') return true;
+  if (tLower === 'dormant90') {
+    const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString();
+    return Boolean((c.lastOrderAt && c.lastOrderAt < ninetyDaysAgo) || (c.updatedAt && c.updatedAt < ninetyDaysAgo));
+  }
+  const tags = Array.isArray(c.tags) ? c.tags.map((t) => String(t).toLowerCase()) : [];
+  if (tags.some((t) => t.includes(tLower))) return true;
+  if (c.cohortTag && String(c.cohortTag).toLowerCase().includes(tLower)) return true;
+  if (c.cohort && String(c.cohort).toLowerCase().includes(tLower)) return true;
+  if (c.marketTier && String(c.marketTier).toLowerCase().includes(tLower)) return true;
+  const spent = Number(c.totalSpent || 0);
+  const orders = Number(c.totalOrders ?? c.ordersCount ?? 0);
+  const country = String(c.country || '').toUpperCase();
+  if (tLower === 'vip') return spent >= 50000;
+  if (tLower === 'repeat') return orders >= 2;
+  if (tLower === 'wholesale') return Boolean(c.companyName) || Number(c.moq || 0) >= 10 || spent >= 100000;
+  if (tLower === 'europe') return ['NL', 'DE', 'GB', 'UK', 'FR', 'ES', 'IT', 'SE', 'CH', 'DK', 'BE'].includes(country);
+  if (tLower === 'atelier') return orders >= 1 || country === 'BD';
+  if (tLower === 'corporate') return /corp|ltd|group|inc|bv|gmbh/i.test(String(c.companyName || c.name || ''));
+  return false;
+}
+
 app.get('/api/customers/stats', (req, res) => {
   try {
     const list = getCustomersList();
@@ -1961,6 +2051,7 @@ app.get('/api/customers/stats', (req, res) => {
     res.json({
       ok: true,
       count: list.length,
+      total: list.length,
       totalSpent,
       totalOrders,
       countriesCount: countries.size,
@@ -1983,18 +2074,7 @@ app.get('/api/customers/count', (req, res) => {
     }
     const activeTag = cohortTag || cohort || tag;
     if (activeTag && activeTag !== 'all') {
-      const tLower = activeTag.toLowerCase();
-      items = items.filter(c => {
-        if (tLower === 'dormant90') {
-          const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString();
-          return (c.lastOrderAt && c.lastOrderAt < ninetyDaysAgo) || (c.updatedAt && c.updatedAt < ninetyDaysAgo);
-        }
-        if (Array.isArray(c.tags)) {
-          return c.tags.some(t => String(t).toLowerCase().includes(tLower));
-        }
-        return (c.cohort && String(c.cohort).toLowerCase().includes(tLower)) ||
-               (c.marketTier && String(c.marketTier).toLowerCase().includes(tLower));
-      });
+      items = items.filter(c => matchesCustomerCohort(c, activeTag));
     }
     if (minSpend && Number(minSpend) > 0) {
       items = items.filter(c => (Number(c.totalSpent) || 0) >= Number(minSpend));
@@ -2052,18 +2132,7 @@ app.get('/api/customers', (req, res) => {
     }
     const activeTag = cohortTag || cohort || tag;
     if (activeTag && activeTag !== 'all') {
-      const tLower = activeTag.toLowerCase();
-      items = items.filter(c => {
-        if (tLower === 'dormant90') {
-          const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString();
-          return (c.lastOrderAt && c.lastOrderAt < ninetyDaysAgo) || (c.updatedAt && c.updatedAt < ninetyDaysAgo);
-        }
-        if (Array.isArray(c.tags)) {
-          return c.tags.some(t => String(t).toLowerCase().includes(tLower));
-        }
-        return (c.cohort && String(c.cohort).toLowerCase().includes(tLower)) ||
-               (c.marketTier && String(c.marketTier).toLowerCase().includes(tLower));
-      });
+      items = items.filter(c => matchesCustomerCohort(c, activeTag));
     }
     if (minSpend && Number(minSpend) > 0) {
       items = items.filter(c => (Number(c.totalSpent) || 0) >= Number(minSpend));
@@ -2852,7 +2921,7 @@ app.get('/api/stats', (req, res) => {
   try {
     const orders = safeReadJson(ORDERS_FILE, []);
     const products = safeReadJson(PRODUCTS_FILE, []);
-    const customers = safeReadJson(CUSTOMERS_FILE, []);
+    const customers = getCustomersList();
 
     const salesToday = orders.reduce((sum, o) => sum + (o.status !== 'cancelled' ? (o.total || 0) : 0), 0);
     const pending = orders.filter(o => o.fulfillmentStatus === 'unfulfilled' && o.status !== 'cancelled').length;
@@ -2895,7 +2964,7 @@ app.get('/api/sync', (req, res) => {
   try {
     const orders = safeReadJson(ORDERS_FILE, []);
     const products = safeReadJson(PRODUCTS_FILE, []);
-    const customers = safeReadJson(CUSTOMERS_FILE, []);
+    const customers = getCustomersList();
 
     const salesToday = orders.reduce((sum, o) => sum + (o.status !== 'cancelled' ? (o.total || 0) : 0), 0);
     const pending = orders.filter(o => o.fulfillmentStatus === 'unfulfilled' && o.status !== 'cancelled').length;
@@ -5178,7 +5247,7 @@ if (!fs.existsSync(AD_SPEND_DAILY_FILE)) {
 if (!fs.existsSync(FUNNEL_EVENTS_FILE)) {
   const nowIso = new Date().toISOString();
   safeWriteJson(FUNNEL_EVENTS_FILE, [
-    { id: 'fe-01', clip_id: 'CLIP-01', clip_title: 'RAWx Full-Grain Bifold Craft Reel', subdomain: 'd2c.handsandhead.com', event_type: 'purchase', session_id: 'sess-01', order_id: 'NX-901', revenue_bdt: 2850, metadata_json: '{}', created_at: nowIso },
+    { id: 'fe-01', clip_id: 'CLIP-01', clip_title: 'RAWx Full-Grain Bifold Craft Reel', subdomain: 'shop.handsandhead.com', event_type: 'purchase', session_id: 'sess-01', order_id: 'NX-901', revenue_bdt: 2850, metadata_json: '{}', created_at: nowIso },
     { id: 'fe-02', clip_id: 'CLIP-02', clip_title: 'Dhaka Tannery to Atelier 15s Cut', subdomain: 'storyboard.handsandhead.com', event_type: 'checkout', session_id: 'sess-02', order_id: 'NX-902', revenue_bdt: 3200, metadata_json: '{}', created_at: nowIso },
   ]);
 }
@@ -5678,7 +5747,7 @@ app.post('/api/backup/restore-r2', (req, res) => {
 /* ── SELLER OS v2: Gemini Vision Auto-Cataloging & Edge Static Feed + Media Cache Publishing ── */
 const SELLER_OS_FEEDS_DIR = path.resolve(__dirname, 'data', 'seller-os-feeds');
 const SELLER_OS_MEDIA_DIR = path.resolve(__dirname, 'data', 'r2-mirror', 'media');
-const VALID_SELLER_OS_FEEDS = new Set(['arutemika-export.json', 'b2b-catalog.json', 'd2c-catalog.json']);
+const VALID_SELLER_OS_FEEDS = new Set(['arutemika-export.json', 'b2b-catalog.json', 'shop-catalog.json', 'd2c-catalog.json']);
 const VALID_MEDIA_KEY_RE = /^[a-f0-9]{16,32}\.(jpg|jpeg|png|webp)$/;
 const sellerOsFeedsMemory = new Map();
 const ALLOWED_VISION_IMAGE_HOSTS = new Set([
@@ -5770,8 +5839,7 @@ app.post('/api/seller-os/ai-autofill', async (req, res) => {
       ].join(' ');
 
       const parts = imgPart ? [imgPart, { text: prompt }] : [{ text: prompt }];
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+      const { response } = await callGeminiWithFallback(ai, {
         contents: [{ role: 'user', parts }],
         config: {
           responseMimeType: 'application/json',
@@ -5845,26 +5913,36 @@ function compileSellerOsFeeds(products, mediaUrlMap = new Map()) {
       .map((p) => ({ ...p, brandTag: 'RAWx' })),
   };
 
-  const d2cFeed = {
+  const isShopSelected = (p) => Boolean(p?.channels?.shop ?? p?.channels?.d2c);
+  const shopItems = list.filter(isShopSelected).map((p) => {
+    const cleanTitle = String(p.title || p.sku || 'HANDS & HEAD Drop').trim();
+    const waText = encodeURIComponent(`Order Inquiry: ${cleanTitle} (${p.sku}) — BDT ৳${Number(p.retailPriceBdt || 0).toLocaleString()}`);
+    return {
+      id: p.id,
+      sku: p.sku,
+      title: cleanTitle,
+      handle: p.handle,
+      category: p.category,
+      verticalTag: p.verticalTag || p.category || 'Leather Goods',
+      vaultTags: Array.isArray(p.vaultTags) ? p.vaultTags : [],
+      priceBdt: Number(p.retailPriceBdt || 0),
+      currency: 'BDT',
+      stock: Number(p.stock || 0),
+      materialSpec: p.materialSpec,
+      variants: p.variants || [],
+      addToCartEnabled: true,
+      whatsappCheckoutUrl: `https://wa.me/8801974518600?text=${waText}`,
+      images: resolveImages(p.angles),
+    };
+  });
+
+  const shopFeed = {
     brand: 'HANDS & HEAD',
-    domain: 'd2c.handsandhead.com',
+    title: 'Full Drop Vault',
+    domain: 'shop.handsandhead.com',
     generatedAt,
-    count: list.filter((p) => p?.channels?.d2c).length,
-    items: list
-      .filter((p) => p?.channels?.d2c)
-      .map((p) => ({
-        id: p.id,
-        sku: p.sku,
-        title: p.title,
-        handle: p.handle,
-        category: p.category,
-        priceBdt: Number(p.retailPriceBdt || 0),
-        currency: 'BDT',
-        stock: Number(p.stock || 0),
-        materialSpec: p.materialSpec,
-        variants: p.variants || [],
-        images: resolveImages(p.angles),
-      })),
+    count: shopItems.length,
+    items: shopItems,
   };
 
   return {
@@ -5877,7 +5955,8 @@ function compileSellerOsFeeds(products, mediaUrlMap = new Map()) {
       items: arutemikaItems,
     },
     'b2b-catalog.json': b2bFeed,
-    'd2c-catalog.json': d2cFeed,
+    'shop-catalog.json': shopFeed,
+    'd2c-catalog.json': shopFeed,
   };
 }
 
@@ -5988,6 +6067,94 @@ app.get('/api/seller-os/feeds/:feedName', (req, res) => {
     return res.send(raw);
   }
   return res.json({ count: 0, items: [], generatedAt: new Date().toISOString() });
+});
+
+/* ── COCKPIT AGENTIC SWARM EXECUTION ROUTE (6 Specialized Gemini Agents) ── */
+app.post('/api/cockpit/swarm-run', async (req, res) => {
+  const ai = getGeminiAI();
+  if (!ai) {
+    return res.status(503).json({ ok: false, error: 'GEMINI_API_KEY is not configured on the server.' });
+  }
+  try {
+    const agentId = String(req.body?.agentId || 'all').trim();
+    const stagedProducts = Array.isArray(req.body?.products) ? req.body.products.slice(0, 20) : safeReadJson(PRODUCTS_FILE, []).slice(0, 20);
+    const liveOrders = safeReadJson(ORDERS_FILE, []).filter((o) => o && !o.archived && !o.isMock).slice(0, 40);
+    const customersCount = getCustomersList().length;
+    const suppliersCount = readAllSuppliers().length;
+    const adClips = safeReadJson(AD_SPEND_DAILY_FILE, []).slice(0, 10);
+
+    const prompt = [
+      `You are the HANDS & HEAD Autonomous Operations Swarm Orchestrator (run scope: ${agentId}).`,
+      `Brand Rules: Parent brand HANDS & HEAD. Streetwear drop line RAWx (280 GSM). Retail Full Drop Vault is https://shop.handsandhead.com (BDT ৳). B2B wholesale is b2b.handsandhead.com (Row 01 Core Volume vs Row 03 RAWx Visual Hook). Arutemika (arutemika.com) is strictly an Independent Real Leather Exporter — Tech by HANDS & HEAD with MOLD # and 7-10 day samples, NEVER tagged RAWx.`,
+      `Promo Verticals: Lingerie, Harness, Leather Goods, Jackets, Bracelets (RAWx). Shop Vault Tags: Men, Women, Bags, Loafer, Sneaker, Polo, Sandal.`,
+      `Live Telemetry Context: ${customersCount} patrons, ${suppliersCount} exporters, ${liveOrders.length} active orders, ${stagedProducts.length} staged products, ${adClips.length} 10-Clip ROAS reels.`,
+      `Staged Product Sample: ${JSON.stringify(stagedProducts.map((p) => ({ id: p.id, sku: p.sku, title: p.title, category: p.category, bdt: p.retailPriceBdt, fob: p.fobPriceUsd })))}`,
+      `Order Sample: ${JSON.stringify(liveOrders.slice(0, 10).map((o) => ({ id: o.orderNumber || o.id, total: o.total, status: o.status, pay: o.paymentStatus, courier: o.courier || 'Steadfast' })))}`,
+      `Return concise structured swarm agent logs and actionable changes (catalog classifications, channel routing, WhatsApp/B2B promo copy, 3-tier FOB quote adjustments, SLA PO HH-PO-2026-8812 escalations, and Steadfast/Pathao/RedX/DHL COD audits).`
+    ].join('\n');
+
+    const { response, modelUsed } = await callGeminiWithFallback(ai, {
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING },
+            steps: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  agentId: { type: Type.STRING },
+                  agentName: { type: Type.STRING },
+                  status: { type: Type.STRING },
+                  finding: { type: Type.STRING },
+                  impactCount: { type: Type.NUMBER },
+                },
+                required: ['agentId', 'agentName', 'status', 'finding'],
+              },
+            },
+            productUpdates: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  cleanedTitle: { type: Type.STRING },
+                  verticalTag: { type: Type.STRING },
+                  vaultTags: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  recommendedBdt: { type: Type.NUMBER },
+                  recommendedFobUsd: { type: Type.NUMBER },
+                  enableB2b: { type: Type.BOOLEAN },
+                  enableArutemika: { type: Type.BOOLEAN },
+                  enableShop: { type: Type.BOOLEAN },
+                },
+                required: ['id', 'verticalTag'],
+              },
+            },
+            promoDraft: { type: Type.STRING },
+            slaEscalationDraft: { type: Type.STRING },
+            codAuditSummary: { type: Type.STRING },
+          },
+          required: ['summary', 'steps'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse(response.text || '{}');
+    return res.json({
+      ok: true,
+      runId: `swarm_${Date.now()}`,
+      agentId,
+      modelUsed,
+      executedAt: new Date().toISOString(),
+      ...parsed,
+    });
+  } catch (err) {
+    console.error('[Cockpit Swarm] Error:', err?.message);
+    return res.status(502).json({ ok: false, error: err?.message || 'Swarm execution failed' });
+  }
 });
 
 app.use(express.static(__dirname, {

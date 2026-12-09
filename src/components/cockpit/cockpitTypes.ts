@@ -46,8 +46,8 @@ export const BRAND_ENTITIES = {
     label: 'HANDS & HEAD B2B Portal',
   },
   d2c: {
-    domain: 'd2c.handsandhead.com',
-    label: 'HANDS & HEAD D2C Store',
+    domain: 'shop.handsandhead.com',
+    label: 'Full Drop Vault',
   },
 } as const;
 

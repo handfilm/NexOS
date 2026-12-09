@@ -243,9 +243,9 @@ export const ECOSYSTEM_SUBDOMAINS: ReadonlyArray<{
   },
   {
     id: 'd2c',
-    label: 'D2C Storefront',
-    domain: 'd2c.handsandhead.com',
-    probeUrl: 'https://d2c.handsandhead.com/',
+    label: 'Full Drop Vault (Shop)',
+    domain: 'shop.handsandhead.com',
+    probeUrl: 'https://shop.handsandhead.com/',
   },
   {
     id: 'b2b',

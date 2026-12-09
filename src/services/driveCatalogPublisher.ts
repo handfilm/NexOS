@@ -2,6 +2,7 @@ import {
   SellerOsProduct,
   SellerOsMediaAngle,
   GitHubPublishConfig,
+  classifyProductVertical,
   extractGroupPrefix,
   sanitizeChannelIsolation,
 } from '../components/seller-os/sellerOsTypes';
@@ -49,6 +50,8 @@ export async function scanAndGroupDriveStaging(folderId?: string): Promise<Selle
     const bdt = Number(a.suggestedPrice || 2400);
     const fob = Math.max(8, Math.round(bdt / 120));
 
+    const classified = classifyProductVertical(`${groupKey} ${filename} ${a.category || ''}`);
+
     const prod: SellerOsProduct = {
       id: `sos-${groupKey.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
       groupKey,
@@ -56,7 +59,9 @@ export async function scanAndGroupDriveStaging(folderId?: string): Promise<Selle
       moldNumber: upper.includes('MOLD') ? groupKey : `MOLD-${groupKey.slice(-3)}`,
       title: groupKey.replace(/[-_]+/g, ' '),
       handle: groupKey.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-      category: String(a.category || 'Leather Goods'),
+      category: String(a.category || classified.verticalTag),
+      verticalTag: classified.verticalTag,
+      vaultTags: classified.vaultTags,
       materialSpec: isRawx
         ? '280 GSM Ring-Spun Combed Cotton, High-Density Stitch'
         : 'Full-Grain Vegetable-Tanned Cowhide, Solid Brass Hardware',
@@ -84,6 +89,33 @@ export async function scanAndGroupDriveStaging(folderId?: string): Promise<Selle
   }
 
   return Array.from(grouped.values());
+}
+
+export function bulkCleanAndAutoPriceProducts(items: SellerOsProduct[]): SellerOsProduct[] {
+  return items.map((p) => {
+    const rawText = `${p.sku} ${p.title} ${p.category} ${p.angles.map((a) => a.filename).join(' ')}`;
+    const { verticalTag, vaultTags } = classifyProductVertical(rawText);
+    const cleanedTitle = String(p.title || p.sku)
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .trim()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+    const baseBdt = p.retailPriceBdt > 400 ? Math.round(p.retailPriceBdt / 50) * 50 : verticalTag === 'Jackets' ? 8950 : verticalTag === 'Leather Goods' ? 3450 : 2450;
+    const baseFob = p.fobPriceUsd > 3 ? Number(p.fobPriceUsd.toFixed(2)) : Number((baseBdt / 118).toFixed(2));
+    return sanitizeChannelIsolation({
+      ...p,
+      title: cleanedTitle,
+      handle: cleanedTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      category: verticalTag,
+      verticalTag,
+      vaultTags: Array.from(new Set([...(p.vaultTags || []), ...vaultTags])),
+      retailPriceBdt: baseBdt,
+      fobPriceUsd: baseFob,
+      volumeLadder: buildDefaultVolumeLadder(baseFob, baseBdt),
+      stage: p.stage === 'INBOX' ? 'PENDING_APPROVAL' : p.stage,
+      updatedAt: new Date().toISOString(),
+    });
+  });
 }
 
 export async function uploadFilesToDriveStaging(files: File[]): Promise<SellerOsProduct[]> {

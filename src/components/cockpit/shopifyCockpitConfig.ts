@@ -21,7 +21,7 @@ export const SHOPIFY_NAV_ITEMS: ShopifyNavItem[] = [
   { id: 'PRODUCTS', label: 'Products', subLabel: 'Drive Studio & Stock', badgeKey: 'products' },
   { id: 'CUSTOMERS', label: 'Customers', subLabel: 'VIP & WhatsApp', badgeKey: 'customers' },
   { id: 'SUPPLIERS', label: 'Suppliers', subLabel: 'Exporters & SLA', badgeKey: 'suppliers' },
-  { id: 'CHANNELS', label: 'Sales Channels', subLabel: 'B2B · Arutemika · D2C', badgeKey: 'channels' },
+  { id: 'CHANNELS', label: 'Sales Channels', subLabel: 'B2B · Arutemika · Shop Vault', badgeKey: 'channels' },
   { id: 'FINANCE', label: 'Finance', subLabel: 'ERP, COD & Analytics' },
   { id: 'AI_SETTINGS', label: 'AI & Settings', subLabel: 'Gemini, Voice & Vault' },
 ];
@@ -47,12 +47,12 @@ export const CHANNEL_STOREFRONTS = [
   },
   {
     id: 'd2c' as const,
-    domain: 'd2c.handsandhead.com',
-    name: 'HANDS & HEAD Retail Storefront',
-    feedUrl: '/api/seller-os/feeds/d2c-catalog.json',
-    badge: 'BDT RETAIL · S/M/L/XL',
+    domain: 'shop.handsandhead.com',
+    name: 'Full Drop Vault',
+    feedUrl: '/api/seller-os/feeds/shop-catalog.json',
+    badge: 'BDT VAULT · CART + WA',
     accent: 'lime' as const,
-    summary: 'Direct retail catalog with live BDT pricing and cached edge photos.',
+    summary: 'Full Drop Vault retail catalog (Men, Women, Bags, Loafer, Sneaker, Polo, Sandal) with BDT ৳ & WhatsApp checkout.',
   },
 ];
 

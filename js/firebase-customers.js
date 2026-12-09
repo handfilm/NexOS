@@ -168,7 +168,7 @@ window.CustomersService = {
         const data = await apiRes.json();
         if (data && data.ok && Array.isArray(data.items)) {
           this._lastCustomersApiData = data;
-          this._databaseTotal = data.databaseTotal || data.totalCount || 15251;
+          this._databaseTotal = data.databaseTotal || data.totalCount || 15254;
           this._memCache = data.items;
           return {
             items: data.items,
@@ -178,7 +178,7 @@ window.CustomersService = {
             limit: data.limit || limit,
             totalPages: data.totalPages || Math.ceil((data.totalCount || data.items.length) / (data.limit || limit)),
             totalSpentAll: data.totalSpentAll !== undefined ? data.totalSpentAll : 0,
-            databaseTotal: data.databaseTotal || data.totalCount || 15251
+            databaseTotal: data.databaseTotal || data.totalCount || 15254
           };
         }
       }

@@ -8,7 +8,32 @@ export type SellerOsStage =
 export type SellerChannelId =
   | 'b2b.handsandhead.com'
   | 'arutemika.com'
-  | 'd2c.handsandhead.com';
+  | 'shop.handsandhead.com';
+
+export type PromoVerticalTag =
+  | 'Lingerie'
+  | 'Harness'
+  | 'Leather Goods'
+  | 'Jackets'
+  | 'Bracelets';
+
+export const PROMO_VERTICAL_TAGS: PromoVerticalTag[] = [
+  'Lingerie',
+  'Harness',
+  'Leather Goods',
+  'Jackets',
+  'Bracelets',
+];
+
+export const SHOP_VAULT_TAGS = [
+  'Men',
+  'Women',
+  'Bags',
+  'Loafer',
+  'Sneaker',
+  'Polo',
+  'Sandal',
+] as const;
 
 export type B2bShowcaseRow = 'ROW_01_MANUFACTURING' | 'ROW_03_RAWX_HOOK';
 
@@ -47,6 +72,8 @@ export interface SellerOsProduct {
   title: string;
   handle: string;
   category: string;
+  verticalTag?: PromoVerticalTag;
+  vaultTags?: string[];
   materialSpec: string;
   leatherGrade: string;
   sampleLeadTime: string;
@@ -78,6 +105,35 @@ export interface GitHubPublishConfig {
   sessionToken?: string;
 }
 
+export function classifyProductVertical(text: string): {
+  verticalTag: PromoVerticalTag;
+  vaultTags: string[];
+} {
+  const s = String(text || '').toUpperCase();
+  const vaultTags: string[] = [];
+  if (s.includes('WOMEN') || s.includes('LINGERIE') || s.includes('LADIES')) vaultTags.push('Women');
+  else vaultTags.push('Men');
+  if (s.includes('BAG') || s.includes('TOTE') || s.includes('BRIEF')) vaultTags.push('Bags');
+  if (s.includes('LOAFER') || s.includes('MOLD')) vaultTags.push('Loafer');
+  if (s.includes('SNEAKER')) vaultTags.push('Sneaker');
+  if (s.includes('POLO')) vaultTags.push('Polo');
+  if (s.includes('SANDAL')) vaultTags.push('Sandal');
+
+  if (s.includes('LINGERIE') || s.includes('CORSET') || s.includes('BODYSUIT')) {
+    return { verticalTag: 'Lingerie', vaultTags: Array.from(new Set(['Women', ...vaultTags])) };
+  }
+  if (s.includes('HARNESS') || s.includes('CHOKER') || s.includes('STRAP')) {
+    return { verticalTag: 'Harness', vaultTags };
+  }
+  if (s.includes('JACKET') || s.includes('BIKER') || s.includes('COAT') || s.includes('POLO')) {
+    return { verticalTag: 'Jackets', vaultTags };
+  }
+  if (s.includes('BRACELET') || s.includes('CUFF') || s.includes('RAWX')) {
+    return { verticalTag: 'Bracelets', vaultTags };
+  }
+  return { verticalTag: 'Leather Goods', vaultTags };
+}
+
 export function sanitizeChannelIsolation(product: SellerOsProduct): SellerOsProduct {
   // Enforce Arutemika strict isolation:
   // Independent Real Leather Exporter — Tech by HANDS & HEAD; NEVER tag with RAWx.
@@ -85,6 +141,7 @@ export function sanitizeChannelIsolation(product: SellerOsProduct): SellerOsProd
     return {
       ...product,
       isRawxTagged: false,
+      title: product.title.replace(/\brawx\b/gi, '').replace(/\s{2,}/g, ' ').trim(),
       b2bRow: product.b2bRow === 'ROW_03_RAWX_HOOK' ? 'ROW_01_MANUFACTURING' : product.b2bRow,
       sampleLeadTime: product.sampleLeadTime || '7-10 days',
     };
@@ -94,7 +151,6 @@ export function sanitizeChannelIsolation(product: SellerOsProduct): SellerOsProd
 
 export function extractGroupPrefix(filename: string, rawCode?: string): string {
   const base = (filename || rawCode || '').trim().replace(/\.[^/.]+$/, '');
-  // Match MOLD-14_1, MOLD-14-02, RAWX-JKT-001__BLACK__L__01 -> group key
   const dunder = base.split('__')[0];
   if (dunder && dunder !== base) return dunder.toUpperCase();
   const suffixStripped = base.replace(/(?:[_-](?:angle|view|img|photo)?\d{1,2}|_\d+)$/i, '');

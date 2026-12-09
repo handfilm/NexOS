@@ -5,13 +5,16 @@ import path from 'path';
 export const dynamic = 'force-dynamic';
 
 const FEEDS_DIR = path.resolve(process.cwd(), 'data', 'seller-os-feeds');
-const ALLOWED_FEEDS = new Set(['arutemika-export.json', 'b2b-catalog.json', 'd2c-catalog.json']);
+const ALLOWED_FEEDS = new Set(['arutemika-export.json', 'b2b-catalog.json', 'shop-catalog.json', 'd2c-catalog.json']);
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const products: any[] = Array.isArray(body?.products) ? body.products : [];
     const generatedAt = new Date().toISOString();
+
+    const resolveImages = (angles: any[]) =>
+      (Array.isArray(angles) ? angles : []).map((a) => String(a?.thumbnailUrl || a?.driveUrl || '')).filter(Boolean);
 
     const arutemikaItems = products
       .filter((p) => p?.channels?.arutemika)
@@ -26,12 +29,29 @@ export async function POST(request: NextRequest) {
         sampleLeadTime: p.sampleLeadTime || '7-10 days',
         fobPriceUsd: Number(p.fobPriceUsd || 22),
         moq: Number(p.moq || 100),
+        images: resolveImages(p.angles),
         entity: 'Arutemika',
         technologyProvider: 'HANDS & HEAD',
       }));
 
-    const b2bItems = products.filter((p) => p?.channels?.b2b);
-    const d2cItems = products.filter((p) => p?.channels?.d2c);
+    const b2bItems = products.filter((p) => p?.channels?.b2b).map((p) => ({ ...p, images: resolveImages(p.angles) }));
+    const shopItems = products
+      .filter((p) => Boolean(p?.channels?.shop ?? p?.channels?.d2c))
+      .map((p) => ({
+        ...p,
+        currency: 'BDT',
+        addToCartEnabled: true,
+        images: resolveImages(p.angles),
+      }));
+
+    const shopFeed = {
+      brand: 'HANDS & HEAD',
+      title: 'Full Drop Vault',
+      domain: 'shop.handsandhead.com',
+      generatedAt,
+      count: shopItems.length,
+      items: shopItems,
+    };
 
     const compiled: Record<string, unknown> = {
       'arutemika-export.json': {
@@ -49,13 +69,8 @@ export async function POST(request: NextRequest) {
         row01Manufacturing: b2bItems.filter((p) => p.b2bRow !== 'ROW_03_RAWX_HOOK'),
         row03RawxHook: b2bItems.filter((p) => p.b2bRow === 'ROW_03_RAWX_HOOK' && !p?.channels?.arutemika),
       },
-      'd2c-catalog.json': {
-        brand: 'HANDS & HEAD',
-        domain: 'd2c.handsandhead.com',
-        generatedAt,
-        count: d2cItems.length,
-        items: d2cItems,
-      },
+      'shop-catalog.json': shopFeed,
+      'd2c-catalog.json': shopFeed,
     };
 
     fs.mkdirSync(FEEDS_DIR, { recursive: true });

@@ -193,9 +193,9 @@ export const MultiSiteHoverCards: React.FC<MultiSiteHoverCardsProps> = ({
                 <label className="flex items-center justify-between gap-1 text-zinc-200 cursor-pointer">
                   <span className="flex items-center gap-1.5">
                     <input type="checkbox" checked={prod.channels.d2c} onChange={() => onToggleChannel(prod.id, 'd2c')} />
-                    <span>d2c.handsandhead.com</span>
+                    <span>shop.handsandhead.com</span>
                   </span>
-                  <span className="text-zinc-400">S/M/L/XL</span>
+                  <span className="text-[#10b981]">{prod.verticalTag || 'Vault'}</span>
                 </label>
               </div>
             </HoverDetailCard>

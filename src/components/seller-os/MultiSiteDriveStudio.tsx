@@ -3,6 +3,7 @@ import { ExternalLink } from 'lucide-react';
 import {
   SellerOsProduct,
   SellerOsStage,
+  PromoVerticalTag,
   GitHubPublishConfig,
   sanitizeChannelIsolation,
 } from './sellerOsTypes';
@@ -14,23 +15,27 @@ import {
   scanAndGroupDriveStaging,
   uploadFilesToDriveStaging,
   aiAutofillSelectedProducts,
+  bulkCleanAndAutoPriceProducts,
   publishApprovedCatalog,
 } from '../../services/driveCatalogPublisher';
 
 export interface MultiSiteDriveStudioProps {
   mode?: 'embedded' | 'overlay';
   initialStage?: SellerOsStage | 'ALL';
+  initialVertical?: PromoVerticalTag | 'ALL';
   onClose?: () => void;
 }
 
 export const MultiSiteDriveStudio: React.FC<MultiSiteDriveStudioProps> = ({
   mode = 'embedded',
   initialStage = 'ALL',
+  initialVertical = 'ALL',
   onClose,
 }) => {
   const [products, setProducts] = useState<SellerOsProduct[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [activeStage, setActiveStage] = useState<SellerOsStage | 'ALL'>(initialStage);
+  const [activeVertical, setActiveVertical] = useState<PromoVerticalTag | 'ALL'>(initialVertical);
   const [viewMode, setViewMode] = useState<'cards' | 'sheet'>('cards');
   const [folderId, setFolderId] = useState('1BNzQpgYtf-CB7GemrQVtqIWGQEkTiZIT');
   const [loading, setLoading] = useState(false);
@@ -81,15 +86,28 @@ export const MultiSiteDriveStudio: React.FC<MultiSiteDriveStudioProps> = ({
     void syncDrive();
   }, []);
 
+  useEffect(() => {
+    setActiveVertical(initialVertical);
+  }, [initialVertical]);
+
   const visibleProducts = useMemo(() => {
-    if (activeStage === 'ALL') return products;
-    return products.filter((p) => p.stage === activeStage);
-  }, [products, activeStage]);
+    return products.filter((p) => {
+      if (activeStage !== 'ALL' && p.stage !== activeStage) return false;
+      if (activeVertical !== 'ALL' && p.verticalTag !== activeVertical) return false;
+      return true;
+    });
+  }, [products, activeStage, activeVertical]);
 
   const updateProduct = (id: string, patch: Partial<SellerOsProduct>) => {
     setProducts((prev) =>
       prev.map((p) => (p.id === id ? sanitizeChannelIsolation({ ...p, ...patch, updatedAt: new Date().toISOString() }) : p))
     );
+  };
+
+  const handleBulkCleanAutoPrice = () => {
+    const cleaned = bulkCleanAndAutoPriceProducts(products);
+    setProducts(cleaned);
+    notify(`Cleaned & auto-priced ${cleaned.length} SKUs across B2B, Arutemika & shop.handsandhead.com`, 'lime');
   };
 
   const toggleChannel = (id: string, ch: 'b2b' | 'arutemika' | 'd2c') => {
@@ -183,6 +201,7 @@ export const MultiSiteDriveStudio: React.FC<MultiSiteDriveStudioProps> = ({
         mode={mode}
         products={products}
         activeStage={activeStage}
+        activeVertical={activeVertical}
         viewMode={viewMode}
         folderId={folderId}
         loading={loading}
@@ -191,8 +210,10 @@ export const MultiSiteDriveStudio: React.FC<MultiSiteDriveStudioProps> = ({
         onClose={onClose}
         onSetViewMode={setViewMode}
         onSetStage={setActiveStage}
+        onSetVertical={setActiveVertical}
         onFolderIdChange={setFolderId}
         onScanDrive={() => void syncDrive()}
+        onBulkCleanAutoPrice={handleBulkCleanAutoPrice}
         onAiAutoFill={() => void runAiAutoFill()}
         onPublishLive={() => void handlePublishLive()}
         onOpenSettings={() => setSettingsOpen(true)}

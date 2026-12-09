@@ -1,8 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Home, ShoppingBag, Package, Users, Factory, Store, Wallet, Sparkles, Sun, Moon } from 'lucide-react';
 import { SHOPIFY_NAV_ITEMS, ShopifyModuleId, openLegacyModuleFromCockpit } from './shopifyCockpitConfig';
 import { ShopifyPrimaryModules } from './ShopifyPrimaryModules';
 import { ShopifySalesChannelsView, ShopifyFinanceView, ShopifyAiSettingsView } from './ShopifyChannelsAndFinance';
+import { CockpitActionDrawer, CockpitDrawerPayload } from './CockpitActionDrawer';
+import { CockpitCommandPalette } from './CockpitCommandPalette';
+import { SwarmStatusStrip } from './SwarmStatusStrip';
+import { SwarmAgentId, SwarmRunResult, mapSwarmPatchesToProducts } from './swarmAgentConfig';
+import { PromoVerticalTag, SellerOsProduct, sanitizeChannelIsolation } from '../seller-os/sellerOsTypes';
+import { buildDefaultVolumeLadder, publishApprovedCatalog } from '../../services/driveCatalogPublisher';
 import { CustomerRecord, OrderRecord, ProductRecord } from '../../lib/persistence';
 import { Product } from '../../services/nexusApi';
 
@@ -39,14 +45,78 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
   onOpenVault,
 }) => {
   const [activeMod, setActiveMod] = useState<ShopifyModuleId>('HOME');
+  const [selectedVertical, setSelectedVertical] = useState<PromoVerticalTag | 'ALL'>('ALL');
+  const [drawerPayload, setDrawerPayload] = useState<CockpitDrawerPayload>(null);
+  const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
+  const [runningAgent, setRunningAgent] = useState<SwarmAgentId | null>(null);
+  const [lastSwarmRun, setLastSwarmRun] = useState<SwarmRunResult | null>(null);
+  const [swarmError, setSwarmError] = useState<string | null>(null);
+  const [swarmApplying, setSwarmApplying] = useState(false);
   const [isDark, setIsDark] = useState(() =>
     typeof document !== 'undefined' ? document.documentElement.classList.contains('dark') : true
   );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const toggleTheme = () => {
     const w = window as any;
     if (w.NexTheme?.toggle) w.NexTheme.toggle();
     setIsDark(document.documentElement.classList.contains('dark'));
+  };
+
+  const openDriveStudio = (vertical: PromoVerticalTag | 'ALL' = 'ALL') => {
+    setSelectedVertical(vertical);
+    setActiveMod('PRODUCTS');
+  };
+
+  const runSwarm = async (agentId: SwarmAgentId) => {
+    setRunningAgent(agentId);
+    setSwarmError(null);
+    try {
+      const res = await fetch('/api/cockpit/swarm-run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agentId, products: products.slice(0, 20) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) throw new Error(data?.error || `Swarm error (${res.status})`);
+      setLastSwarmRun(data as SwarmRunResult);
+    } catch (err: any) {
+      setSwarmError(err?.message || 'Unable to execute AI Swarm right now.');
+    } finally {
+      setRunningAgent(null);
+    }
+  };
+
+  const applySwarmChanges = async () => {
+    if (!lastSwarmRun) return;
+    setSwarmApplying(true);
+    setSwarmError(null);
+    try {
+      const patches = Array.isArray(lastSwarmRun.productUpdates) ? lastSwarmRun.productUpdates : [];
+      const rawItems = mapSwarmPatchesToProducts(patches, products as any[]);
+      const toPublish: SellerOsProduct[] = rawItems.map((it) =>
+        sanitizeChannelIsolation({
+          ...(it as any),
+          volumeLadder: buildDefaultVolumeLadder(it.fobPriceUsd, it.retailPriceBdt),
+        })
+      );
+      if (toPublish.length > 0) await publishApprovedCatalog(toPublish);
+      setLastSwarmRun({ ...lastSwarmRun, applied: true });
+    } catch (err: any) {
+      setSwarmError(err?.message || 'Failed applying Swarm updates.');
+    } finally {
+      setSwarmApplying(false);
+    }
   };
 
   const badgeCounts = {
@@ -97,6 +167,17 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
           </div>
         </div>
       </header>
+
+      <SwarmStatusStrip
+        running={runningAgent !== null}
+        lastRun={lastSwarmRun}
+        onRunFullSwarm={() => {
+          setActiveMod('AI_SETTINGS');
+          void runSwarm('all');
+        }}
+        onOpenSwarmHub={() => setActiveMod('AI_SETTINGS')}
+        onOpenCommandPalette={() => setCmdPaletteOpen(true)}
+      />
 
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <aside className="w-52 shrink-0 border-r border-[#242424] bg-[#0a0a0a] overflow-y-auto p-2 space-y-1 hidden md:block">
@@ -157,22 +238,43 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
                 activeMod={activeMod}
                 orders={orders}
                 customers={customers}
+                initialVertical={selectedVertical}
+                lastSwarmRun={lastSwarmRun}
                 onSelectMod={setActiveMod}
+                onOpenDriveStudio={openDriveStudio}
+                onOpenDrawer={setDrawerPayload}
+                onRunFullSwarm={() => {
+                  setActiveMod('AI_SETTINGS');
+                  void runSwarm('all');
+                }}
                 onSwitchToClassic={onSwitchToClassic}
                 onOpenTechPack={onOpenTechPack}
                 onOpenAssistant={onOpenAssistant}
                 onOpenVault={onOpenVault}
               />
             )}
-            {activeMod === 'CHANNELS' && <ShopifySalesChannelsView onOpenDriveStudio={() => setActiveMod('PRODUCTS')} />}
+            {activeMod === 'CHANNELS' && (
+              <ShopifySalesChannelsView
+                onOpenDriveStudio={() => openDriveStudio('ALL')}
+                onOpenDrawer={setDrawerPayload}
+              />
+            )}
             {activeMod === 'FINANCE' && (
               <ShopifyFinanceView
                 onSwitchToClassic={onSwitchToClassic}
                 onOpenLogistics={() => openLegacyModuleFromCockpit('LogisticsSettlementHub', onSwitchToClassic)}
+                onOpenDrawer={setDrawerPayload}
               />
             )}
             {activeMod === 'AI_SETTINGS' && (
               <ShopifyAiSettingsView
+                runningAgent={runningAgent}
+                lastSwarmRun={lastSwarmRun}
+                swarmError={swarmError}
+                swarmApplying={swarmApplying}
+                onRunAgent={(id) => void runSwarm(id)}
+                onApplySwarmChanges={() => void applySwarmChanges()}
+                onOpenDriveStudio={() => openDriveStudio('ALL')}
                 onOpenAssistant={() => onOpenAssistant()}
                 onOpenVoice={onOpenVoice}
                 onOpenVault={(t) => onOpenVault(t)}
@@ -181,6 +283,26 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
           </div>
         </main>
       </div>
+
+      <CockpitActionDrawer
+        payload={drawerPayload}
+        onClose={() => setDrawerPayload(null)}
+        onOpenDriveStudio={() => openDriveStudio('ALL')}
+        onSwitchToClassic={onSwitchToClassic}
+      />
+
+      <CockpitCommandPalette
+        open={cmdPaletteOpen}
+        onClose={() => setCmdPaletteOpen(false)}
+        onNavigateModule={setActiveMod}
+        onSelectPromoVertical={(v) => openDriveStudio(v)}
+        onRunFullSwarm={() => {
+          setActiveMod('AI_SETTINGS');
+          void runSwarm('all');
+        }}
+        onOpenVault={onOpenVault}
+        onSwitchToClassic={onSwitchToClassic}
+      />
     </div>
   );
 };

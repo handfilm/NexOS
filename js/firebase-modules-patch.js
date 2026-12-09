@@ -21,7 +21,7 @@
       limit: 12,
       viewMode: "grid"
     },
-    customers: { search: "", country: "all", sortBy: "updatedAt", sortDir: "desc", page: 1, limit: 50 },
+    customers: { search: "", country: "all", cohortTag: "all", orderCountFilter: "all", minSpend: 0, sortBy: "updatedAt", sortDir: "desc", page: 1, limit: 50 },
     orders: { search: "", status: "all", paymentStatus: "all", fulfillmentStatus: "all" }
   };
 
@@ -4400,14 +4400,15 @@
 
   window.selectCustomerCohortTab = function (tag) {
     window._viewState.customers = window._viewState.customers || {};
-    window._viewState.customers.cohortTag = tag;
+    window._viewState.customers.cohortTag = tag || 'all';
     window._viewState.customers.page = 1;
+    window._crmUserFilteredCohort = (tag && tag !== 'all');
     
     const cohortSelect = document.getElementById('crm-cohort-select');
-    if (cohortSelect) cohortSelect.value = tag;
+    if (cohortSelect) cohortSelect.value = tag || 'all';
 
     document.querySelectorAll('.crm-data-nav-item').forEach(el => {
-      if (el.dataset.cohort === tag) el.classList.add('is-active');
+      if (el.dataset.cohort === (tag || 'all')) el.classList.add('is-active');
       else el.classList.remove('is-active');
     });
 
@@ -5015,9 +5016,16 @@
     }
 
     target.innerHTML = loading("Loading Customer Directory…");
+    window._viewState.customers = window._viewState.customers || {};
     const state = window._viewState.customers;
     state.page = state.page || 1;
     state.limit = state.limit || 50;
+    state.country = state.country || 'all';
+    state.orderCountFilter = state.orderCountFilter || 'all';
+    if (!window._crmUserFilteredCohort && (!state.cohortTag || state.cohortTag === 'dormant90')) {
+      state.cohortTag = 'all';
+    }
+    state.cohortTag = state.cohortTag || 'all';
     // Desktop first default to professional table view if not set
     if (!state.viewMode) {
       state.viewMode = (window.innerWidth >= 768) ? 'table' : 'strips';
@@ -5037,7 +5045,7 @@
       });
       const items = res.items || [];
       const totalCount = res.totalCount !== undefined ? res.totalCount : (res.count || items.length);
-      const totalDatabaseCount = res.databaseTotal || 16420;
+      const totalDatabaseCount = res.databaseTotal || totalCount || 15254;
       const totalPages = res.totalPages || Math.ceil(totalCount / state.limit) || 1;
       const totalSpentAll = res.totalSpentAll !== undefined ? res.totalSpentAll : items.reduce((s, c) => s + (c.totalSpent || 0), 0);
       window._lastCustomersCache = items;

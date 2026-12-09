@@ -8,6 +8,7 @@ import { OrderRecord, saveOrder } from '../../../lib/persistence';
 export interface OrdersCockpitViewProps {
   orders: OrderRecord[];
   subTab?: string;
+  onSelectOrderDrawer?: (order: OrderRecord) => void;
 }
 
 interface OrderLineItemLike {
@@ -19,7 +20,11 @@ interface OrderLineItemLike {
   total?: number;
 }
 
-export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({ orders, subTab = 'CARDS' }) => {
+export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({
+  orders,
+  subTab = 'CARDS',
+  onSelectOrderDrawer,
+}) => {
   const [viewMode, setViewMode] = useState<'cards' | 'full'>(subTab === 'FULL_LEDGER' ? 'full' : 'cards');
   const [editOrder, setEditOrder] = useState<OrderRecord | null>(null);
   const [docModal, setDocModal] = useState<{ type: 'INVOICE' | 'PACKING SLIP'; order: OrderRecord } | null>(null);
@@ -76,6 +81,7 @@ export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({ orders, su
                   aspect="compact"
                   accent={isPaid ? 'lime' : 'crimson'}
                   statusDot={isPaid ? 'lime' : 'amber'}
+                  onCardClick={onSelectOrderDrawer ? () => onSelectOrderDrawer(ord) : undefined}
                   emblem={
                     <div className="flex flex-col items-center justify-center px-3 text-center">
                       <span className="font-mono text-xs font-bold text-zinc-400">{String(ord.orderNumber || ord.id)}</span>
@@ -100,7 +106,7 @@ export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({ orders, su
                     { label: 'City', value: String(snap.city || 'Dhaka') },
                   ]}
                   actions={[
-                    { id: 'edit', label: 'Edit', icon: <Edit3 className="w-3 h-3" />, onClick: () => setEditOrder(ord) },
+                    { id: 'edit', label: 'Fulfill', icon: <Edit3 className="w-3 h-3" />, onClick: () => (onSelectOrderDrawer ? onSelectOrderDrawer(ord) : setEditOrder(ord)) },
                     { id: 'inv', label: 'Invoice', icon: <FileText className="w-3 h-3" />, tone: 'lime', onClick: () => setDocModal({ type: 'INVOICE', order: ord }) },
                     { id: 'slip', label: 'Packing Slip', icon: <PackageCheck className="w-3 h-3" />, tone: 'crimson', onClick: () => setDocModal({ type: 'PACKING SLIP', order: ord }) },
                   ]}
