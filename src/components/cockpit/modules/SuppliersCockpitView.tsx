@@ -108,17 +108,17 @@ export const SuppliersCockpitView: React.FC<SuppliersCockpitViewProps> = ({
     <div className="flex flex-col min-h-full bg-[#0a0a0a] text-zinc-100 font-mono">
       <CockpitCommandStrip
         icon={<Factory className="w-4 h-4 text-[#10b981]" />}
-        title="SUPPLIERS REGISTRY"
-        countText={`${totalCount.toLocaleString()} EXPORTERS`}
+        title="SUPPLIERS"
+        countText={`${totalCount.toLocaleString()}`}
         accent="lime"
         onRefresh={() => void loadSuppliers(page)}
         isRefreshing={loading}
         viewSwitchers={[
-          { id: 'table', label: 'High-Density Operational Table', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'table', onClick: () => setViewMode('table') },
-          { id: 'full', label: 'Full Classic Suppliers Directory', icon: <Factory className="w-3.5 h-3.5" />, active: viewMode === 'full', onClick: () => setViewMode('full') },
+          { id: 'table', label: 'Table', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'table', onClick: () => setViewMode('table') },
+          { id: 'full', label: 'Full Registry', icon: <Factory className="w-3.5 h-3.5" />, active: viewMode === 'full', onClick: () => setViewMode('full') },
         ]}
         primaryAction={{
-          label: viewMode === 'full' ? 'COMPACT TABLE' : 'FULL DIRECTORY',
+          label: viewMode === 'full' ? 'TABLE' : 'FULL LIST',
           tone: 'neutral',
           onClick: () => setViewMode((v) => (v === 'full' ? 'table' : 'full')),
         }}
@@ -137,7 +137,7 @@ export const SuppliersCockpitView: React.FC<SuppliersCockpitViewProps> = ({
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder={`Search all ${totalCount.toLocaleString()} exporters by company, HS code, district, cert...`}
+                  placeholder="SEARCH EXPORTERS..."
                   className="w-full bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] pl-8 pr-3 py-1.5 text-xs text-white outline-none"
                 />
               </div>
@@ -146,10 +146,10 @@ export const SuppliersCockpitView: React.FC<SuppliersCockpitViewProps> = ({
                 onChange={(e) => setMoqFilter(e.target.value as any)}
                 className="bg-[#0a0a0a] border border-[#242424] px-2.5 py-1.5 text-xs text-zinc-200 outline-none"
               >
-                <option value="ALL">MOQ: All Tiers</option>
-                <option value="LOW">MOQ: &le; 1,000 pcs</option>
-                <option value="MID">MOQ: 1,001 - 3,000 pcs</option>
-                <option value="HIGH">MOQ: 3,000+ pcs</option>
+                <option value="ALL">MOQ: ALL</option>
+                <option value="LOW">MOQ ≤ 1K</option>
+                <option value="MID">MOQ 1K–3K</option>
+                <option value="HIGH">MOQ 3K+</option>
               </select>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -169,7 +169,7 @@ export const SuppliersCockpitView: React.FC<SuppliersCockpitViewProps> = ({
                 </button>
               ))}
               <span className="ml-auto text-[10px] text-zinc-400 tabular-nums">
-                Page {page} of {totalPages}
+                P{page}/{totalPages}
               </span>
             </div>
           </div>
@@ -178,12 +178,12 @@ export const SuppliersCockpitView: React.FC<SuppliersCockpitViewProps> = ({
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-[#242424] bg-[#0a0a0a] text-[10px] text-zinc-400 uppercase">
-                  <th className="p-2.5">Exporter / Factory Unit</th>
+                  <th className="p-2.5">Exporter</th>
                   <th className="p-2.5">Zone</th>
-                  <th className="p-2.5">Customs</th>
+                  <th className="p-2.5">Bond</th>
                   <th className="p-2.5">Capacity</th>
                   <th className="p-2.5">MOQ · Lead</th>
-                  <th className="p-2.5">Compliance</th>
+                  <th className="p-2.5">Certs</th>
                   <th className="p-2.5 text-right">Actions</th>
                 </tr>
               </thead>
@@ -201,29 +201,33 @@ export const SuppliersCockpitView: React.FC<SuppliersCockpitViewProps> = ({
                     <td className="p-2.5 text-zinc-300 whitespace-nowrap">{s.zone}</td>
                     <td className="p-2.5 whitespace-nowrap">
                       <span className={`text-[10px] font-bold ${s.bonded ? 'text-[#10b981]' : 'text-[#eab308]'}`}>
-                        {s.bonded ? 'CBW BONDED' : 'STANDARD'}
+                        {s.bonded ? 'BONDED' : 'STD'}
                       </span>
                     </td>
                     <td className="p-2.5 tabular-nums text-zinc-200 whitespace-nowrap">{s.capacityPerMonth}</td>
                     <td className="p-2.5 tabular-nums text-zinc-300 whitespace-nowrap">{s.moq} · {s.leadTimeDays}</td>
                     <td className="p-2.5 text-[10px] text-zinc-400 whitespace-nowrap">{s.compliance.slice(0, 3).join(' · ')}</td>
-                    <td className="p-2.5 text-right whitespace-nowrap space-x-1" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        onClick={() => onSelectSupplierDrawer?.(s, 'actions')}
-                        className="px-2 py-1 bg-[#10b981] text-black font-bold text-[10px] uppercase inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Send className="w-3 h-3" />
-                        <span>Send RFQ</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onSelectSupplierDrawer?.(s, 'proforma')}
-                        className="px-2 py-1 border border-[#eab308]/50 bg-[#0a0a0a] text-[#eab308] text-[10px] uppercase inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <FileText className="w-3 h-3" />
-                        <span>Proforma</span>
-                      </button>
+                    <td className="p-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          title="Send RFQ"
+                          aria-label="Send RFQ"
+                          onClick={() => onSelectSupplierDrawer?.(s, 'actions')}
+                          className="w-7 h-7 inline-flex items-center justify-center bg-[#10b981] text-black cursor-pointer"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Proforma Quote"
+                          aria-label="Proforma Quote"
+                          onClick={() => onSelectSupplierDrawer?.(s, 'proforma')}
+                          className="w-7 h-7 inline-flex items-center justify-center border border-[#eab308]/50 bg-[#0a0a0a] text-[#eab308] cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -233,15 +237,15 @@ export const SuppliersCockpitView: React.FC<SuppliersCockpitViewProps> = ({
 
           <div className="border border-[#242424] bg-[#111316] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="text-zinc-400 tabular-nums">
-              Page <strong className="text-white">{page}</strong> of <strong className="text-white">{totalPages}</strong> · 50 exporters/page
+              P<strong className="text-white">{page}</strong>/{totalPages}
             </span>
             <div className="flex items-center gap-1.5">
               <button type="button" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="px-2.5 py-1 border border-[#242424] bg-[#0a0a0a] text-zinc-200 disabled:opacity-40 flex items-center gap-1 cursor-pointer">
                 <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Prev</span>
+                <span>PREV</span>
               </button>
               <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="px-2.5 py-1 border border-[#242424] bg-[#0a0a0a] text-zinc-200 disabled:opacity-40 flex items-center gap-1 cursor-pointer">
-                <span>Next</span>
+                <span>NEXT</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>

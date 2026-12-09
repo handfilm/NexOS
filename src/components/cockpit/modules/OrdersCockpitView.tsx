@@ -42,15 +42,15 @@ export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({
     <div className="flex flex-col min-h-full bg-[#0a0a0a] text-zinc-100 font-mono">
       <CockpitCommandStrip
         icon={<ReceiptText className="w-4 h-4 text-[#10b981]" />}
-        title="BUYER ORDERS & LEDGER"
-        countText={`${orders.length} ORDERS`}
+        title="ORDERS"
+        countText={`${orders.length}`}
         accent="lime"
         viewSwitchers={[
-          { id: 'table', label: 'High-Density Operational Table', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'table', onClick: () => setViewMode('table') },
-          { id: 'full', label: 'Full Settlement Ledger', icon: <ReceiptText className="w-3.5 h-3.5" />, active: viewMode === 'full', onClick: () => setViewMode('full') },
+          { id: 'table', label: 'Table', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'table', onClick: () => setViewMode('table') },
+          { id: 'full', label: 'Ledger', icon: <ReceiptText className="w-3.5 h-3.5" />, active: viewMode === 'full', onClick: () => setViewMode('full') },
         ]}
         primaryAction={{
-          label: viewMode === 'table' ? 'FULL SETTLEMENT' : 'ORDERS TABLE',
+          label: viewMode === 'table' ? 'LEDGER' : 'TABLE',
           tone: 'neutral',
           onClick: () => setViewMode((v) => (v === 'table' ? 'full' : 'table')),
         }}
@@ -66,12 +66,12 @@ export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-[#242424] bg-[#0a0a0a] text-[10px] text-zinc-400 uppercase">
-                  <th className="p-2.5">Order #</th>
-                  <th className="p-2.5">Buyer &amp; City</th>
-                  <th className="p-2.5">Line Items</th>
-                  <th className="p-2.5">Payment</th>
-                  <th className="p-2.5">Fulfillment</th>
-                  <th className="p-2.5 text-right">Total (৳)</th>
+                  <th className="p-2.5">Order</th>
+                  <th className="p-2.5">Buyer</th>
+                  <th className="p-2.5">Items</th>
+                  <th className="p-2.5">Pay</th>
+                  <th className="p-2.5">Stage</th>
+                  <th className="p-2.5 text-right">Total</th>
                   <th className="p-2.5 text-right">Actions</th>
                 </tr>
               </thead>
@@ -84,7 +84,7 @@ export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({
                   const isPaid = String(ord.paymentStatus || '').toLowerCase() === 'paid';
                   const lineSummary =
                     lineItems.length > 0
-                      ? lineItems.map((li) => `${li.sku || li.title || 'SKU'} (x${li.quantity || 1})`).join(', ')
+                      ? lineItems.map((li) => `${li.sku || li.title || 'SKU'} ×${li.quantity || 1}`).join(', ')
                       : String(ord.t || 'Leather Goods');
 
                   return (
@@ -99,7 +99,7 @@ export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({
                         <div className="text-[10px] text-zinc-400">{String(snap.city || 'Dhaka')}</div>
                       </td>
                       <td className="p-2.5 text-zinc-300 truncate max-w-[200px]">
-                        {itemCount}x · {lineSummary}
+                        {itemCount}× · {lineSummary}
                       </td>
                       <td className="p-2.5 whitespace-nowrap">
                         <span className={`text-[10px] font-bold uppercase ${isPaid ? 'text-[#10b981]' : 'text-[#eab308]'}`}>
@@ -112,39 +112,45 @@ export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({
                       <td className="p-2.5 text-right font-bold text-[#10b981] tabular-nums whitespace-nowrap">
                         ৳{Number(ord.total || 0).toLocaleString()}
                       </td>
-                      <td className="p-2.5 text-right whitespace-nowrap space-x-1" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          onClick={() => setDocModal({ type: 'INVOICE', order: ord })}
-                          className="px-2 py-1 bg-[#10b981] text-black font-bold text-[10px] uppercase inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <FileText className="w-3 h-3" />
-                          <span>Invoice</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDocModal({ type: 'PACKING SLIP', order: ord })}
-                          className="px-2 py-1 border border-[#e11d48]/50 bg-[#0a0a0a] text-[#e11d48] text-[10px] uppercase inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <PackageCheck className="w-3 h-3" />
-                          <span>Slip</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onSelectOrderDrawer?.(ord, 'proforma')}
-                          className="px-2 py-1 border border-[#eab308]/50 bg-[#0a0a0a] text-[#eab308] text-[10px] uppercase inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <ClipboardList className="w-3 h-3" />
-                          <span>Proforma</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => (onSelectOrderDrawer ? onSelectOrderDrawer(ord, 'actions') : setEditOrder(ord))}
-                          className="px-2 py-1 border border-[#242424] bg-[#0a0a0a] text-zinc-200 text-[10px] uppercase inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Edit3 className="w-3 h-3" />
-                          <span>Fulfill</span>
-                        </button>
+                      <td className="p-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            title="Invoice"
+                            aria-label="Invoice"
+                            onClick={() => setDocModal({ type: 'INVOICE', order: ord })}
+                            className="w-7 h-7 inline-flex items-center justify-center bg-[#10b981] text-black cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Packing Slip"
+                            aria-label="Packing Slip"
+                            onClick={() => setDocModal({ type: 'PACKING SLIP', order: ord })}
+                            className="w-7 h-7 inline-flex items-center justify-center border border-[#e11d48]/50 bg-[#0a0a0a] text-[#e11d48] cursor-pointer"
+                          >
+                            <PackageCheck className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Proforma Quote"
+                            aria-label="Proforma Quote"
+                            onClick={() => onSelectOrderDrawer?.(ord, 'proforma')}
+                            className="w-7 h-7 inline-flex items-center justify-center border border-[#eab308]/50 bg-[#0a0a0a] text-[#eab308] cursor-pointer"
+                          >
+                            <ClipboardList className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Fulfill"
+                            aria-label="Fulfill"
+                            onClick={() => (onSelectOrderDrawer ? onSelectOrderDrawer(ord, 'actions') : setEditOrder(ord))}
+                            className="w-7 h-7 inline-flex items-center justify-center border border-[#242424] bg-[#0a0a0a] text-zinc-200 hover:border-zinc-500 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -159,13 +165,13 @@ export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setEditOrder(null)}>
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm bg-[#0a0a0a] border border-[#e11d48] p-4 space-y-3">
             <div className="flex items-center justify-between border-b border-[#242424] pb-2">
-              <span className="text-xs font-bold uppercase text-white">UPDATE ORDER · {String(editOrder.orderNumber || editOrder.id)}</span>
+              <span className="text-xs font-bold uppercase text-white">{String(editOrder.orderNumber || editOrder.id)}</span>
               <button type="button" onClick={() => setEditOrder(null)} className="text-zinc-400 hover:text-white cursor-pointer"><X className="w-4 h-4" /></button>
             </div>
             <div className="grid grid-cols-1 gap-2">
-              <button type="button" onClick={() => patchOrderStatus(editOrder, 'open', 'unfulfilled')} className="py-2 border border-[#242424] bg-[#111316] text-xs uppercase text-zinc-200 cursor-pointer">MARK PENDING / UNFULFILLED</button>
-              <button type="button" onClick={() => patchOrderStatus(editOrder, 'cutting_authorized', 'cutting')} className="py-2 border border-[#eab308]/50 bg-[#eab308]/10 text-xs uppercase text-[#eab308] cursor-pointer">AUTHORIZE CUTTING / DISPATCH</button>
-              <button type="button" onClick={() => patchOrderStatus(editOrder, 'completed', 'fulfilled')} className="py-2 border border-[#10b981] bg-[#10b981] text-xs font-bold uppercase text-black cursor-pointer">MARK COMPLETED &amp; FULFILLED</button>
+              <button type="button" onClick={() => patchOrderStatus(editOrder, 'open', 'unfulfilled')} className="py-2 border border-[#242424] bg-[#111316] text-xs uppercase text-zinc-200 cursor-pointer">UNFULFILLED</button>
+              <button type="button" onClick={() => patchOrderStatus(editOrder, 'cutting_authorized', 'cutting')} className="py-2 border border-[#eab308]/50 bg-[#eab308]/10 text-xs uppercase text-[#eab308] cursor-pointer">CUTTING / DISPATCH</button>
+              <button type="button" onClick={() => patchOrderStatus(editOrder, 'completed', 'fulfilled')} className="py-2 border border-[#10b981] bg-[#10b981] text-xs font-bold uppercase text-black cursor-pointer">FULFILLED</button>
             </div>
           </div>
         </div>

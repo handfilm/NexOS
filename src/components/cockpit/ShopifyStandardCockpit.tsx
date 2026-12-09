@@ -91,7 +91,7 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
       if (!res.ok || !data?.ok) throw new Error(data?.error || `Swarm error (${res.status})`);
       setLastSwarmRun(data as SwarmRunResult);
     } catch (err: any) {
-      setSwarmError(err?.message || 'Unable to execute AI Swarm right now.');
+      setSwarmError(err?.message || 'Swarm error');
     } finally {
       setRunningAgent(null);
     }
@@ -113,39 +113,39 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
       if (toPublish.length > 0) await publishApprovedCatalog(toPublish);
       setLastSwarmRun({ ...lastSwarmRun, applied: true });
     } catch (err: any) {
-      setSwarmError(err?.message || 'Failed applying Swarm updates.');
+      setSwarmError(err?.message || 'Apply error');
     } finally {
       setSwarmApplying(false);
     }
   };
 
-  const badgeCounts = {
+  const badgeCounts: Record<string, string> = {
     orders: String(orders.length),
-    products: String(products.length || 'STUDIO'),
+    products: String(products.length || 0),
     customers: (customers.length || 15286).toLocaleString(),
     suppliers: '2,749',
-    channels: '3',
+    channels: '4',
   };
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-[#0a0a0a] text-zinc-100">
-      <header className="h-12 shrink-0 border-b border-[#242424] bg-[#0a0a0a] px-3 sm:px-4 flex items-center justify-between gap-2">
+      <header className="h-12 shrink-0 border-b border-[#242424] bg-[#0a0a0a] px-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-7 h-7 bg-[#e11d48] flex items-center justify-center font-mono text-xs font-black text-white shrink-0">
             H&amp;H
           </div>
-          <div className="truncate">
-            <span className="font-mono text-xs font-bold tracking-wider uppercase text-white">HANDS &amp; HEAD</span>
-            <span className="hidden sm:inline font-mono text-[10px] text-zinc-400 ml-2">Storyboard Command Cockpit</span>
-          </div>
+          <span className="font-mono text-xs font-bold tracking-wider uppercase text-white whitespace-nowrap">
+            HANDS &amp; HEAD
+          </span>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={toggleTheme}
-            title="Toggle Dark / Light Mode"
-            className="p-1.5 border border-[#242424] bg-[#111316] text-zinc-300 hover:text-white cursor-pointer"
+            title="Theme"
+            aria-label="Theme"
+            className="w-7 h-7 flex items-center justify-center border border-[#242424] bg-[#111316] text-zinc-300 hover:text-white cursor-pointer"
           >
             {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
           </button>
@@ -180,34 +180,34 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
       />
 
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <aside className="w-52 shrink-0 border-r border-[#242424] bg-[#0a0a0a] overflow-y-auto p-2 space-y-1 hidden md:block">
+        {/* 56px Icon-Only Left Rail */}
+        <aside className="w-[56px] shrink-0 border-r border-[#242424] bg-[#0a0a0a] py-3 hidden md:flex flex-col items-center gap-2 z-30">
           {SHOPIFY_NAV_ITEMS.map((item) => {
             const active = activeMod === item.id;
             const badge = item.badgeKey ? badgeCounts[item.badgeKey] : undefined;
+            const tooltip = badge ? `${item.label.toUpperCase()} (${badge})` : item.label.toUpperCase();
             return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveMod(item.id)}
-                className={`w-full text-left px-2.5 py-2 border flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                  active
-                    ? 'bg-[#111316] border-[#e11d48] text-white'
-                    : 'border-transparent hover:bg-[#111316] text-zinc-400 hover:text-zinc-100'
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className={active ? 'text-[#e11d48]' : ''}>{ICONS[item.id]}</span>
-                  <div className="min-w-0">
-                    <div className="font-mono text-[11px] font-bold truncate">{item.label}</div>
-                    <div className="font-mono text-[9px] text-zinc-500 truncate">{item.subLabel}</div>
-                  </div>
-                </div>
-                {badge && (
-                  <span className="px-1.5 py-0.5 bg-[#0a0a0a] border border-[#242424] font-mono text-[9px] text-zinc-300 shrink-0 tabular-nums">
-                    {badge}
-                  </span>
+              <div key={item.id} className="relative group w-full flex justify-center">
+                {active && (
+                  <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] bg-[#e11d48]" aria-hidden="true" />
                 )}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveMod(item.id)}
+                  title={tooltip}
+                  aria-label={item.label}
+                  className={`w-9 h-9 flex items-center justify-center border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#111316] border-[#e11d48] text-white'
+                      : 'border-transparent hover:bg-[#111316] hover:border-[#242424] text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  <span className={active ? 'text-[#e11d48]' : ''}>{ICONS[item.id]}</span>
+                </button>
+                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute left-[52px] top-1/2 -translate-y-1/2 px-2 py-1 bg-[#111316] border border-[#242424] font-mono text-[10px] uppercase text-white whitespace-nowrap z-50">
+                  {tooltip}
+                </div>
+              </div>
             );
           })}
         </aside>
@@ -219,16 +219,17 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => setActiveMod(item.id)}
-                className={`px-2.5 py-1 border font-mono text-[10px] whitespace-nowrap cursor-pointer ${
-                  activeMod === item.id ? 'bg-[#e11d48] border-[#e11d48] text-white font-bold' : 'bg-[#111316] border-[#242424] text-zinc-400'
+                title={item.label}
+                className={`w-8 h-8 flex items-center justify-center border shrink-0 cursor-pointer ${
+                  activeMod === item.id ? 'bg-[#e11d48] border-[#e11d48] text-white' : 'bg-[#111316] border-[#242424] text-zinc-400'
                 }`}
               >
-                {item.label}
+                {ICONS[item.id]}
               </button>
             ))}
           </div>
 
-          <div className="p-3 sm:p-5 pb-20 max-w-[1600px] mx-auto">
+          <div className="p-4 sm:p-6 pb-20 max-w-[1600px] mx-auto">
             {(activeMod === 'HOME' ||
               activeMod === 'ORDERS' ||
               activeMod === 'PRODUCTS' ||

@@ -71,9 +71,9 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
 
   if (activeMod === 'ORDERS') {
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border border-[#242424] bg-[#111316] px-3 py-2">
-          <span className="font-mono text-xs font-bold uppercase text-white">Orders, Quick Sale POS &amp; B2B Proforma Desk</span>
+          <span className="font-mono text-xs font-bold uppercase tracking-wider text-white">ORDERS</span>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
@@ -81,7 +81,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
               className="px-2.5 py-1 bg-[#e11d48] text-white font-mono text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer"
             >
               <Plus className="w-3 h-3" />
-              <span>Quick Sale POS</span>
+              <span>POS</span>
             </button>
             <button
               type="button"
@@ -89,7 +89,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
               className="px-2.5 py-1 border border-[#242424] bg-[#0a0a0a] text-zinc-200 font-mono text-[10px] uppercase flex items-center gap-1 cursor-pointer"
             >
               <FileText className="w-3 h-3" />
-              <span>Invoices &amp; Packing Slips</span>
+              <span>SLIPS</span>
             </button>
           </div>
         </div>
@@ -104,7 +104,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
 
   if (activeMod === 'PRODUCTS') {
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border border-[#242424] bg-[#111316] px-3 py-2">
           <div className="flex items-center gap-1.5">
             <button
@@ -114,7 +114,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
                 productsTab === 'studio' ? 'bg-[#10b981] border-[#10b981] text-black font-bold' : 'bg-[#0a0a0a] border-[#242424] text-zinc-300'
               }`}
             >
-              Drive Product Studio
+              DRIVE STUDIO
             </button>
             <button
               type="button"
@@ -123,7 +123,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
                 productsTab === 'catalog' ? 'bg-[#e11d48] border-[#e11d48] text-white font-bold' : 'bg-[#0a0a0a] border-[#242424] text-zinc-300'
               }`}
             >
-              All Products &amp; Margin Calc
+              CATALOG
             </button>
           </div>
           <div className="flex items-center gap-1.5">
@@ -132,7 +132,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
               onClick={() => openLegacyModuleFromCockpit('Inventory', onSwitchToClassic)}
               className="px-2.5 py-1 border border-[#242424] bg-[#0a0a0a] text-zinc-200 font-mono text-[10px] uppercase cursor-pointer"
             >
-              Inventory Matrix
+              MATRIX
             </button>
             <button
               type="button"
@@ -140,7 +140,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
               className="px-2.5 py-1 border border-[#242424] bg-[#0a0a0a] text-[#10b981] font-mono text-[10px] uppercase flex items-center gap-1 cursor-pointer"
             >
               <QrCode className="w-3 h-3" />
-              <span>Barcode Scanner</span>
+              <span>SCANNER</span>
             </button>
           </div>
         </div>
@@ -155,16 +155,16 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
 
   if (activeMod === 'CUSTOMERS') {
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border border-[#242424] bg-[#111316] px-3 py-2">
-          <span className="font-mono text-xs font-bold uppercase text-white">Customer Directory, VIP &amp; Wholesale (15,286 Patrons)</span>
+          <span className="font-mono text-xs font-bold uppercase tracking-wider text-white">CUSTOMERS</span>
           <button
             type="button"
             onClick={() => (window as any).openWhatsAppCampaignStudio?.()}
             className="px-2.5 py-1 bg-[#10b981] text-black font-mono text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer"
           >
             <Megaphone className="w-3 h-3" />
-            <span>Classic WA Studio</span>
+            <span>WA STUDIO</span>
           </button>
         </div>
         <CockpitCustomersView customers={customers} />
@@ -173,7 +173,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border border-[#242424] bg-[#111316] px-3 py-2">
         <div className="flex items-center gap-1.5">
           <button
@@ -183,7 +183,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
               suppliersTab === 'exporters' ? 'bg-[#10b981] border-[#10b981] text-black font-bold' : 'bg-[#0a0a0a] border-[#242424] text-zinc-300'
             }`}
           >
-            Garment &amp; Leather Exporters
+            EXPORTERS
           </button>
           <button
             type="button"
@@ -192,7 +192,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
               suppliersTab === 'sla' ? 'bg-[#e11d48] border-[#e11d48] text-white font-bold' : 'bg-[#0a0a0a] border-[#242424] text-zinc-300'
             }`}
           >
-            Factory Floor SLA
+            FACTORY SLA
           </button>
         </div>
         <button
@@ -200,7 +200,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
           onClick={onOpenTechPack}
           className="px-2.5 py-1 bg-[#e11d48] text-white font-mono text-[10px] font-bold uppercase cursor-pointer"
         >
-          + Purchase Orders (Tech-Pack)
+          + TECH-PACK
         </button>
       </div>
       {suppliersTab === 'exporters' ? (

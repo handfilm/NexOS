@@ -136,20 +136,20 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
     <div className="flex flex-col min-h-full bg-[#0a0a0a] text-zinc-100 font-mono">
       <CockpitCommandStrip
         icon={<Users className="w-4 h-4 text-[#10b981]" />}
-        title="CUSTOMER DIRECTORY"
-        countText={`${databaseTotal.toLocaleString()} PATRONS`}
+        title="CUSTOMERS"
+        countText={`${databaseTotal.toLocaleString()}`}
         accent="lime"
         onRefresh={() => void loadPage(page)}
         isRefreshing={loading}
         viewSwitchers={[
-          { id: 'table', label: 'High-Density Operational Table', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'table', onClick: () => setViewMode('table') },
-          { id: 'full', label: 'Full Classic CRM Ledger', icon: <Users className="w-3.5 h-3.5" />, active: viewMode === 'full', onClick: () => setViewMode('full') },
+          { id: 'table', label: 'Table', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'table', onClick: () => setViewMode('table') },
+          { id: 'full', label: 'Classic CRM', icon: <Users className="w-3.5 h-3.5" />, active: viewMode === 'full', onClick: () => setViewMode('full') },
         ]}
         primaryAction={{
-          label: selectedIds.length > 0 ? `BROADCAST (${selectedIds.length})` : 'WHATSAPP BROADCAST',
+          label: selectedIds.length > 0 ? `BROADCAST (${selectedIds.length})` : 'WA BROADCAST',
           icon: <Megaphone className="w-3.5 h-3.5" />,
           tone: 'lime',
-          onClick: () => setBroadcastTarget({ label: selectedIds.length > 0 ? `${selectedIds.length} Selected Patrons` : `${totalCount.toLocaleString()} Matching Patrons` }),
+          onClick: () => setBroadcastTarget({ label: selectedIds.length > 0 ? `${selectedIds.length} SELECTED` : `${totalCount.toLocaleString()} PATRONS` }),
         }}
       />
 
@@ -166,15 +166,15 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder={`Search ${databaseTotal.toLocaleString()} patrons by name, phone, email, country...`}
+                  placeholder="SEARCH PATRONS..."
                   className="w-full bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] pl-8 pr-3 py-1.5 text-xs text-white outline-none"
                 />
               </div>
               <button type="button" onClick={toggleSelectAllOnPage} className="px-2.5 py-1.5 border border-[#242424] bg-[#0a0a0a] text-[10px] uppercase text-zinc-200 cursor-pointer">
-                {selectedIds.length > 0 ? `Clear (${selectedIds.length})` : 'Select Page (50)'}
+                {selectedIds.length > 0 ? `CLEAR (${selectedIds.length})` : 'SELECT 50'}
               </button>
               <span className="text-[10px] text-zinc-400 tabular-nums">
-                {totalCount.toLocaleString()} Matches · Page {page} of {totalPages}
+                {totalCount.toLocaleString()} · P{page}/{totalPages}
               </span>
             </div>
 
@@ -191,7 +191,7 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
                     cohortTag === ch.id ? 'bg-[#10b981] border-[#10b981] text-black font-bold' : 'bg-[#0a0a0a] border-[#242424] text-zinc-300 hover:border-zinc-500'
                   }`}
                 >
-                  {ch.id === 'all' ? `All ${databaseTotal.toLocaleString()}` : ch.label}
+                  {ch.id === 'all' ? `ALL (${databaseTotal.toLocaleString()})` : ch.label}
                 </button>
               ))}
             </div>
@@ -202,11 +202,11 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
               <thead>
                 <tr className="border-b border-[#242424] bg-[#0a0a0a] text-[10px] text-zinc-400 uppercase">
                   <th className="p-2 w-10 text-center">Sel</th>
-                  <th className="p-2.5">Patron / Entity</th>
-                  <th className="p-2.5">Country</th>
+                  <th className="p-2.5">Patron</th>
+                  <th className="p-2.5">Region</th>
                   <th className="p-2.5">Contact</th>
                   <th className="p-2.5 text-right">Orders</th>
-                  <th className="p-2.5 text-right">Lifetime Spend</th>
+                  <th className="p-2.5 text-right">Spend</th>
                   <th className="p-2.5 text-right">Actions</th>
                 </tr>
               </thead>
@@ -214,8 +214,8 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
                 {pageItems.map((c, idx) => {
                   const id = String(c.id || `cust-${idx}`);
                   const name = String(c.name || c.companyName || `Patron ${idx + 1}`);
-                  const company = String(c.companyName || c.city || 'Verified Patron');
-                  const phone = String(c.phone || 'Not listed');
+                  const company = String(c.companyName || c.city || 'Patron');
+                  const phone = String(c.phone || '—');
                   const email = String(c.email || '—');
                   const orderCnt = Number(c.totalOrders || 0);
                   const spend = Number(c.totalSpent || 0);
@@ -246,26 +246,30 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
                       <td className={`p-2.5 text-right tabular-nums font-bold ${spend >= 50000 ? 'text-[#10b981]' : 'text-zinc-100'}`}>
                         ৳{spend.toLocaleString()}
                       </td>
-                      <td className="p-2.5 text-right whitespace-nowrap space-x-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setWaMessage(`Assalamu Alaikum ${name}, HANDS & HEAD Drop Vault (shop.handsandhead.com) private offer is ready.`);
-                            setBroadcastTarget({ label: name, phone });
-                          }}
-                          className="px-2 py-1 bg-[#10b981] text-black font-bold text-[10px] uppercase inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <MessageCircle className="w-3 h-3" />
-                          <span>WhatsApp</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => launchNewOrderForPatron(name, phone)}
-                          className="px-2 py-1 border border-[#242424] bg-[#0a0a0a] hover:border-[#e11d48] text-zinc-100 text-[10px] uppercase inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <ShoppingBag className="w-3 h-3 text-[#e11d48]" />
-                          <span>New Order</span>
-                        </button>
+                      <td className="p-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            title="WhatsApp"
+                            aria-label="WhatsApp"
+                            onClick={() => {
+                              setWaMessage(`Assalamu Alaikum ${name}, HANDS & HEAD Drop Vault (shop.handsandhead.com) private offer is ready.`);
+                              setBroadcastTarget({ label: name, phone });
+                            }}
+                            className="w-7 h-7 inline-flex items-center justify-center bg-[#10b981] text-black cursor-pointer"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="New Order"
+                            aria-label="New Order"
+                            onClick={() => launchNewOrderForPatron(name, phone)}
+                            className="w-7 h-7 inline-flex items-center justify-center border border-[#242424] bg-[#0a0a0a] hover:border-[#e11d48] text-[#e11d48] cursor-pointer"
+                          >
+                            <ShoppingBag className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -276,12 +280,12 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
 
           <div className="border border-[#242424] bg-[#111316] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="text-zinc-400 tabular-nums">
-              Page <strong className="text-white">{page}</strong> of <strong className="text-white">{totalPages}</strong> · 50 per page ({totalCount.toLocaleString()} matching)
+              P<strong className="text-white">{page}</strong>/{totalPages} · {totalCount.toLocaleString()}
             </span>
             <div className="flex items-center gap-1.5">
               <button type="button" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="px-2.5 py-1 border border-[#242424] bg-[#0a0a0a] text-zinc-200 disabled:opacity-40 flex items-center gap-1 cursor-pointer">
                 <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Prev</span>
+                <span>PREV</span>
               </button>
               <input
                 type="number"
@@ -292,7 +296,7 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
                 className="w-16 bg-[#0a0a0a] border border-[#242424] px-2 py-1 text-center text-white tabular-nums"
               />
               <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="px-2.5 py-1 border border-[#242424] bg-[#0a0a0a] text-zinc-200 disabled:opacity-40 flex items-center gap-1 cursor-pointer">
-                <span>Next</span>
+                <span>NEXT</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>

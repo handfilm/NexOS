@@ -82,22 +82,22 @@ export const CatalogCockpitView: React.FC<CatalogCockpitViewProps> = ({
     <div className="flex flex-col min-h-full bg-[#0a0a0a] text-zinc-100 font-mono">
       <CockpitCommandStrip
         icon={<Layers className="w-4 h-4 text-[#10b981]" />}
-        title="FEDERATED CATALOG"
-        countText={`${filtered.length} SKUS`}
+        title="CATALOG"
+        countText={`${filtered.length}`}
         accent="lime"
         onRefresh={loadProducts}
         isRefreshing={loading}
         viewSwitchers={[
-          { id: 'table', label: 'High-Density Ledger Table', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'table', onClick: () => setViewMode('table') },
-          { id: 'cards', label: '4:5 Visual Cards', icon: <LayoutGrid className="w-3.5 h-3.5" />, active: viewMode === 'cards', onClick: () => setViewMode('cards') },
+          { id: 'table', label: 'Table', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'table', onClick: () => setViewMode('table') },
+          { id: 'cards', label: 'Cards', icon: <LayoutGrid className="w-3.5 h-3.5" />, active: viewMode === 'cards', onClick: () => setViewMode('cards') },
         ]}
         secondaryAction={{
-          label: showCalc ? 'HIDE MARGIN CALC' : 'UNIT MARGIN CALC',
+          label: showCalc ? 'HIDE CALC' : 'UNIT MARGIN',
           icon: <Calculator className="w-3.5 h-3.5" />,
           onClick: () => setShowCalc((v) => !v),
         }}
         primaryAction={{
-          label: originFilter === 'ARUTEMIKA' ? 'SHOW ALL' : 'ARUTEMIKA ONLY',
+          label: originFilter === 'ARUTEMIKA' ? 'ALL' : 'ARUTEMIKA ONLY',
           tone: 'neutral',
           onClick: () => setOriginFilter((prev) => (prev === 'ARUTEMIKA' ? 'ALL' : 'ARUTEMIKA')),
         }}
@@ -118,8 +118,8 @@ export const CatalogCockpitView: React.FC<CatalogCockpitViewProps> = ({
               <thead>
                 <tr className="border-b border-[#242424] bg-[#0a0a0a] text-zinc-400 text-[10px] uppercase">
                   <th className="p-2.5">SKU</th>
-                  <th className="p-2.5">Product Title</th>
-                  <th className="p-2.5">Entity</th>
+                  <th className="p-2.5">Product</th>
+                  <th className="p-2.5">Wing</th>
                   <th className="p-2.5 text-right">Stock</th>
                   <th className="p-2.5 text-right">Price</th>
                   <th className="p-2.5 text-right">Actions</th>
@@ -133,24 +133,52 @@ export const CatalogCockpitView: React.FC<CatalogCockpitViewProps> = ({
                       <td className="p-2.5 text-[#10b981] font-bold tabular-nums whitespace-nowrap">{p.sku}</td>
                       <td className="p-2.5 text-zinc-100 font-bold">{p.title}</td>
                       <td className="p-2.5 text-zinc-400 text-[10px]">
-                        {isAru ? 'Arutemika (Independent · Tech by HANDS & HEAD)' : 'HANDS & HEAD'}
+                        {isAru ? 'ARUTEMIKA' : 'HANDS & HEAD'}
                       </td>
                       <td className="p-2.5 text-right tabular-nums">{p.inventoryCount ?? 0}</td>
                       <td className="p-2.5 text-right tabular-nums text-white font-bold">৳{(p.retailPrice || 0).toLocaleString()}</td>
-                      <td className="p-2.5 text-right space-x-1 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCalcTarget({ title: p.title, price: p.retailPrice || 2450 });
-                            setShowCalc(true);
-                          }}
-                          className="px-2 py-1 border border-[#eab308]/50 bg-[#0a0a0a] text-[#eab308] text-[10px] cursor-pointer"
-                        >
-                          Margin
-                        </button>
-                        <button type="button" onClick={() => setQrProduct(p)} className="px-2 py-1 border border-[#242424] bg-[#0a0a0a] text-[10px] cursor-pointer">QR</button>
-                        <button type="button" onClick={() => onOpenChat(p)} className="px-2 py-1 border border-[#242424] bg-[#0a0a0a] text-[10px] cursor-pointer">AI</button>
-                        <button type="button" onClick={() => onEditInSellerOs(p)} className="px-2 py-1 border border-[#e11d48] text-[#e11d48] text-[10px] font-bold cursor-pointer">EDIT</button>
+                      <td className="p-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            title="Unit Margin"
+                            aria-label="Unit Margin"
+                            onClick={() => {
+                              setCalcTarget({ title: p.title, price: p.retailPrice || 2450 });
+                              setShowCalc(true);
+                            }}
+                            className="w-7 h-7 inline-flex items-center justify-center border border-[#eab308]/50 bg-[#0a0a0a] text-[#eab308] cursor-pointer"
+                          >
+                            <Calculator className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Hangtag QR"
+                            aria-label="Hangtag QR"
+                            onClick={() => setQrProduct(p)}
+                            className="w-7 h-7 inline-flex items-center justify-center border border-[#242424] bg-[#0a0a0a] text-zinc-200 cursor-pointer"
+                          >
+                            <QrCode className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="AI Assistant"
+                            aria-label="AI Assistant"
+                            onClick={() => onOpenChat(p)}
+                            className="w-7 h-7 inline-flex items-center justify-center border border-[#242424] bg-[#0a0a0a] text-[#10b981] cursor-pointer"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Edit in Studio"
+                            aria-label="Edit in Studio"
+                            onClick={() => onEditInSellerOs(p)}
+                            className="w-7 h-7 inline-flex items-center justify-center border border-[#e11d48]/50 bg-[#0a0a0a] text-[#e11d48] cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
