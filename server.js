@@ -3,7 +3,11 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
-import * as XLSX from 'xlsx';
+import * as XLSXNamespace from 'xlsx';
+const XLSX = XLSXNamespace.default || XLSXNamespace;
+if (typeof XLSX.set_fs === 'function') {
+  try { XLSX.set_fs(fs); } catch {}
+}
 import { randomUUID, randomBytes, scryptSync, timingSafeEqual, createHash } from 'crypto';
 import { z } from 'zod';
 import { prisma } from './lib/prisma.ts';
@@ -1483,7 +1487,10 @@ function loadCustomersFromCsvFallback() {
   const csvPath = path.join(DATA_DIR, 'customers.csv');
   if (!fs.existsSync(csvPath)) return [];
   try {
-    const wb = XLSX.readFile(csvPath, { raw: false });
+    const csvBuf = fs.readFileSync(csvPath);
+    const wb = typeof XLSX.readFile === 'function'
+      ? XLSX.readFile(csvPath, { raw: false })
+      : XLSX.read(csvBuf, { type: 'buffer', raw: false });
     const firstSheet = wb.SheetNames[0];
     if (!firstSheet) return [];
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: '' });

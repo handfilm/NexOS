@@ -185,7 +185,7 @@ export const COCKPIT_MODULES: CockpitModuleDef[] = [
     accent: 'lime',
     subActions: [
       { id: 'cards', label: 'Material & Trim Vault', subTab: 'CARDS' },
-      { id: 'engine', label: 'Full Remittance & Deadstock', subTab: 'FULL_VAULT' },
+      { id: 'engine', label: 'Full Remittance & Material Vault', subTab: 'FULL_VAULT' },
     ],
   },
   {

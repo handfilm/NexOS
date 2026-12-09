@@ -254,6 +254,7 @@ export async function publishApprovedCatalog(
         pricing: { price: p.retailPriceBdt, currency: 'BDT' },
         variants: p.variants.length > 0 ? p.variants : [{ sku: p.sku, price: p.retailPriceBdt }],
         images: p.angles.map((a) => ({ url: a.thumbnailUrl, alt: p.title })),
+        ...(p.attachedVideo ? { videoClip: p.attachedVideo } : {}),
       } as any)
     )
   );

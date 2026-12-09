@@ -18,6 +18,7 @@ export interface ShopifyPrimaryModulesProps {
   activeMod: 'HOME' | 'ORDERS' | 'PRODUCTS' | 'CUSTOMERS' | 'SUPPLIERS';
   orders: OrderRecord[];
   customers: CustomerRecord[];
+  productsCount?: number;
   initialVertical: PromoVerticalTag | 'ALL';
   lastSwarmRun: SwarmRunResult | null;
   onSelectMod: (mod: ShopifyModuleId) => void;
@@ -34,6 +35,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
   activeMod,
   orders,
   customers,
+  productsCount = 48,
   initialVertical,
   lastSwarmRun,
   onSelectMod,
@@ -52,6 +54,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
     return (
       <CockpitHomeOverview
         orders={orders}
+        productsCount={productsCount}
         lastSwarmRun={lastSwarmRun}
         onSelectMod={onSelectMod}
         onOpenDriveStudio={(v) => {
@@ -69,8 +72,8 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
   if (activeMod === 'ORDERS') {
     return (
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border border-[#242424] bg-[#121212] px-3 py-2">
-          <span className="font-mono text-xs font-bold uppercase text-white">Orders, Quick Sale POS &amp; Packing Slips</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border border-[#242424] bg-[#111316] px-3 py-2">
+          <span className="font-mono text-xs font-bold uppercase text-white">Orders, Quick Sale POS &amp; B2B Proforma Desk</span>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
@@ -92,8 +95,8 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
         </div>
         <OrdersCockpitView
           orders={orders}
-          subTab="CARDS"
-          onSelectOrderDrawer={(order) => onOpenDrawer({ kind: 'order', order })}
+          subTab="TABLE"
+          onSelectOrderDrawer={(order, initialTab) => onOpenDrawer({ kind: 'order', order, initialTab })}
         />
       </div>
     );
@@ -102,7 +105,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
   if (activeMod === 'PRODUCTS') {
     return (
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border border-[#242424] bg-[#121212] px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border border-[#242424] bg-[#111316] px-3 py-2">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
@@ -120,7 +123,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
                 productsTab === 'catalog' ? 'bg-[#e11d48] border-[#e11d48] text-white font-bold' : 'bg-[#0a0a0a] border-[#242424] text-zinc-300'
               }`}
             >
-              All Products &amp; Inventory
+              All Products &amp; Margin Calc
             </button>
           </div>
           <div className="flex items-center gap-1.5">
@@ -153,8 +156,8 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
   if (activeMod === 'CUSTOMERS') {
     return (
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border border-[#242424] bg-[#121212] px-3 py-2">
-          <span className="font-mono text-xs font-bold uppercase text-white">Customer Directory, VIP &amp; Wholesale (15,254 Patrons)</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border border-[#242424] bg-[#111316] px-3 py-2">
+          <span className="font-mono text-xs font-bold uppercase text-white">Customer Directory, VIP &amp; Wholesale (15,286 Patrons)</span>
           <button
             type="button"
             onClick={() => (window as any).openWhatsAppCampaignStudio?.()}
@@ -171,7 +174,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 border border-[#242424] bg-[#121212] px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border border-[#242424] bg-[#111316] px-3 py-2">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -201,7 +204,7 @@ export const ShopifyPrimaryModules: React.FC<ShopifyPrimaryModulesProps> = ({
         </button>
       </div>
       {suppliersTab === 'exporters' ? (
-        <SuppliersCockpitView onSelectSupplierDrawer={(supplier) => onOpenDrawer({ kind: 'supplier', supplier })} />
+        <SuppliersCockpitView onSelectSupplierDrawer={(supplier, initialTab) => onOpenDrawer({ kind: 'supplier', supplier, initialTab })} />
       ) : (
         <FactorySlaCockpitView onOpenTechPack={onOpenTechPack} />
       )}

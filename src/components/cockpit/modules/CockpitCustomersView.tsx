@@ -1,18 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
   Users,
-  LayoutGrid,
   Table,
   Search,
   ChevronLeft,
   ChevronRight,
   MessageCircle,
   Megaphone,
-  Check,
+  ShoppingBag,
   X,
 } from 'lucide-react';
 import { CockpitCommandStrip } from '../CockpitCommandStrip';
-import { HoverDetailCard } from '../HoverDetailCard';
 import { CustomerDirectory } from '../../CustomerDirectory';
 import { CustomerRecord } from '../../../lib/persistence';
 
@@ -41,15 +39,15 @@ function countryFlag(country?: unknown): string {
   return '🇧🇩';
 }
 
-export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ customers, subTab = 'CARDS' }) => {
-  const [viewMode, setViewMode] = useState<'cards' | 'full'>(subTab === 'FULL_CRM' ? 'full' : 'cards');
+export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ customers, subTab = 'TABLE' }) => {
+  const [viewMode, setViewMode] = useState<'table' | 'full'>(subTab === 'FULL_CRM' ? 'full' : 'table');
   const [cohortTag, setCohortTag] = useState<string>(subTab === 'VIP' ? 'vip' : 'all');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(15254);
-  const [databaseTotal, setDatabaseTotal] = useState(15254);
+  const [totalCount, setTotalCount] = useState(15286);
+  const [databaseTotal, setDatabaseTotal] = useState(15286);
   const [pageItems, setPageItems] = useState<CustomerRecord[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -129,8 +127,13 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
     setSelectedIds(allSelected ? [] : idsOnPage);
   };
 
+  const launchNewOrderForPatron = (name: string, phone: string) => {
+    const w = window as any;
+    if (typeof w.openQuickSale === 'function') w.openQuickSale({ customerName: name, customerPhone: phone });
+  };
+
   return (
-    <div className="flex flex-col min-h-full bg-[#0a0a0a] text-zinc-100">
+    <div className="flex flex-col min-h-full bg-[#0a0a0a] text-zinc-100 font-mono">
       <CockpitCommandStrip
         icon={<Users className="w-4 h-4 text-[#10b981]" />}
         title="CUSTOMER DIRECTORY"
@@ -139,8 +142,8 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
         onRefresh={() => void loadPage(page)}
         isRefreshing={loading}
         viewSwitchers={[
-          { id: 'cards', label: 'Paginated Grid', icon: <LayoutGrid className="w-3.5 h-3.5" />, active: viewMode === 'cards', onClick: () => setViewMode('cards') },
-          { id: 'full', label: 'Full CRM Table', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'full', onClick: () => setViewMode('full') },
+          { id: 'table', label: 'High-Density Operational Table', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'table', onClick: () => setViewMode('table') },
+          { id: 'full', label: 'Full Classic CRM Ledger', icon: <Users className="w-3.5 h-3.5" />, active: viewMode === 'full', onClick: () => setViewMode('full') },
         ]}
         primaryAction={{
           label: selectedIds.length > 0 ? `BROADCAST (${selectedIds.length})` : 'WHATSAPP BROADCAST',
@@ -155,22 +158,22 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
           <CustomerDirectory />
         </div>
       ) : (
-        <div className="p-3 sm:p-5 pb-24 max-w-[1600px] w-full mx-auto space-y-3">
-          <div className="border border-[#242424] bg-[#121212] p-3 space-y-2.5">
+        <div className="p-3 sm:p-4 pb-24 max-w-[1600px] w-full mx-auto space-y-3">
+          <div className="border border-[#242424] bg-[#111316] p-3 space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative flex-1 min-w-[220px]">
                 <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder={`Search all ${databaseTotal.toLocaleString()} patrons by name, phone, email, country...`}
-                  className="w-full bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] pl-8 pr-3 py-1.5 font-mono text-xs text-white outline-none"
+                  placeholder={`Search ${databaseTotal.toLocaleString()} patrons by name, phone, email, country...`}
+                  className="w-full bg-[#0a0a0a] border border-[#242424] focus:border-[#10b981] pl-8 pr-3 py-1.5 text-xs text-white outline-none"
                 />
               </div>
-              <button type="button" onClick={toggleSelectAllOnPage} className="px-2.5 py-1.5 border border-[#242424] bg-[#0a0a0a] font-mono text-[10px] uppercase text-zinc-200 cursor-pointer">
+              <button type="button" onClick={toggleSelectAllOnPage} className="px-2.5 py-1.5 border border-[#242424] bg-[#0a0a0a] text-[10px] uppercase text-zinc-200 cursor-pointer">
                 {selectedIds.length > 0 ? `Clear (${selectedIds.length})` : 'Select Page (50)'}
               </button>
-              <span className="font-mono text-[10px] text-zinc-400 tabular-nums">
+              <span className="text-[10px] text-zinc-400 tabular-nums">
                 {totalCount.toLocaleString()} Matches · Page {page} of {totalPages}
               </span>
             </div>
@@ -184,7 +187,7 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
                     setCohortTag(ch.id);
                     setPage(1);
                   }}
-                  className={`px-2.5 py-1 border font-mono text-[10px] uppercase cursor-pointer ${
+                  className={`px-2.5 py-1 border text-[10px] uppercase cursor-pointer ${
                     cohortTag === ch.id ? 'bg-[#10b981] border-[#10b981] text-black font-bold' : 'bg-[#0a0a0a] border-[#242424] text-zinc-300 hover:border-zinc-500'
                   }`}
                 >
@@ -194,75 +197,84 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            {pageItems.map((c, idx) => {
-              const id = String(c.id || `cust-${idx}`);
-              const name = String(c.name || c.companyName || `Patron ${idx + 1}`);
-              const company = String(c.companyName || c.city || 'Verified Patron');
-              const phone = String(c.phone || 'Not listed');
-              const email = String(c.email || 'Not listed');
-              const orderCnt = Number(c.totalOrders || 0);
-              const spend = Number(c.totalSpent || 0);
-              const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || 'PT';
-              const isSelected = selectedIds.includes(id);
+          <div className="border border-[#242424] bg-[#111316] overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[#242424] bg-[#0a0a0a] text-[10px] text-zinc-400 uppercase">
+                  <th className="p-2 w-10 text-center">Sel</th>
+                  <th className="p-2.5">Patron / Entity</th>
+                  <th className="p-2.5">Country</th>
+                  <th className="p-2.5">Contact</th>
+                  <th className="p-2.5 text-right">Orders</th>
+                  <th className="p-2.5 text-right">Lifetime Spend</th>
+                  <th className="p-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageItems.map((c, idx) => {
+                  const id = String(c.id || `cust-${idx}`);
+                  const name = String(c.name || c.companyName || `Patron ${idx + 1}`);
+                  const company = String(c.companyName || c.city || 'Verified Patron');
+                  const phone = String(c.phone || 'Not listed');
+                  const email = String(c.email || '—');
+                  const orderCnt = Number(c.totalOrders || 0);
+                  const spend = Number(c.totalSpent || 0);
+                  const isSelected = selectedIds.includes(id);
 
-              return (
-                <HoverDetailCard
-                  key={id}
-                  aspect="square"
-                  accent="lime"
-                  selected={isSelected}
-                  statusDot={spend >= 50000 ? 'lime' : 'amber'}
-                  topLeftBadge={
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleSelect(id);
-                      }}
-                      className={`px-1.5 py-0.5 border font-mono text-[9px] flex items-center gap-1 cursor-pointer ${
-                        isSelected ? 'bg-[#10b981] border-[#10b981] text-black font-bold' : 'bg-[#0a0a0a] border-[#242424] text-zinc-400'
-                      }`}
-                    >
-                      {isSelected && <Check className="w-2.5 h-2.5" />}
-                      <span>#{((page - 1) * 50 + idx + 1).toLocaleString()}</span>
-                    </button>
-                  }
-                  topRightBadge={<span className="px-1.5 py-0.5 bg-[#0a0a0a] border border-[#242424] text-xs">{countryFlag(c.country)}</span>}
-                  emblem={
-                    <div className="w-16 h-16 border border-[#242424] bg-[#0a0a0a] flex items-center justify-center font-mono text-xl font-black text-[#10b981]">
-                      {initials}
-                    </div>
-                  }
-                  layer1Title={name}
-                  layer1Metric={`৳${spend.toLocaleString()}`}
-                  layer1MetricSub={`${orderCnt} Orders`}
-                  overlayTitle={name}
-                  overlaySubtitle={company}
-                  specs={[
-                    { label: 'Phone', value: phone },
-                    { label: 'Email', value: email },
-                    { label: 'Orders', value: `${orderCnt} Orders`, highlight: true },
-                  ]}
-                  actions={[
-                    {
-                      id: 'wa',
-                      label: 'WhatsApp',
-                      icon: <MessageCircle className="w-3 h-3" />,
-                      tone: 'lime',
-                      onClick: () => {
-                        setWaMessage(`Assalamu Alaikum ${name}, HANDS & HEAD Drop Vault (shop.handsandhead.com) private offer is ready.`);
-                        setBroadcastTarget({ label: name, phone });
-                      },
-                    },
-                    { id: 'crm', label: 'CRM Table', onClick: () => setViewMode('full') },
-                  ]}
-                />
-              );
-            })}
+                  return (
+                    <tr key={id} className={`border-b border-[#242424] hover:bg-[#16191e] ${isSelected ? 'bg-[#10b981]/10' : ''}`}>
+                      <td className="p-2 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelect(id)}
+                          aria-label={`Select ${name}`}
+                        />
+                      </td>
+                      <td className="p-2.5">
+                        <div className="font-bold text-white truncate max-w-[220px]">{name}</div>
+                        <div className="text-[10px] text-zinc-400 truncate max-w-[220px]">{company}</div>
+                      </td>
+                      <td className="p-2.5 whitespace-nowrap text-zinc-300">
+                        {countryFlag(c.country)} {String(c.country || 'BD').toUpperCase()}
+                      </td>
+                      <td className="p-2.5">
+                        <div className="text-zinc-200 tabular-nums">{phone}</div>
+                        <div className="text-[10px] text-zinc-500 truncate max-w-[190px]">{email}</div>
+                      </td>
+                      <td className="p-2.5 text-right tabular-nums text-zinc-200">{orderCnt}</td>
+                      <td className={`p-2.5 text-right tabular-nums font-bold ${spend >= 50000 ? 'text-[#10b981]' : 'text-zinc-100'}`}>
+                        ৳{spend.toLocaleString()}
+                      </td>
+                      <td className="p-2.5 text-right whitespace-nowrap space-x-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setWaMessage(`Assalamu Alaikum ${name}, HANDS & HEAD Drop Vault (shop.handsandhead.com) private offer is ready.`);
+                            setBroadcastTarget({ label: name, phone });
+                          }}
+                          className="px-2 py-1 bg-[#10b981] text-black font-bold text-[10px] uppercase inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <MessageCircle className="w-3 h-3" />
+                          <span>WhatsApp</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => launchNewOrderForPatron(name, phone)}
+                          className="px-2 py-1 border border-[#242424] bg-[#0a0a0a] hover:border-[#e11d48] text-zinc-100 text-[10px] uppercase inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <ShoppingBag className="w-3 h-3 text-[#e11d48]" />
+                          <span>New Order</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
 
-          <div className="border border-[#242424] bg-[#121212] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+          <div className="border border-[#242424] bg-[#111316] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="text-zinc-400 tabular-nums">
               Page <strong className="text-white">{page}</strong> of <strong className="text-white">{totalPages}</strong> · 50 per page ({totalCount.toLocaleString()} matching)
             </span>
@@ -276,10 +288,7 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
                 min={1}
                 max={totalPages}
                 value={page}
-                onChange={(e) => {
-                  const v = Math.min(totalPages, Math.max(1, Number(e.target.value) || 1));
-                  setPage(v);
-                }}
+                onChange={(e) => setPage(Math.min(totalPages, Math.max(1, Number(e.target.value) || 1)))}
                 className="w-16 bg-[#0a0a0a] border border-[#242424] px-2 py-1 text-center text-white tabular-nums"
               />
               <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="px-2.5 py-1 border border-[#242424] bg-[#0a0a0a] text-zinc-200 disabled:opacity-40 flex items-center gap-1 cursor-pointer">
@@ -293,14 +302,14 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
 
       {broadcastTarget && (
         <div className="fixed inset-0 z-[9996] bg-black/80 flex items-center justify-center p-4" onClick={() => setBroadcastTarget(null)}>
-          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-[#0a0a0a] border border-[#10b981] p-4 space-y-3 font-mono text-xs">
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-[#0a0a0a] border border-[#10b981] p-4 space-y-3 text-xs">
             <div className="flex items-center justify-between border-b border-[#242424] pb-2">
               <span className="font-bold uppercase text-white">WHATSAPP / AI BROADCAST · {broadcastTarget.label}</span>
               <button type="button" onClick={() => setBroadcastTarget(null)} className="text-zinc-400 hover:text-white cursor-pointer"><X className="w-4 h-4" /></button>
             </div>
-            <textarea rows={4} value={waMessage} onChange={(e) => setWaMessage(e.target.value)} className="w-full bg-[#121212] border border-[#242424] p-2.5 text-white" />
+            <textarea rows={4} value={waMessage} onChange={(e) => setWaMessage(e.target.value)} className="w-full bg-[#111316] border border-[#242424] p-2.5 text-white" />
             <div className="flex gap-2">
-              <button type="button" onClick={() => { navigator.clipboard?.writeText(waMessage); setBroadcastTarget(null); }} className="flex-1 py-2 border border-[#242424] bg-[#121212] uppercase text-zinc-200 cursor-pointer">
+              <button type="button" onClick={() => { navigator.clipboard?.writeText(waMessage); setBroadcastTarget(null); }} className="flex-1 py-2 border border-[#242424] bg-[#111316] uppercase text-zinc-200 cursor-pointer">
                 Copy Message
               </button>
               <a

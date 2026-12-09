@@ -64,6 +64,13 @@ export interface SellerOsVolumeTier {
   unitPriceBdt: number;
 }
 
+export interface SellerOsMediaVideo {
+  clipId: string;
+  title: string;
+  r2Url: string;
+  channel?: string;
+}
+
 export interface SellerOsProduct {
   id: string;
   groupKey: string;
@@ -90,6 +97,7 @@ export interface SellerOsProduct {
   b2bRow: B2bShowcaseRow;
   isRawxTagged: boolean;
   angles: SellerOsMediaAngle[];
+  attachedVideo?: SellerOsMediaVideo;
   variants: SellerOsVariantRow[];
   volumeLadder: [SellerOsVolumeTier, SellerOsVolumeTier, SellerOsVolumeTier];
   aiEnriched?: boolean;

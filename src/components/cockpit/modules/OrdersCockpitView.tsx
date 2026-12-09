@@ -1,14 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { ReceiptText, LayoutGrid, Table, Edit3, FileText, PackageCheck, X } from 'lucide-react';
+import { ReceiptText, Table, Edit3, FileText, PackageCheck, X, ClipboardList } from 'lucide-react';
 import { CockpitCommandStrip } from '../CockpitCommandStrip';
-import { HoverDetailCard } from '../HoverDetailCard';
 import { Orders } from '../../BuyerDashboard/Orders';
 import { OrderRecord, saveOrder } from '../../../lib/persistence';
 
 export interface OrdersCockpitViewProps {
   orders: OrderRecord[];
   subTab?: string;
-  onSelectOrderDrawer?: (order: OrderRecord) => void;
+  onSelectOrderDrawer?: (order: OrderRecord, initialTab?: 'actions' | 'proforma') => void;
 }
 
 interface OrderLineItemLike {
@@ -22,16 +21,16 @@ interface OrderLineItemLike {
 
 export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({
   orders,
-  subTab = 'CARDS',
+  subTab = 'TABLE',
   onSelectOrderDrawer,
 }) => {
-  const [viewMode, setViewMode] = useState<'cards' | 'full'>(subTab === 'FULL_LEDGER' ? 'full' : 'cards');
+  const [viewMode, setViewMode] = useState<'table' | 'full'>(subTab === 'FULL_LEDGER' ? 'full' : 'table');
   const [editOrder, setEditOrder] = useState<OrderRecord | null>(null);
   const [docModal, setDocModal] = useState<{ type: 'INVOICE' | 'PACKING SLIP'; order: OrderRecord } | null>(null);
 
   useEffect(() => {
     if (subTab === 'FULL_LEDGER') setViewMode('full');
-    else if (subTab === 'CARDS') setViewMode('cards');
+    else setViewMode('table');
   }, [subTab]);
 
   const patchOrderStatus = async (order: OrderRecord, status: string, fulfillmentStatus: string) => {
@@ -40,20 +39,20 @@ export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col min-h-full bg-[#0a0a0a] text-zinc-100">
+    <div className="flex flex-col min-h-full bg-[#0a0a0a] text-zinc-100 font-mono">
       <CockpitCommandStrip
         icon={<ReceiptText className="w-4 h-4 text-[#10b981]" />}
         title="BUYER ORDERS & LEDGER"
         countText={`${orders.length} ORDERS`}
         accent="lime"
         viewSwitchers={[
-          { id: 'cards', label: 'Compact Telemetry Cards', icon: <LayoutGrid className="w-3.5 h-3.5" />, active: viewMode === 'cards', onClick: () => setViewMode('cards') },
-          { id: 'full', label: 'Full Settlement Ledger', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'full', onClick: () => setViewMode('full') },
+          { id: 'table', label: 'High-Density Operational Table', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'table', onClick: () => setViewMode('table') },
+          { id: 'full', label: 'Full Settlement Ledger', icon: <ReceiptText className="w-3.5 h-3.5" />, active: viewMode === 'full', onClick: () => setViewMode('full') },
         ]}
         primaryAction={{
-          label: viewMode === 'cards' ? 'FULL LEDGER' : 'HOVER CARDS',
+          label: viewMode === 'table' ? 'FULL SETTLEMENT' : 'ORDERS TABLE',
           tone: 'neutral',
-          onClick: () => setViewMode((v) => (v === 'cards' ? 'full' : 'cards')),
+          onClick: () => setViewMode((v) => (v === 'table' ? 'full' : 'table')),
         }}
       />
 
@@ -62,57 +61,96 @@ export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({
           <Orders />
         </div>
       ) : (
-        <div className="p-3 sm:p-5 pb-24 max-w-[1600px] w-full mx-auto">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {orders.map((ord) => {
-              const snap = (ord.customerSnapshot || {}) as Record<string, unknown>;
-              const lineItems = Array.isArray(ord.lineItems) ? (ord.lineItems as OrderLineItemLike[]) : [];
-              const buyerName = String(ord.customerName || snap.name || 'Walk-in Buyer');
-              const itemCount = lineItems.length > 0 ? lineItems.reduce((s, li) => s + Number(li.quantity || 1), 0) : 1;
-              const isPaid = String(ord.paymentStatus || '').toLowerCase() === 'paid';
-              const lineSummary =
-                lineItems.length > 0
-                  ? lineItems.map((li) => `${li.sku || li.title || 'SKU'}${li.variantTitle ? ` · ${li.variantTitle}` : ''} (x${li.quantity || 1})`).join(', ')
-                  : String(ord.t || 'Leather Goods');
+        <div className="p-3 sm:p-4 pb-24 max-w-[1600px] w-full mx-auto">
+          <div className="border border-[#242424] bg-[#111316] overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[#242424] bg-[#0a0a0a] text-[10px] text-zinc-400 uppercase">
+                  <th className="p-2.5">Order #</th>
+                  <th className="p-2.5">Buyer &amp; City</th>
+                  <th className="p-2.5">Line Items</th>
+                  <th className="p-2.5">Payment</th>
+                  <th className="p-2.5">Fulfillment</th>
+                  <th className="p-2.5 text-right">Total (৳)</th>
+                  <th className="p-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((ord) => {
+                  const snap = (ord.customerSnapshot || {}) as Record<string, unknown>;
+                  const lineItems = Array.isArray(ord.lineItems) ? (ord.lineItems as OrderLineItemLike[]) : [];
+                  const buyerName = String(ord.customerName || snap.name || 'Walk-in Buyer');
+                  const itemCount = lineItems.length > 0 ? lineItems.reduce((s, li) => s + Number(li.quantity || 1), 0) : 1;
+                  const isPaid = String(ord.paymentStatus || '').toLowerCase() === 'paid';
+                  const lineSummary =
+                    lineItems.length > 0
+                      ? lineItems.map((li) => `${li.sku || li.title || 'SKU'} (x${li.quantity || 1})`).join(', ')
+                      : String(ord.t || 'Leather Goods');
 
-              return (
-                <HoverDetailCard
-                  key={ord.id || ord.orderNumber}
-                  aspect="compact"
-                  accent={isPaid ? 'lime' : 'crimson'}
-                  statusDot={isPaid ? 'lime' : 'amber'}
-                  onCardClick={onSelectOrderDrawer ? () => onSelectOrderDrawer(ord) : undefined}
-                  emblem={
-                    <div className="flex flex-col items-center justify-center px-3 text-center">
-                      <span className="font-mono text-xs font-bold text-zinc-400">{String(ord.orderNumber || ord.id)}</span>
-                      <span className="font-mono text-lg font-black text-white tabular-nums mt-0.5">
+                  return (
+                    <tr
+                      key={ord.id || ord.orderNumber}
+                      onClick={() => onSelectOrderDrawer?.(ord, 'actions')}
+                      className="border-b border-[#242424] hover:bg-[#16191e] cursor-pointer"
+                    >
+                      <td className="p-2.5 font-bold text-white whitespace-nowrap">{String(ord.orderNumber || ord.id)}</td>
+                      <td className="p-2.5">
+                        <div className="text-zinc-100 font-bold truncate max-w-[180px]">{buyerName}</div>
+                        <div className="text-[10px] text-zinc-400">{String(snap.city || 'Dhaka')}</div>
+                      </td>
+                      <td className="p-2.5 text-zinc-300 truncate max-w-[200px]">
+                        {itemCount}x · {lineSummary}
+                      </td>
+                      <td className="p-2.5 whitespace-nowrap">
+                        <span className={`text-[10px] font-bold uppercase ${isPaid ? 'text-[#10b981]' : 'text-[#eab308]'}`}>
+                          {String(ord.paymentStatus || 'pending')}
+                        </span>
+                      </td>
+                      <td className="p-2.5 text-[10px] uppercase text-zinc-300 whitespace-nowrap">
+                        {String(ord.fulfillmentStatus || 'unfulfilled')}
+                      </td>
+                      <td className="p-2.5 text-right font-bold text-[#10b981] tabular-nums whitespace-nowrap">
                         ৳{Number(ord.total || 0).toLocaleString()}
-                      </span>
-                    </div>
-                  }
-                  topRightBadge={
-                    <span className={`px-1.5 py-0.5 border font-mono text-[9px] uppercase ${isPaid ? 'border-[#10b981]/50 text-[#10b981]' : 'border-amber-400/50 text-amber-300'}`}>
-                      {String(ord.paymentStatus || 'pending').toUpperCase()}
-                    </span>
-                  }
-                  layer1Title={buyerName}
-                  layer1Metric={`৳${Number(ord.total || 0).toLocaleString()}`}
-                  layer1MetricSub={`${itemCount} item${itemCount > 1 ? 's' : ''}`}
-                  overlayTitle={`${String(ord.orderNumber || ord.id)} · ${buyerName}`}
-                  overlaySubtitle={lineSummary}
-                  specs={[
-                    { label: 'Delivery', value: String(ord.fulfillmentStatus || 'unfulfilled').toUpperCase(), highlight: ord.fulfillmentStatus === 'fulfilled' },
-                    { label: 'Payment', value: String(ord.paymentMethod || ord.paymentStatus || 'COD').toUpperCase() },
-                    { label: 'City', value: String(snap.city || 'Dhaka') },
-                  ]}
-                  actions={[
-                    { id: 'edit', label: 'Fulfill', icon: <Edit3 className="w-3 h-3" />, onClick: () => (onSelectOrderDrawer ? onSelectOrderDrawer(ord) : setEditOrder(ord)) },
-                    { id: 'inv', label: 'Invoice', icon: <FileText className="w-3 h-3" />, tone: 'lime', onClick: () => setDocModal({ type: 'INVOICE', order: ord }) },
-                    { id: 'slip', label: 'Packing Slip', icon: <PackageCheck className="w-3 h-3" />, tone: 'crimson', onClick: () => setDocModal({ type: 'PACKING SLIP', order: ord }) },
-                  ]}
-                />
-              );
-            })}
+                      </td>
+                      <td className="p-2.5 text-right whitespace-nowrap space-x-1" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => setDocModal({ type: 'INVOICE', order: ord })}
+                          className="px-2 py-1 bg-[#10b981] text-black font-bold text-[10px] uppercase inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <FileText className="w-3 h-3" />
+                          <span>Invoice</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDocModal({ type: 'PACKING SLIP', order: ord })}
+                          className="px-2 py-1 border border-[#e11d48]/50 bg-[#0a0a0a] text-[#e11d48] text-[10px] uppercase inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <PackageCheck className="w-3 h-3" />
+                          <span>Slip</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onSelectOrderDrawer?.(ord, 'proforma')}
+                          className="px-2 py-1 border border-[#eab308]/50 bg-[#0a0a0a] text-[#eab308] text-[10px] uppercase inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <ClipboardList className="w-3 h-3" />
+                          <span>Proforma</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => (onSelectOrderDrawer ? onSelectOrderDrawer(ord, 'actions') : setEditOrder(ord))}
+                          className="px-2 py-1 border border-[#242424] bg-[#0a0a0a] text-zinc-200 text-[10px] uppercase inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>Fulfill</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
@@ -121,13 +159,13 @@ export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setEditOrder(null)}>
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm bg-[#0a0a0a] border border-[#e11d48] p-4 space-y-3">
             <div className="flex items-center justify-between border-b border-[#242424] pb-2">
-              <span className="font-mono text-xs font-bold uppercase text-white">UPDATE ORDER · {String(editOrder.orderNumber || editOrder.id)}</span>
+              <span className="text-xs font-bold uppercase text-white">UPDATE ORDER · {String(editOrder.orderNumber || editOrder.id)}</span>
               <button type="button" onClick={() => setEditOrder(null)} className="text-zinc-400 hover:text-white cursor-pointer"><X className="w-4 h-4" /></button>
             </div>
             <div className="grid grid-cols-1 gap-2">
-              <button type="button" onClick={() => patchOrderStatus(editOrder, 'open', 'unfulfilled')} className="py-2 border border-[#242424] bg-[#121212] font-mono text-xs uppercase text-zinc-200 cursor-pointer">MARK PENDING / UNFULFILLED</button>
-              <button type="button" onClick={() => patchOrderStatus(editOrder, 'cutting_authorized', 'cutting')} className="py-2 border border-amber-500/50 bg-amber-500/10 font-mono text-xs uppercase text-amber-300 cursor-pointer">AUTHORIZE CUTTING / DISPATCH</button>
-              <button type="button" onClick={() => patchOrderStatus(editOrder, 'completed', 'fulfilled')} className="py-2 border border-[#10b981] bg-[#10b981] font-mono text-xs font-bold uppercase text-black cursor-pointer">MARK COMPLETED &amp; FULFILLED</button>
+              <button type="button" onClick={() => patchOrderStatus(editOrder, 'open', 'unfulfilled')} className="py-2 border border-[#242424] bg-[#111316] text-xs uppercase text-zinc-200 cursor-pointer">MARK PENDING / UNFULFILLED</button>
+              <button type="button" onClick={() => patchOrderStatus(editOrder, 'cutting_authorized', 'cutting')} className="py-2 border border-[#eab308]/50 bg-[#eab308]/10 text-xs uppercase text-[#eab308] cursor-pointer">AUTHORIZE CUTTING / DISPATCH</button>
+              <button type="button" onClick={() => patchOrderStatus(editOrder, 'completed', 'fulfilled')} className="py-2 border border-[#10b981] bg-[#10b981] text-xs font-bold uppercase text-black cursor-pointer">MARK COMPLETED &amp; FULFILLED</button>
             </div>
           </div>
         </div>
@@ -138,7 +176,7 @@ export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({
         const items = Array.isArray(docModal.order.lineItems) ? (docModal.order.lineItems as OrderLineItemLike[]) : [];
         return (
           <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setDocModal(null)}>
-            <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg bg-[#0a0a0a] border border-[#10b981] p-5 space-y-3 font-mono text-xs">
+            <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg bg-[#0a0a0a] border border-[#10b981] p-5 space-y-3 text-xs">
               <div className="flex items-center justify-between border-b border-[#242424] pb-2">
                 <span className="font-bold uppercase text-[#10b981]">HANDS &amp; HEAD · {docModal.type}</span>
                 <button type="button" onClick={() => setDocModal(null)} className="text-zinc-400 hover:text-white cursor-pointer"><X className="w-4 h-4" /></button>
@@ -148,7 +186,7 @@ export const OrdersCockpitView: React.FC<OrdersCockpitViewProps> = ({
                 <div>BUYER: {String(docModal.order.customerName || snap.name || 'Buyer')}</div>
                 <div>ADDRESS: {String(snap.address || snap.city || 'Dhaka')}</div>
               </div>
-              <div className="border border-[#242424] bg-[#121212] p-3 space-y-1">
+              <div className="border border-[#242424] bg-[#111316] p-3 space-y-1">
                 {items.map((li, i) => (
                   <div key={i} className="flex justify-between gap-2">
                     <span>{li.sku || 'SKU'} · {li.title || 'Item'} ({li.variantTitle || 'STD'}) x{li.quantity || 1}</span>

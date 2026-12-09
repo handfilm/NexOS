@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { UploadCloud, Layers, Sparkles, Sliders, Rocket, ArrowLeft, X, Check } from 'lucide-react';
+import { UploadCloud, Layers, Sparkles, Sliders, Rocket, ArrowLeft, X, Check, Film } from 'lucide-react';
 import { HoverDetailCard } from '../cockpit/HoverDetailCard';
+import { HandfilmVideoPickerModal } from './HandfilmVideoPickerModal';
 import { B2bShowcaseRow, SellerOsProduct, SellerOsStage } from './sellerOsTypes';
 
 export interface MultiSiteHoverCardsProps {
@@ -42,7 +43,9 @@ export const MultiSiteHoverCards: React.FC<MultiSiteHoverCardsProps> = ({
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [angleProductId, setAngleProductId] = useState<string | null>(null);
+  const [videoPickerProductId, setVideoPickerProductId] = useState<string | null>(null);
   const angleProduct = products.find((p) => p.id === angleProductId) || null;
+  const videoPickerProduct = products.find((p) => p.id === videoPickerProductId) || null;
 
   return (
     <div className="space-y-4">
@@ -60,7 +63,7 @@ export const MultiSiteHoverCards: React.FC<MultiSiteHoverCardsProps> = ({
         }}
         onClick={() => fileRef.current?.click()}
         className={`border border-dashed px-4 py-3 flex flex-wrap items-center justify-between gap-3 cursor-pointer transition-colors ${
-          dragOver ? 'border-[#e11d48] bg-[#e11d48]/10' : 'border-[#242424] bg-[#121212] hover:border-zinc-500'
+          dragOver ? 'border-[#e11d48] bg-[#e11d48]/10' : 'border-[#242424] bg-[#111316] hover:border-zinc-500'
         }`}
       >
         <div className="flex items-center gap-3">
@@ -70,7 +73,7 @@ export const MultiSiteHoverCards: React.FC<MultiSiteHoverCardsProps> = ({
               {uploading ? 'UPLOADING & GROUPING DRIVE ASSETS...' : 'DROP BATCH PRODUCT PHOTOS TO DRIVE STAGING'}
             </div>
             <div className="font-mono text-[10px] text-zinc-400">
-              Auto-groups matching SKU / MOLD # prefixes (e.g. MOLD-14_1.jpg, MOLD-14_2.jpg) into multi-angle cards
+              Auto-groups matching SKU / MOLD # prefixes + attach HANDFILM (xvideos-r2) clips before 1-Click Publish Live
             </div>
           </div>
         </div>
@@ -137,33 +140,49 @@ export const MultiSiteHoverCards: React.FC<MultiSiteHoverCardsProps> = ({
                 </button>
               }
               topRightBadge={
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setAngleProductId(prod.id);
-                  }}
-                  className="px-1.5 py-0.5 bg-[#0a0a0a]/90 border border-[#242424] hover:border-[#10b981] font-mono text-[9px] text-[#10b981] uppercase cursor-pointer"
-                >
-                  {prod.angles.length} ANGLE{prod.angles.length > 1 ? 'S' : ''}
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setVideoPickerProductId(prod.id);
+                    }}
+                    title="Attach HANDFILM (xvideos-r2) Video Clip"
+                    className={`px-1.5 py-0.5 bg-[#0a0a0a]/90 border font-mono text-[9px] uppercase flex items-center gap-1 cursor-pointer ${
+                      prod.attachedVideo ? 'border-[#eab308] text-[#eab308]' : 'border-[#242424] text-zinc-400 hover:border-[#eab308]'
+                    }`}
+                  >
+                    <Film className="w-2.5 h-2.5" />
+                    <span>{prod.attachedVideo ? prod.attachedVideo.clipId : 'R2'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setAngleProductId(prod.id);
+                    }}
+                    className="px-1.5 py-0.5 bg-[#0a0a0a]/90 border border-[#242424] hover:border-[#10b981] font-mono text-[9px] text-[#10b981] uppercase cursor-pointer"
+                  >
+                    {prod.angles.length} ANGLE{prod.angles.length > 1 ? 'S' : ''}
+                  </button>
+                </div>
               }
               layer1Title={prod.sku}
               layer1Metric={`৳${prod.retailPriceBdt.toLocaleString()}`}
               layer1MetricSub={`${prod.moldNumber} · MOQ ${prod.moq}`}
               overlayTitle={prod.title}
-              overlaySubtitle={prod.materialSpec}
+              overlaySubtitle={prod.attachedVideo ? `HANDFILM ${prod.attachedVideo.clipId} · ${prod.materialSpec}` : prod.materialSpec}
               specs={[
                 { label: 'BDT / FOB', value: `৳${prod.retailPriceBdt} · $${prod.fobPriceUsd}`, highlight: true },
                 { label: 'MOQ / Stock', value: `${prod.moq} pcs · ${prod.stock} S/M/L/XL` },
               ]}
               actions={[
                 { id: 'ai', label: 'AI Auto-Fill', icon: <Sparkles className="w-3 h-3" />, tone: 'crimson', onClick: () => onAiAutoFillOne(prod) },
+                { id: 'vid', label: prod.attachedVideo ? prod.attachedVideo.clipId : 'HANDFILM Clip', icon: <Film className="w-3 h-3" />, onClick: () => setVideoPickerProductId(prod.id) },
                 { id: 'var', label: 'Variations', icon: <Sliders className="w-3 h-3" />, onClick: () => onEditVariants(prod) },
                 { id: 'pub', label: 'Publish Live', icon: <Rocket className="w-3 h-3" />, tone: 'lime', onClick: () => onPublishOne(prod) },
               ]}
             >
-              {/* Target Website Checkboxes + Row/Arutemika Controls inside Hover HUD */}
               <div className="pt-1 space-y-1.5 font-mono text-[9px]">
                 <div className="text-zinc-500 uppercase">Target Websites</div>
                 <label className="flex items-center justify-between gap-1 text-zinc-200 cursor-pointer">
@@ -177,7 +196,7 @@ export const MultiSiteHoverCards: React.FC<MultiSiteHoverCardsProps> = ({
                     value={prod.b2bRow}
                     disabled={prod.channels.arutemika}
                     onChange={(e) => onUpdateProduct(prod.id, { b2bRow: e.target.value as B2bShowcaseRow })}
-                    className="w-full bg-[#121212] border border-[#242424] px-1.5 py-0.5 text-[9px] text-zinc-200 outline-none disabled:opacity-40"
+                    className="w-full bg-[#111316] border border-[#242424] px-1.5 py-0.5 text-[9px] text-zinc-200 outline-none disabled:opacity-40"
                   >
                     <option value="ROW_01_MANUFACTURING">Row 01: Core Volume</option>
                     <option value="ROW_03_RAWX_HOOK">Row 03: RAWx Visual Hook</option>
@@ -216,7 +235,7 @@ export const MultiSiteHoverCards: React.FC<MultiSiteHoverCardsProps> = ({
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {angleProduct.angles.map((ang, idx) => (
-                <div key={ang.id} className={`border p-1.5 bg-[#121212] ${idx === 0 ? 'border-[#10b981]' : 'border-[#242424]'}`}>
+                <div key={ang.id} className={`border p-1.5 bg-[#111316] ${idx === 0 ? 'border-[#10b981]' : 'border-[#242424]'}`}>
                   <img src={ang.thumbnailUrl} alt={ang.filename} referrerPolicy="no-referrer" className="w-full aspect-[4/5] object-cover mb-1.5" />
                   <div className="font-mono text-[9px] text-zinc-400 truncate mb-1">{ang.filename}</div>
                   {idx === 0 ? (
@@ -238,6 +257,15 @@ export const MultiSiteHoverCards: React.FC<MultiSiteHoverCardsProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {videoPickerProduct && (
+        <HandfilmVideoPickerModal
+          product={videoPickerProduct}
+          onAttach={(video) => onUpdateProduct(videoPickerProduct.id, { attachedVideo: video })}
+          onDetach={() => onUpdateProduct(videoPickerProduct.id, { attachedVideo: undefined })}
+          onClose={() => setVideoPickerProductId(null)}
+        />
       )}
     </div>
   );

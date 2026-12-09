@@ -1,8 +1,9 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { Layers, QrCode, MessageSquare, Edit3, LayoutGrid, Table, X } from 'lucide-react';
+import { Layers, QrCode, MessageSquare, Edit3, LayoutGrid, Table, Calculator, X } from 'lucide-react';
 import { fetchLiveCatalog, Product } from '../../../services/nexusApi';
 import { CockpitCommandStrip } from '../CockpitCommandStrip';
 import { HoverDetailCard } from '../HoverDetailCard';
+import { UnitMarginCalculator } from './FinanceCockpitPanel';
 
 export interface CatalogCockpitViewProps {
   subTab?: string;
@@ -17,8 +18,13 @@ export const CatalogCockpitView: React.FC<CatalogCockpitViewProps> = ({
 }) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [originFilter, setOriginFilter] = useState<string>(subTab);
+  const [showCalc, setShowCalc] = useState(true);
+  const [calcTarget, setCalcTarget] = useState<{ title: string; price: number }>({
+    title: 'Full-Grain Craft SKU',
+    price: 2450,
+  });
   const [qrProduct, setQrProduct] = useState<Product | null>(null);
 
   useEffect(() => {
@@ -73,7 +79,7 @@ export const CatalogCockpitView: React.FC<CatalogCockpitViewProps> = ({
   }, [products, originFilter]);
 
   return (
-    <div className="flex flex-col min-h-full bg-[#0a0a0a] text-zinc-100">
+    <div className="flex flex-col min-h-full bg-[#0a0a0a] text-zinc-100 font-mono">
       <CockpitCommandStrip
         icon={<Layers className="w-4 h-4 text-[#10b981]" />}
         title="FEDERATED CATALOG"
@@ -82,9 +88,14 @@ export const CatalogCockpitView: React.FC<CatalogCockpitViewProps> = ({
         onRefresh={loadProducts}
         isRefreshing={loading}
         viewSwitchers={[
-          { id: 'cards', label: '4:5 Hover Cards', icon: <LayoutGrid className="w-3.5 h-3.5" />, active: viewMode === 'cards', onClick: () => setViewMode('cards') },
-          { id: 'table', label: 'Ledger Table', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'table', onClick: () => setViewMode('table') },
+          { id: 'table', label: 'High-Density Ledger Table', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'table', onClick: () => setViewMode('table') },
+          { id: 'cards', label: '4:5 Visual Cards', icon: <LayoutGrid className="w-3.5 h-3.5" />, active: viewMode === 'cards', onClick: () => setViewMode('cards') },
         ]}
+        secondaryAction={{
+          label: showCalc ? 'HIDE MARGIN CALC' : 'UNIT MARGIN CALC',
+          icon: <Calculator className="w-3.5 h-3.5" />,
+          onClick: () => setShowCalc((v) => !v),
+        }}
         primaryAction={{
           label: originFilter === 'ARUTEMIKA' ? 'SHOW ALL' : 'ARUTEMIKA ONLY',
           tone: 'neutral',
@@ -92,36 +103,54 @@ export const CatalogCockpitView: React.FC<CatalogCockpitViewProps> = ({
         }}
       />
 
-      <div className="p-3 sm:p-5 pb-24 max-w-[1600px] w-full mx-auto">
+      <div className="p-3 sm:p-4 pb-24 max-w-[1600px] w-full mx-auto space-y-3">
+        {showCalc && (
+          <UnitMarginCalculator
+            key={calcTarget.title + calcTarget.price}
+            initialTitle={calcTarget.title}
+            initialPriceBdt={calcTarget.price || 2450}
+          />
+        )}
+
         {viewMode === 'table' ? (
-          <div className="border border-[#242424] bg-[#121212] overflow-x-auto">
-            <table className="w-full text-left border-collapse font-mono text-xs">
+          <div className="border border-[#242424] bg-[#111316] overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-[#242424] bg-[#0a0a0a] text-zinc-400 text-[10px] uppercase">
                   <th className="p-2.5">SKU</th>
-                  <th className="p-2.5">TITLE</th>
-                  <th className="p-2.5">ENTITY</th>
-                  <th className="p-2.5">STOCK</th>
-                  <th className="p-2.5">PRICE</th>
-                  <th className="p-2.5 text-right">ACTIONS</th>
+                  <th className="p-2.5">Product Title</th>
+                  <th className="p-2.5">Entity</th>
+                  <th className="p-2.5 text-right">Stock</th>
+                  <th className="p-2.5 text-right">Price</th>
+                  <th className="p-2.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((p) => {
                   const isAru = (p.origin || '').toLowerCase().includes('arutemika');
                   return (
-                    <tr key={p.id} className="border-b border-[#242424] hover:bg-[#181818]">
-                      <td className="p-2.5 text-[#10b981] tabular-nums whitespace-nowrap">{p.sku}</td>
-                      <td className="p-2.5 text-zinc-100">{p.title}</td>
+                    <tr key={p.id} className="border-b border-[#242424] hover:bg-[#16191e]">
+                      <td className="p-2.5 text-[#10b981] font-bold tabular-nums whitespace-nowrap">{p.sku}</td>
+                      <td className="p-2.5 text-zinc-100 font-bold">{p.title}</td>
                       <td className="p-2.5 text-zinc-400 text-[10px]">
                         {isAru ? 'Arutemika (Independent · Tech by HANDS & HEAD)' : 'HANDS & HEAD'}
                       </td>
-                      <td className="p-2.5 tabular-nums">{p.inventoryCount ?? 0}</td>
-                      <td className="p-2.5 tabular-nums">৳{(p.retailPrice || 0).toLocaleString()}</td>
-                      <td className="p-2.5 text-right space-x-1.5 whitespace-nowrap">
+                      <td className="p-2.5 text-right tabular-nums">{p.inventoryCount ?? 0}</td>
+                      <td className="p-2.5 text-right tabular-nums text-white font-bold">৳{(p.retailPrice || 0).toLocaleString()}</td>
+                      <td className="p-2.5 text-right space-x-1 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCalcTarget({ title: p.title, price: p.retailPrice || 2450 });
+                            setShowCalc(true);
+                          }}
+                          className="px-2 py-1 border border-[#eab308]/50 bg-[#0a0a0a] text-[#eab308] text-[10px] cursor-pointer"
+                        >
+                          Margin
+                        </button>
                         <button type="button" onClick={() => setQrProduct(p)} className="px-2 py-1 border border-[#242424] bg-[#0a0a0a] text-[10px] cursor-pointer">QR</button>
                         <button type="button" onClick={() => onOpenChat(p)} className="px-2 py-1 border border-[#242424] bg-[#0a0a0a] text-[10px] cursor-pointer">AI</button>
-                        <button type="button" onClick={() => onEditInSellerOs(p)} className="px-2 py-1 border border-[#e11d48] text-[#e11d48] text-[10px] cursor-pointer">EDIT</button>
+                        <button type="button" onClick={() => onEditInSellerOs(p)} className="px-2 py-1 border border-[#e11d48] text-[#e11d48] text-[10px] font-bold cursor-pointer">EDIT</button>
                       </td>
                     </tr>
                   );
@@ -147,14 +176,14 @@ export const CatalogCockpitView: React.FC<CatalogCockpitViewProps> = ({
                   statusDot={p.inStock ? 'lime' : 'crimson'}
                   imageUrl={p.thumbnailUrl || p.images?.[0]}
                   imageAlt={p.title}
-                  emblem={<span className="font-mono text-xl font-black text-zinc-600">{p.sku.slice(0, 6)}</span>}
+                  emblem={<span className="text-xl font-black text-zinc-600">{p.sku.slice(0, 6)}</span>}
                   topLeftBadge={
-                    <span className="px-1.5 py-0.5 bg-[#0a0a0a]/90 border border-[#242424] font-mono text-[9px] text-zinc-200 uppercase">
+                    <span className="px-1.5 py-0.5 bg-[#0a0a0a]/90 border border-[#242424] text-[9px] text-zinc-200 uppercase">
                       {p.sku}
                     </span>
                   }
                   topRightBadge={
-                    <span className={`px-1.5 py-0.5 bg-[#0a0a0a]/90 border font-mono text-[9px] uppercase ${p.inStock ? 'border-[#10b981]/50 text-[#10b981]' : 'border-[#e11d48]/50 text-[#e11d48]'}`}>
+                    <span className={`px-1.5 py-0.5 bg-[#0a0a0a]/90 border text-[9px] uppercase ${p.inStock ? 'border-[#10b981]/50 text-[#10b981]' : 'border-[#e11d48]/50 text-[#e11d48]'}`}>
                       {p.inStock ? `${p.inventoryCount || 'IN'} STK` : 'OUT'}
                     </span>
                   }
@@ -185,7 +214,7 @@ export const CatalogCockpitView: React.FC<CatalogCockpitViewProps> = ({
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setQrProduct(null)}>
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm bg-[#0a0a0a] border border-[#10b981] p-4 space-y-3">
             <div className="flex items-center justify-between border-b border-[#242424] pb-2">
-              <span className="font-mono text-xs font-bold uppercase text-white">HANGTAG QR · {qrProduct.sku}</span>
+              <span className="text-xs font-bold uppercase text-white">HANGTAG QR · {qrProduct.sku}</span>
               <button type="button" onClick={() => setQrProduct(null)} className="text-zinc-400 hover:text-white cursor-pointer"><X className="w-4 h-4" /></button>
             </div>
             <div className="bg-white p-4 flex flex-col items-center gap-2">
@@ -194,7 +223,7 @@ export const CatalogCockpitView: React.FC<CatalogCockpitViewProps> = ({
                 alt={`QR ${qrProduct.sku}`}
                 className="w-44 h-44"
               />
-              <div className="font-mono text-[10px] text-black font-bold">{qrProduct.title}</div>
+              <div className="text-[10px] text-black font-bold">{qrProduct.title}</div>
             </div>
           </div>
         </div>

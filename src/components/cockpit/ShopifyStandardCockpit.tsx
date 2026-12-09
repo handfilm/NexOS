@@ -4,7 +4,7 @@ import { SHOPIFY_NAV_ITEMS, ShopifyModuleId, openLegacyModuleFromCockpit } from 
 import { ShopifyPrimaryModules } from './ShopifyPrimaryModules';
 import { ShopifySalesChannelsView, ShopifyFinanceView, ShopifyAiSettingsView } from './ShopifyChannelsAndFinance';
 import { CockpitActionDrawer, CockpitDrawerPayload } from './CockpitActionDrawer';
-import { CockpitCommandPalette } from './CockpitCommandPalette';
+import { GlobalCommandPalette } from './GlobalCommandPalette';
 import { SwarmStatusStrip } from './SwarmStatusStrip';
 import { SwarmAgentId, SwarmRunResult, mapSwarmPatchesToProducts } from './swarmAgentConfig';
 import { PromoVerticalTag, SellerOsProduct, sanitizeChannelIsolation } from '../seller-os/sellerOsTypes';
@@ -122,7 +122,7 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
   const badgeCounts = {
     orders: String(orders.length),
     products: String(products.length || 'STUDIO'),
-    customers: (customers.length || 15254).toLocaleString(),
+    customers: (customers.length || 15286).toLocaleString(),
     suppliers: '2,749',
     channels: '3',
   };
@@ -136,7 +136,7 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
           </div>
           <div className="truncate">
             <span className="font-mono text-xs font-bold tracking-wider uppercase text-white">HANDS &amp; HEAD</span>
-            <span className="hidden sm:inline font-mono text-[10px] text-zinc-400 ml-2">Shopify / Magento Cockpit</span>
+            <span className="hidden sm:inline font-mono text-[10px] text-zinc-400 ml-2">Storyboard Command Cockpit</span>
           </div>
         </div>
 
@@ -145,22 +145,22 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
             type="button"
             onClick={toggleTheme}
             title="Toggle Dark / Light Mode"
-            className="p-1.5 border border-[#242424] bg-[#121212] text-zinc-300 hover:text-white cursor-pointer"
+            className="p-1.5 border border-[#242424] bg-[#111316] text-zinc-300 hover:text-white cursor-pointer"
           >
             {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
           </button>
 
-          <div className="inline-flex items-center p-0.5 rounded-full border border-[#242424] bg-[#121212]">
+          <div className="inline-flex items-center p-0.5 border border-[#242424] bg-[#111316]">
             <button
               type="button"
               onClick={onSwitchToClassic}
-              className="px-2.5 py-1 rounded-full font-mono text-[10px] font-bold text-zinc-400 hover:text-white cursor-pointer"
+              className="px-2.5 py-1 font-mono text-[10px] font-bold text-zinc-400 hover:text-white cursor-pointer"
             >
               Classic OS
             </button>
             <button
               type="button"
-              className="px-2.5 py-1 rounded-full font-mono text-[10px] font-bold bg-[#e11d48] text-white cursor-pointer"
+              className="px-2.5 py-1 font-mono text-[10px] font-bold bg-[#e11d48] text-white cursor-pointer"
             >
               Cockpit OS
             </button>
@@ -191,8 +191,8 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
                 onClick={() => setActiveMod(item.id)}
                 className={`w-full text-left px-2.5 py-2 border flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                   active
-                    ? 'bg-[#121212] border-[#e11d48] text-white'
-                    : 'border-transparent hover:bg-[#121212] text-zinc-400 hover:text-zinc-100'
+                    ? 'bg-[#111316] border-[#e11d48] text-white'
+                    : 'border-transparent hover:bg-[#111316] text-zinc-400 hover:text-zinc-100'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
@@ -220,7 +220,7 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
                 type="button"
                 onClick={() => setActiveMod(item.id)}
                 className={`px-2.5 py-1 border font-mono text-[10px] whitespace-nowrap cursor-pointer ${
-                  activeMod === item.id ? 'bg-[#e11d48] border-[#e11d48] text-white font-bold' : 'bg-[#121212] border-[#242424] text-zinc-400'
+                  activeMod === item.id ? 'bg-[#e11d48] border-[#e11d48] text-white font-bold' : 'bg-[#111316] border-[#242424] text-zinc-400'
                 }`}
               >
                 {item.label}
@@ -238,6 +238,7 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
                 activeMod={activeMod}
                 orders={orders}
                 customers={customers}
+                productsCount={products.length}
                 initialVertical={selectedVertical}
                 lastSwarmRun={lastSwarmRun}
                 onSelectMod={setActiveMod}
@@ -291,15 +292,19 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
         onSwitchToClassic={onSwitchToClassic}
       />
 
-      <CockpitCommandPalette
+      <GlobalCommandPalette
         open={cmdPaletteOpen}
+        customers={customers}
+        orders={orders}
+        products={products}
         onClose={() => setCmdPaletteOpen(false)}
         onNavigateModule={setActiveMod}
         onSelectPromoVertical={(v) => openDriveStudio(v)}
-        onRunFullSwarm={() => {
+        onRunAgent={(agentId) => {
           setActiveMod('AI_SETTINGS');
-          void runSwarm('all');
+          void runSwarm(agentId);
         }}
+        onOpenDrawer={setDrawerPayload}
         onOpenVault={onOpenVault}
         onSwitchToClassic={onSwitchToClassic}
       />

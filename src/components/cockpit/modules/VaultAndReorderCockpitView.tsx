@@ -63,7 +63,7 @@ export const VaultAndReorderCockpitView: React.FC<VaultAndReorderCockpitViewProp
         accent="lime"
         viewSwitchers={[
           { id: 'cards', label: 'Material Vault Tiles', icon: <LayoutGrid className="w-3.5 h-3.5" />, active: viewMode === 'cards', onClick: () => setViewMode('cards') },
-          { id: 'full', label: 'Remittance & Deadstock Vault', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'full', onClick: () => setViewMode('full') },
+          { id: 'full', label: 'Remittance & Material Vault', icon: <Table className="w-3.5 h-3.5" />, active: viewMode === 'full', onClick: () => setViewMode('full') },
         ]}
         primaryAction={{
           label: viewMode === 'full' ? 'MATERIAL TILES' : 'REMITTANCE ENGINE',
