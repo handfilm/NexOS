@@ -77,18 +77,37 @@ export const CockpitCustomersView: React.FC<CockpitCustomersViewProps> = ({ cust
       if (debouncedSearch) qs.set('search', debouncedSearch);
 
       const res = await fetch(`/api/customers?${qs.toString()}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      if (res && Array.isArray(res.items) && (res.items.length > 0 || res.databaseTotal > 0)) {
-        setPageItems(res.items);
-        setTotalCount(Number(res.totalCount ?? res.items.length));
-        setDatabaseTotal(Number(res.databaseTotal || res.totalCount || 15254));
-        setTotalPages(Math.max(1, Number(res.totalPages || 1)));
-      } else if (customers.length > 0) {
-        const filtered = debouncedSearch
-          ? customers.filter((c) => JSON.stringify(c).toLowerCase().includes(debouncedSearch.toLowerCase()))
-          : customers;
+      const unwrapped: any[] = Array.isArray(res) ? res : (res?.customers || res?.data || res?.items || []);
+      const apiDbTotal = Number(res?.databaseTotal ?? res?.totalCount ?? unwrapped.length) || 0;
+      const w = window as any;
+
+      if (unwrapped.length > 0 || (apiDbTotal > 0 && Boolean(cohortTag !== 'all' || debouncedSearch))) {
+        if (!debouncedSearch && cohortTag === 'all' && unwrapped.length > 0 && (!Array.isArray(w.__NEXOS_CUSTOMERS__) || w.__NEXOS_CUSTOMERS__.length <= unwrapped.length)) {
+          w.__NEXOS_CUSTOMERS__ = unwrapped;
+        }
+        setPageItems(unwrapped);
+        setTotalCount(Number(res?.totalCount ?? unwrapped.length));
+        setDatabaseTotal(Number(res?.databaseTotal || res?.totalCount || unwrapped.length));
+        setTotalPages(Math.max(1, Number(res?.totalPages || Math.ceil((Number(res?.totalCount ?? unwrapped.length)) / 50) || 1)));
+      } else {
+        const sharedPool = customers.length > 0 ? customers : (Array.isArray(w.__NEXOS_CUSTOMERS__) ? w.__NEXOS_CUSTOMERS__ : []);
+        const filtered = sharedPool.filter((c: any) => {
+          if (debouncedSearch && !JSON.stringify(c).toLowerCase().includes(debouncedSearch.toLowerCase())) return false;
+          if (cohortTag && cohortTag !== 'all') {
+            const spent = Number(c.totalSpent || 0);
+            const orders = Number(c.totalOrders ?? c.ordersCount ?? 0);
+            const cty = String(c.country || '').toUpperCase();
+            if (cohortTag === 'vip') return spent >= 50000;
+            if (cohortTag === 'repeat') return orders >= 2;
+            if (cohortTag === 'wholesale') return Boolean(c.companyName) || Number(c.moq || 0) >= 10 || spent >= 100000;
+            if (cohortTag === 'europe') return ['NL', 'DE', 'GB', 'UK', 'FR', 'ES', 'IT', 'SE', 'CH', 'DK', 'BE'].includes(cty);
+            if (cohortTag === 'atelier') return orders >= 1 || cty === 'BD';
+          }
+          return true;
+        });
         setPageItems(filtered.slice((targetPage - 1) * 50, targetPage * 50));
         setTotalCount(filtered.length);
-        setDatabaseTotal(customers.length);
+        setDatabaseTotal(sharedPool.length);
         setTotalPages(Math.max(1, Math.ceil(filtered.length / 50)));
       }
     } finally {

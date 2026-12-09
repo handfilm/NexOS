@@ -3004,6 +3004,20 @@ function openAppModule(appName) {
     }
   }
 
+  if (modKey === "CRM" || modKey === "Customers") {
+    window._viewState = window._viewState || {};
+    window._viewState.customers = Object.assign({}, window._viewState.customers || {}, {
+      search: "",
+      country: "all",
+      cohortTag: "all",
+      orderCountFilter: "all",
+      minSpend: 0,
+      page: 1,
+      limit: 50
+    });
+    window._crmUserFilteredCohort = false;
+  }
+
   const b = document.getElementById("body");
   if (!b) return;
 
@@ -4684,15 +4698,50 @@ window.SyncEngine = {
 
   async syncCustomers(forceRerender = false) {
     try {
+      const unwrap = (res) => Array.isArray(res) ? res : (res?.customers || res?.data || res?.items || []);
+      let sharedList = Array.isArray(window.__NEXOS_CUSTOMERS__) ? window.__NEXOS_CUSTOMERS__ : [];
+
+      try {
+        const apiRes = await fetch("/api/customers?page=1&limit=200");
+        if (apiRes.ok) {
+          const payload = await apiRes.json();
+          const unwrapped = unwrap(payload);
+          if (unwrapped.length > 0 && unwrapped.length >= sharedList.length) {
+            sharedList = unwrapped;
+            window.__NEXOS_CUSTOMERS__ = sharedList;
+          }
+        }
+      } catch (apiErr) {}
+
       if (window.CustomersService) {
-        await window.CustomersService.list();
+        const listed = await window.CustomersService.list({ page: 1, limit: 50 });
+        const listedItems = unwrap(listed);
+        if (listedItems.length > 0 && (!sharedList.length || listedItems.length > sharedList.length)) {
+          sharedList = listedItems;
+        }
       }
-      if (expScreen === "Customers" && window.render && window.render.Customers) {
-        const modEl = document.getElementById("mod-Customers");
-        if (modEl) window.render.Customers(modEl);
+
+      if (!sharedList.length && Array.isArray(window.PERMANENT_SEEDED_CUSTOMERS) && window.PERMANENT_SEEDED_CUSTOMERS.length) {
+        sharedList = window.PERMANENT_SEEDED_CUSTOMERS;
+        window.__NEXOS_CUSTOMERS__ = sharedList;
+      }
+
+      if (sharedList.length && window.CustomersService) {
+        if (!Array.isArray(window.CustomersService._memCache) || window.CustomersService._memCache.length < sharedList.length) {
+          window.CustomersService._memCache = sharedList;
+        }
+      }
+
+      if ((expScreen === "CRM" || expScreen === "Customers" || forceRerender) && window.render) {
+        const modEl = document.getElementById("mod-CRM") || document.getElementById("mod-Customers");
+        const activeTag = document.activeElement ? document.activeElement.tagName : "";
+        if (modEl && activeTag !== "INPUT" && activeTag !== "TEXTAREA" && activeTag !== "SELECT") {
+          const fn = window.render.CRM || window.render.Customers;
+          if (typeof fn === "function") fn(modEl);
+        }
       }
       if (window.NexEvents) {
-        window.NexEvents.emit("DATA_SYNC", { type: "customers" });
+        window.NexEvents.emit("DATA_SYNC", { type: "customers", count: sharedList.length });
       }
     } catch (e) {
       console.debug("[SyncEngine] Sync customers note:", e.message);
@@ -4828,6 +4877,23 @@ if (typeof window !== "undefined") {
     applyDot(document.getElementById("dshpBackupDot"), state.backup && state.backup.status);
     applyDot(document.getElementById("syncPopoverPrimaryDot"), state.primary && state.primary.status);
     applyDot(document.getElementById("syncPopoverBackupDot"), state.backup && state.backup.status);
+  });
+
+  window.addEventListener("nexus:customers-synced", function(evt) {
+    const list = Array.isArray(evt?.detail) ? evt.detail : null;
+    if (list && list.length > 0 && window.CustomersService) {
+      if (!Array.isArray(window.CustomersService._memCache) || window.CustomersService._memCache.length < list.length) {
+        window.CustomersService._memCache = list;
+      }
+    }
+    if (typeof window.expScreen !== "undefined" && (window.expScreen === "CRM" || window.expScreen === "Customers")) {
+      const target = document.getElementById("mod-CRM") || document.getElementById("mod-Customers");
+      if (target && typeof window.render?.CRM === "function") {
+        window.render.CRM(target);
+      } else if (target && typeof window.render?.Customers === "function") {
+        window.render.Customers(target);
+      }
+    }
   });
 }
 // END OF FILE: js/app.js

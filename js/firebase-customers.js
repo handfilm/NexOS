@@ -145,11 +145,28 @@ window.CustomersService = {
   },
 
   /* ── Query & List Customers with Search & Filtering (Supports 15K++ Permanent Ledger) ── */
+  _unwrapCustomersResponse(res) {
+    if (Array.isArray(res)) return res;
+    if (res && Array.isArray(res.customers)) return res.customers;
+    if (res && Array.isArray(res.data)) return res.data;
+    if (res && Array.isArray(res.items)) return res.items;
+    return [];
+  },
+
   async list({ search = null, country = null, tag = null, cohortTag = null, minSpend = null, orderCountFilter = null, sortBy = "updatedAt", sortDir = "desc", page = 1, limit = 50 } = {}) {
     await this._ensureInit();
     try { await window.NexAuth.ensureAuth(); } catch (e) {}
 
-    // 1. Primary: High-speed server-backed 15K++ permanent customer database query (<2ms)
+    const hasActiveFilter = Boolean(
+      (search && search.trim()) ||
+      (country && country !== "all") ||
+      (cohortTag && cohortTag !== "all") ||
+      (tag && tag !== "all") ||
+      (minSpend && Number(minSpend) > 0) ||
+      (orderCountFilter && orderCountFilter !== "all")
+    );
+
+    // 1. Primary: High-speed server-backed permanent customer database query (<2ms)
     try {
       const params = new URLSearchParams();
       if (search && search.trim()) params.set("search", search.trim());
@@ -166,19 +183,26 @@ window.CustomersService = {
       const apiRes = await fetch(`/api/customers?${params.toString()}`);
       if (apiRes.ok) {
         const data = await apiRes.json();
-        if (data && data.ok && Array.isArray(data.items)) {
+        const apiItems = this._unwrapCustomersResponse(data);
+        const apiDbTotal = Number(data?.databaseTotal ?? data?.totalCount ?? apiItems.length) || 0;
+        const apiTotalCount = Number(data?.totalCount ?? data?.count ?? apiItems.length) || 0;
+
+        if (apiItems.length > 0 || (hasActiveFilter && apiDbTotal > 0)) {
           this._lastCustomersApiData = data;
-          this._databaseTotal = data.databaseTotal || data.totalCount || 15254;
-          this._memCache = data.items;
+          this._databaseTotal = apiDbTotal || apiTotalCount || apiItems.length;
+          if (!hasActiveFilter && apiItems.length > 0 && (!Array.isArray(window.__NEXOS_CUSTOMERS__) || window.__NEXOS_CUSTOMERS__.length <= apiItems.length)) {
+            window.__NEXOS_CUSTOMERS__ = apiItems;
+          }
+          if (apiItems.length > 0) this._memCache = apiItems;
           return {
-            items: data.items,
-            count: data.count || data.items.length,
-            totalCount: data.totalCount !== undefined ? data.totalCount : data.items.length,
-            page: data.page || page,
-            limit: data.limit || limit,
-            totalPages: data.totalPages || Math.ceil((data.totalCount || data.items.length) / (data.limit || limit)),
-            totalSpentAll: data.totalSpentAll !== undefined ? data.totalSpentAll : 0,
-            databaseTotal: data.databaseTotal || data.totalCount || 15254
+            items: apiItems,
+            count: Number(data?.count ?? apiItems.length),
+            totalCount: apiTotalCount,
+            page: data?.page || page,
+            limit: data?.limit || limit,
+            totalPages: data?.totalPages || Math.ceil(apiTotalCount / (data?.limit || limit || 50)) || 1,
+            totalSpentAll: data?.totalSpentAll !== undefined ? data.totalSpentAll : apiItems.reduce((s, c) => s + (Number(c.totalSpent) || 0), 0),
+            databaseTotal: this._databaseTotal
           };
         }
       }
@@ -186,47 +210,103 @@ window.CustomersService = {
       console.debug("Server customers endpoint fallback notice:", apiErr?.message);
     }
 
-    // 2. Fallback: Direct Firestore collection query
-    let items = [];
-    const col = this._getCollection();
+    // 2. Fallback: Shared window.__NEXOS_CUSTOMERS__ (synced with Cockpit OS) or Direct Firestore query
+    let allItems = Array.isArray(window.__NEXOS_CUSTOMERS__) && window.__NEXOS_CUSTOMERS__.length > 0
+      ? [...window.__NEXOS_CUSTOMERS__]
+      : [];
 
-    try {
-      let q = col;
-      if (country && country !== "all") {
-        q = q.where("country", "==", country);
-      }
+    if (!allItems.length) {
+      const col = this._getCollection();
       try {
-        q = q.orderBy(sortBy, sortDir);
-      } catch (e) {
-        console.debug("Customers query order fallback:", e?.message);
+        let q = col;
+        if (country && country !== "all") {
+          q = q.where("country", "==", country);
+        }
+        let snap = null;
+        try {
+          snap = await q.orderBy(sortBy, sortDir).limit(this.PAGE_SIZE).get();
+        } catch (e) {}
+        if (!snap || snap.empty) {
+          snap = await col.limit(this.PAGE_SIZE).get();
+        }
+        if (snap && !snap.empty) {
+          allItems = snap.docs.map(d => ({
+            id: d.id,
+            ...d.data(),
+            phone: window.normalizeBangladeshPhone(d.data().phone || d.data().mobile || d.data().tel)
+          }));
+          this._lastDoc = snap.docs[snap.docs.length - 1] || null;
+        }
+      } catch (err) {
+        console.warn("Direct Firestore customers query notice:", err?.message);
       }
-
-      const snap = await q.limit(this.PAGE_SIZE).get();
-      if (snap && !snap.empty) {
-        items = snap.docs.map(d => ({
-          id: d.id,
-          ...d.data(),
-          phone: window.normalizeBangladeshPhone(d.data().phone || d.data().mobile || d.data().tel)
-        }));
-        this._lastDoc = snap.docs[snap.docs.length - 1] || null;
-      }
-    } catch (err) {
-      console.warn("Direct Firestore customers query notice:", err?.message);
     }
 
     // Fallback to in-memory cache or bundled seed customers array if offline or empty
-    if (!items.length && this._memCache && this._memCache.length) {
-      items = [...this._memCache];
-    } else if (!items.length) {
-      items = this._getDefaultSeedCustomers();
+    if (!allItems.length && this._memCache && this._memCache.length) {
+      allItems = [...this._memCache];
+    } else if (!allItems.length) {
+      allItems = this._getDefaultSeedCustomers();
     }
 
-    if (items.length) this._memCache = items;
+    if (allItems.length) {
+      this._memCache = allItems;
+      if (!Array.isArray(window.__NEXOS_CUSTOMERS__) || window.__NEXOS_CUSTOMERS__.length < allItems.length) {
+        window.__NEXOS_CUSTOMERS__ = allItems;
+      }
+    }
 
-    // Client-side filtering if falling back
+    const databaseTotal = Math.max(allItems.length, Number(this._databaseTotal || 0));
+    let items = [...allItems];
+
+    // Client-side filtering (matches server logic cleanly)
+    if (country && country !== "all") {
+      items = items.filter(c => String(c.country || "").toUpperCase() === country.toUpperCase());
+    }
+
+    const activeTag = (cohortTag && cohortTag !== "all") ? cohortTag : ((tag && tag !== "all") ? tag : null);
+    if (activeTag) {
+      const tLower = String(activeTag).toLowerCase().trim();
+      items = items.filter(c => {
+        if (tLower === "dormant90") {
+          const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString();
+          return Boolean((c.lastOrderAt && c.lastOrderAt < ninetyDaysAgo) || (c.updatedAt && c.updatedAt < ninetyDaysAgo));
+        }
+        const tags = Array.isArray(c.tags) ? c.tags.map(t => String(t).toLowerCase()) : [];
+        if (tags.some(t => t.includes(tLower))) return true;
+        if (c.cohortTag && String(c.cohortTag).toLowerCase().includes(tLower)) return true;
+        const spent = Number(c.totalSpent || 0);
+        const orders = Number(c.totalOrders ?? c.ordersCount ?? 0);
+        const cty = String(c.country || "").toUpperCase();
+        if (tLower === "vip") return spent >= 50000;
+        if (tLower === "repeat") return orders >= 2;
+        if (tLower === "wholesale") return Boolean(c.companyName) || Number(c.moq || 0) >= 10 || spent >= 100000;
+        if (tLower === "europe") return ["NL", "DE", "GB", "UK", "FR", "ES", "IT", "SE", "CH", "DK", "BE"].includes(cty);
+        if (tLower === "atelier") return orders >= 1 || cty === "BD";
+        if (tLower === "corporate") return /corp|ltd|group|inc|bv|gmbh/i.test(String(c.companyName || c.name || ""));
+        return false;
+      });
+    }
+
+    if (minSpend && Number(minSpend) > 0) {
+      items = items.filter(c => (Number(c.totalSpent) || 0) >= Number(minSpend));
+    }
+
+    if (orderCountFilter && orderCountFilter !== "all") {
+      if (orderCountFilter === "1" || orderCountFilter === "1plus") {
+        items = items.filter(c => Number(c.totalOrders ?? c.ordersCount ?? 0) >= 1);
+      } else if (orderCountFilter === "2plus") {
+        items = items.filter(c => Number(c.totalOrders ?? c.ordersCount ?? 0) >= 2);
+      } else if (orderCountFilter === "5plus") {
+        items = items.filter(c => Number(c.totalOrders ?? c.ordersCount ?? 0) >= 5);
+      } else if (orderCountFilter === "zero") {
+        items = items.filter(c => Number(c.totalOrders ?? c.ordersCount ?? 0) === 0);
+      }
+    }
+
     if (search && search.trim()) {
       const s = search.toLowerCase().trim();
-      const sDigits = s.replace(/[^0-9]/g, '');
+      const sDigits = s.replace(/[^0-9]/g, "");
       items = items.filter(c =>
         (c.name || "").toLowerCase().includes(s) ||
         (c.companyName || "").toLowerCase().includes(s) ||
@@ -238,10 +318,6 @@ window.CustomersService = {
       );
     }
 
-    if (tag && tag !== "all") {
-      items = items.filter(c => (c.tags || []).includes(tag));
-    }
-
     if (sortBy === "totalSpent") {
       items.sort((a, b) => (sortDir === "asc" ? (a.totalSpent || 0) - (b.totalSpent || 0) : (b.totalSpent || 0) - (a.totalSpent || 0)));
     } else if (sortBy === "totalOrders") {
@@ -251,18 +327,20 @@ window.CustomersService = {
     }
 
     const totalCount = items.length;
-    const paged = items.slice((page - 1) * limit, page * limit);
+    const safeLimit = Math.max(1, Number(limit) || 50);
+    const safePage = Math.max(1, Number(page) || 1);
+    const paged = items.slice((safePage - 1) * safeLimit, safePage * safeLimit);
     const totalSpentAll = items.reduce((sum, c) => sum + (Number(c.totalSpent) || 0), 0);
 
     return {
       items: paged,
-      count: totalCount,
+      count: paged.length,
       totalCount,
-      page,
-      limit,
-      totalPages: Math.ceil(totalCount / limit) || 1,
+      page: safePage,
+      limit: safeLimit,
+      totalPages: Math.ceil(totalCount / safeLimit) || 1,
       totalSpentAll,
-      databaseTotal: this._databaseTotal || 15251
+      databaseTotal
     };
   },
 
@@ -317,6 +395,9 @@ window.CustomersService = {
 
   /* ── Get All Cached Customers (Synchronous Access) ── */
   getAll() {
+    if (Array.isArray(window.__NEXOS_CUSTOMERS__) && window.__NEXOS_CUSTOMERS__.length > 0) {
+      return window.__NEXOS_CUSTOMERS__;
+    }
     return this._memCache.length ? this._memCache : this._getDefaultSeedCustomers();
   },
 

@@ -128,7 +128,20 @@ export const App: React.FC<AppProps> = ({ className = '', initialRoute = 'DEFAUL
 
     const inMem = (window as any).PERMANENT_SEEDED_CUSTOMERS || (window as any).customers || [];
     ensureFirestoreSeeded(inMem).catch(() => {});
-    const unsubCust = subscribeToCustomers((list) => active && setCustomers(list), () => {});
+    const unsubCust = subscribeToCustomers((list) => {
+      if (!active) return;
+      setCustomers(list);
+      if (Array.isArray(list) && list.length > 0) {
+        const w = window as any;
+        if (!Array.isArray(w.__NEXOS_CUSTOMERS__) || w.__NEXOS_CUSTOMERS__.length <= list.length) {
+          w.__NEXOS_CUSTOMERS__ = list;
+        }
+        if (w.CustomersService && (!Array.isArray(w.CustomersService._memCache) || w.CustomersService._memCache.length < list.length)) {
+          w.CustomersService._memCache = list;
+        }
+        window.dispatchEvent(new CustomEvent('nexus:customers-synced', { detail: list }));
+      }
+    }, () => {});
     const unsubProd = subscribeToProducts((list) => active && setProducts(list), () => {});
     const unsubOrd = subscribeToOrders((list) => {
       if (!active) return;

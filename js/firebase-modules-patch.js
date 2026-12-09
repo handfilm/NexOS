@@ -4963,10 +4963,11 @@
         page: state.page,
         limit: state.limit
       });
-      const items = res.items || [];
-      const totalCount = res.totalCount !== undefined ? res.totalCount : (res.count || items.length);
-      const totalDatabaseCount = res.databaseTotal || 16420;
-      const totalPages = res.totalPages || Math.ceil(totalCount / state.limit) || 1;
+      const items = Array.isArray(res) ? res : (res?.customers || res?.data || res?.items || []);
+      const totalCount = res?.totalCount !== undefined ? res.totalCount : (res?.count ?? items.length);
+      const cachedLen = Array.isArray(window.__NEXOS_CUSTOMERS__) ? window.__NEXOS_CUSTOMERS__.length : 0;
+      const totalDatabaseCount = Number(res?.databaseTotal) || totalCount || cachedLen || items.length;
+      const totalPages = res?.totalPages || Math.ceil(totalCount / state.limit) || 1;
       window._lastCustomersCache = items;
 
       const isCards = state.viewMode === 'cards';
@@ -5043,11 +5044,12 @@
         page: state.page,
         limit: state.limit
       });
-      const items = res.items || [];
-      const totalCount = res.totalCount !== undefined ? res.totalCount : (res.count || items.length);
-      const totalDatabaseCount = res.databaseTotal || totalCount || 15254;
-      const totalPages = res.totalPages || Math.ceil(totalCount / state.limit) || 1;
-      const totalSpentAll = res.totalSpentAll !== undefined ? res.totalSpentAll : items.reduce((s, c) => s + (c.totalSpent || 0), 0);
+      const items = Array.isArray(res) ? res : (res?.customers || res?.data || res?.items || []);
+      const totalCount = res?.totalCount !== undefined ? res.totalCount : (res?.count ?? items.length);
+      const cachedLen = Array.isArray(window.__NEXOS_CUSTOMERS__) ? window.__NEXOS_CUSTOMERS__.length : 0;
+      const totalDatabaseCount = Number(res?.databaseTotal) || totalCount || cachedLen || items.length;
+      const totalPages = res?.totalPages || Math.ceil(totalCount / state.limit) || 1;
+      const totalSpentAll = res?.totalSpentAll !== undefined ? res.totalSpentAll : items.reduce((s, c) => s + (Number(c.totalSpent) || 0), 0);
       window._lastCustomersCache = items;
 
       const pctOfTotal = totalDatabaseCount > 0 ? ((totalCount / totalDatabaseCount) * 100).toFixed(1) : "0.0";
