@@ -21,6 +21,52 @@ export interface AppProps {
 type OsVersion = 'classic' | 'cockpit';
 type ClassicOverlay = 'NONE' | 'DRIVE_STUDIO' | 'SUPPLIERS';
 
+class CockpitRenderBoundary extends React.Component<
+  { children: React.ReactNode; onSwitchClassic: () => void },
+  { error: Error | null }
+> {
+  constructor(props: { children: React.ReactNode; onSwitchClassic: () => void }) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="min-h-screen bg-[#0B0F17] text-zinc-100 p-6 font-mono flex items-center justify-center">
+          <div className="max-w-lg w-full border border-rose-500/60 bg-[#111827] rounded-xl p-6 space-y-4 shadow-2xl">
+            <div className="text-xs font-bold uppercase tracking-wider text-rose-400">
+              Cockpit OS Recovery Mode
+            </div>
+            <div className="text-sm text-zinc-200">
+              {this.state.error.message || 'Unexpected Cockpit render error.'}
+            </div>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => this.setState({ error: null })}
+                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold uppercase cursor-pointer"
+              >
+                Retry Cockpit
+              </button>
+              <button
+                type="button"
+                onClick={this.props.onSwitchClassic}
+                className="px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-600 text-zinc-100 text-xs font-bold uppercase cursor-pointer"
+              >
+                Switch to Classic OS
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function getInitialOsVersion(): OsVersion {
   if (typeof window === 'undefined') return 'classic';
   try {
@@ -72,7 +118,8 @@ export const App: React.FC<AppProps> = ({ className = '', initialRoute = 'DEFAUL
     if (typeof w.setOsVersion === 'function') w.setOsVersion('classic');
     else {
       try { window.localStorage.setItem('nx_os_version', 'classic'); } catch {}
-      document.body.classList.remove('cockpit-active');
+      document.documentElement.classList.remove('cockpit-active');
+      document.body.classList.remove('cockpit-active', 'has-react-overlay');
     }
   }, []);
 
@@ -113,9 +160,14 @@ export const App: React.FC<AppProps> = ({ className = '', initialRoute = 'DEFAUL
     const hasOverlay =
       osVersion === 'cockpit' || classicOverlay !== 'NONE' ||
       isTechPackOpen || isVoiceIngestOpen || isAssistantOpen || isBackupVaultOpen;
+    document.documentElement.classList.toggle('cockpit-active', osVersion === 'cockpit');
     document.body.classList.toggle('cockpit-active', osVersion === 'cockpit');
     document.body.classList.toggle('has-react-overlay', hasOverlay && osVersion === 'classic');
     if (rootEl) rootEl.style.display = hasOverlay ? 'block' : 'none';
+    const w = window as any;
+    if (typeof w.syncOsVersionButtons === 'function') {
+      w.syncOsVersionButtons(osVersion);
+    }
   }, [osVersion, classicOverlay, isTechPackOpen, isVoiceIngestOpen, isAssistantOpen, isBackupVaultOpen]);
 
   useEffect(() => {
@@ -237,12 +289,14 @@ export const App: React.FC<AppProps> = ({ className = '', initialRoute = 'DEFAUL
   return (
     <div className={className}>
       {osVersion === 'cockpit' && (
-        <ShopifyStandardCockpit
-          customers={customers} products={products} orders={orders} onSwitchToClassic={switchToClassic}
-          onOpenTechPack={() => setIsTechPackOpen(true)} onOpenVoice={() => setIsVoiceIngestOpen(true)}
-          onOpenAssistant={(p) => { if (p) setAssistantProduct(p); setIsAssistantOpen(true); }}
-          onOpenVault={(tab) => { setBackupVaultInitialTab(tab || 'vault'); setIsBackupVaultOpen(true); }}
-        />
+        <CockpitRenderBoundary onSwitchClassic={switchToClassic}>
+          <ShopifyStandardCockpit
+            customers={customers} products={products} orders={orders} onSwitchToClassic={switchToClassic}
+            onOpenTechPack={() => setIsTechPackOpen(true)} onOpenVoice={() => setIsVoiceIngestOpen(true)}
+            onOpenAssistant={(p) => { if (p) setAssistantProduct(p); setIsAssistantOpen(true); }}
+            onOpenVault={(tab) => { setBackupVaultInitialTab(tab || 'vault'); setIsBackupVaultOpen(true); }}
+          />
+        </CockpitRenderBoundary>
       )}
 
       {osVersion === 'classic' && classicOverlay === 'DRIVE_STUDIO' && (

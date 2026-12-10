@@ -687,13 +687,30 @@ class CockpitErrorBoundary extends React.Component<{ children: React.ReactNode }
           <div className="border border-[#e11d48] bg-[#121212] p-5 max-w-lg w-full space-y-3">
             <div className="text-xs font-bold uppercase text-[#e11d48]">NEXOS SELF-HEALING BOOT RECOVERY</div>
             <div className="text-xs text-zinc-300">{this.state.error.message}</div>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="px-3 py-1.5 bg-[#e11d48] text-white text-xs font-bold uppercase cursor-pointer"
-            >
-              RELOAD TERMINAL
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  try { window.localStorage.setItem('nx_os_version', 'classic'); } catch {}
+                  document.documentElement.classList.remove('cockpit-active');
+                  document.body.classList.remove('cockpit-active', 'has-react-overlay');
+                  const rootEl = document.getElementById('react-app-root');
+                  if (rootEl) rootEl.style.display = 'none';
+                  if (typeof (window as any).render === 'function') (window as any).render();
+                  else window.location.reload();
+                }}
+                className="px-3 py-1.5 bg-zinc-800 border border-zinc-600 text-white text-xs font-bold uppercase cursor-pointer"
+              >
+                SWITCH TO CLASSIC OS
+              </button>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-3 py-1.5 bg-[#e11d48] text-white text-xs font-bold uppercase cursor-pointer"
+              >
+                RELOAD TERMINAL
+              </button>
+            </div>
           </div>
         </div>
       );
@@ -704,14 +721,20 @@ class CockpitErrorBoundary extends React.Component<{ children: React.ReactNode }
 
 let appRootInstance: Root | null = null;
 
-export function mountApp() {
+export function mountApp(opts?: { forceCockpit?: boolean }) {
   if (typeof document === 'undefined') return;
 
   try {
-    let isCockpit = false;
-    try {
-      isCockpit = window.localStorage.getItem('nx_os_version') === 'cockpit';
-    } catch {}
+    let isCockpit = Boolean(opts && opts.forceCockpit);
+    if (isCockpit) {
+      try {
+        window.localStorage.setItem('nx_os_version', 'cockpit');
+      } catch {}
+    } else {
+      try {
+        isCockpit = window.localStorage.getItem('nx_os_version') === 'cockpit';
+      } catch {}
+    }
 
     let rootEl = document.getElementById('react-app-root');
     if (!rootEl) {
@@ -719,10 +742,13 @@ export function mountApp() {
       rootEl.id = 'react-app-root';
       document.body.appendChild(rootEl);
     }
+
     if (isCockpit) {
+      document.documentElement.classList.add('cockpit-active');
       document.body.classList.add('cockpit-active');
       rootEl.style.display = 'block';
     } else {
+      document.documentElement.classList.remove('cockpit-active');
       document.body.classList.remove('cockpit-active');
     }
 
@@ -733,19 +759,22 @@ export function mountApp() {
           <App />
         </CockpitErrorBoundary>
       );
+    } else if (isCockpit) {
+      window.dispatchEvent(new CustomEvent('nexus:os-version-change', { detail: { version: 'cockpit' } }));
     }
   } catch (err) {
     console.error('mountApp error:', err);
+    try {
+      document.documentElement.classList.remove('cockpit-active');
+      document.body.classList.remove('cockpit-active', 'has-react-overlay');
+    } catch {}
   }
 }
 
 if (typeof window !== 'undefined') {
   (window as any).mountApp = mountApp;
   window.addEventListener('nexus:mount-cockpit', () => {
-    try {
-      window.localStorage.setItem('nx_os_version', 'cockpit');
-    } catch {}
-    mountApp();
+    mountApp({ forceCockpit: true });
     window.dispatchEvent(new CustomEvent('nexus:os-version-change', { detail: { version: 'cockpit' } }));
   });
 }
@@ -753,7 +782,7 @@ if (typeof window !== 'undefined') {
 // Auto-mount headless bridge + modal manager (non-blocking in Classic OS)
 if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', mountApp);
+    document.addEventListener('DOMContentLoaded', () => mountApp());
   } else {
     mountApp();
   }

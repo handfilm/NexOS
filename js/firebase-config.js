@@ -41,74 +41,193 @@ const defaultAppletConfig = {
 const firebaseConfig = Object.assign({}, defaultAppletConfig, window.FIREBASE_APPLET_CONFIG || {});
 window.FIREBASE_CONFIG = firebaseConfig;
 
-/* ── ২. Firebase App চালু করা ── */
-if (typeof firebase !== "undefined") {
-  // Set Firestore log level to silent to prevent noisy connection warnings in sandboxed/offline environments
-  if (firebase.firestore && typeof firebase.firestore.setLogLevel === "function") {
-    try {
-      firebase.firestore.setLogLevel("silent");
-    } catch (e) {}
+/* ── ২. Firebase App চালু করা (with Resilient Offline / Blocked-CDN Fallback) ── */
+(function initNexosFirebaseFoundation() {
+  const noop = () => {};
+  const emptySnapshot = {
+    empty: true,
+    size: 0,
+    docs: [],
+    docChanges: () => [],
+    forEach: noop
+  };
+
+  function makeDocStub(id) {
+    const docId = id || ("offline_" + Date.now());
+    return {
+      id: docId,
+      get: async () => ({ exists: false, id: docId, data: () => undefined }),
+      set: async () => {},
+      update: async () => {},
+      delete: async () => {},
+      onSnapshot: (onNext) => {
+        if (typeof onNext === "function") {
+          setTimeout(() => {
+            try { onNext({ exists: false, id: docId, data: () => undefined }); } catch (e) {}
+          }, 0);
+        }
+        return noop;
+      },
+      collection: (sub) => makeCollectionStub(sub)
+    };
   }
 
-  if (!firebase.apps.length) {
-    firebase.initializeApp(firebaseConfig);
+  function makeCollectionStub() {
+    const queryStub = {
+      where: () => queryStub,
+      orderBy: () => queryStub,
+      limit: () => queryStub,
+      startAfter: () => queryStub,
+      endBefore: () => queryStub,
+      get: async () => emptySnapshot,
+      onSnapshot: (onNext) => {
+        if (typeof onNext === "function") {
+          setTimeout(() => {
+            try { onNext(emptySnapshot); } catch (e) {}
+          }, 0);
+        }
+        return noop;
+      },
+      doc: (id) => makeDocStub(id),
+      add: async () => ({ id: "offline_" + Date.now() })
+    };
+    return queryStub;
   }
-}
 
-/* ── ৩. গ্লোবাল রেফারেন্স (পুরো অ্যাপে window.db / window.auth / window.storage দিয়ে ব্যবহার হবে) ── */
-try {
-  if (firebaseConfig.firestoreDatabaseId && typeof firebase.app === "function") {
+  const stubDb = {
+    collection: (name) => makeCollectionStub(name),
+    collectionGroup: (name) => makeCollectionStub(name),
+    doc: (path) => makeDocStub(path),
+    batch: () => ({ set: noop, update: noop, delete: noop, commit: async () => {} }),
+    runTransaction: async (fn) => (typeof fn === "function" ? fn({ get: async () => ({ exists: false, data: () => undefined }), set: noop, update: noop, delete: noop }) : undefined),
+    settings: noop,
+    enablePersistence: async () => {},
+    enableNetwork: async () => {}
+  };
+
+  const stubAuth = {
+    currentUser: null,
+    onAuthStateChanged: (cb) => {
+      if (typeof cb === "function") {
+        setTimeout(() => { try { cb(null); } catch (e) {} }, 0);
+      }
+      return noop;
+    },
+    signInWithEmailAndPassword: async () => { throw new Error("Firebase CDN unavailable offline"); },
+    createUserWithEmailAndPassword: async () => { throw new Error("Firebase CDN unavailable offline"); },
+    signInWithPopup: async () => { throw new Error("Firebase CDN unavailable offline"); },
+    signOut: async () => {}
+  };
+
+  const stubStorage = {
+    ref: () => ({
+      child: () => stubStorage.ref(),
+      put: async () => ({ ref: { getDownloadURL: async () => "" } }),
+      putString: async () => ({ ref: { getDownloadURL: async () => "" } }),
+      getDownloadURL: async () => ""
+    })
+  };
+
+  const stubFieldValue = {
+    serverTimestamp: () => new Date().toISOString(),
+    increment: (n) => Number(n) || 0,
+    arrayUnion: (...args) => args,
+    arrayRemove: () => []
+  };
+
+  const hasFirebaseSdk = typeof firebase !== "undefined" && firebase !== null;
+
+  if (hasFirebaseSdk) {
+    if (firebase.firestore && typeof firebase.firestore.setLogLevel === "function") {
+      try {
+        firebase.firestore.setLogLevel("silent");
+      } catch (e) {}
+    }
     try {
-      window.db = firebase.app().firestore(firebaseConfig.firestoreDatabaseId);
-    } catch(e) {
-      window.db = firebase.firestore();
+      if (!firebase.apps || !firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+      }
+    } catch (e) {
+      console.warn("Firebase initializeApp notice:", e?.message);
     }
   } else {
-    window.db = firebase.firestore();
+    console.warn("⚠️ Firebase compat CDN unavailable — running in resilient local/API fallback mode.");
   }
-} catch(e) {
-  window.db = firebase.firestore();
-}
-window.auth    = firebase.auth();
-window.storage = firebase.storage();
 
-/* ── ৪. Firestore সেটিংস ও অফলাইন পারসিস্টেন্স ── */
-try {
-  window.db.settings({
-    experimentalForceLongPolling: true,
-    cacheSizeBytes: (firebase.firestore && firebase.firestore.CACHE_SIZE_UNLIMITED) || 104857600
-  });
-} catch (e) {
-  console.debug("Firestore settings notice:", e?.message);
-}
+  /* ── ৩. গ্লোবাল রেফারেন্স (পুরো অ্যাপে window.db / window.auth / window.storage দিয়ে ব্যবহার হবে) ── */
+  let dbInstance = null;
+  if (hasFirebaseSdk && typeof firebase.firestore === "function") {
+    try {
+      if (firebaseConfig.firestoreDatabaseId && typeof firebase.app === "function") {
+        try {
+          dbInstance = firebase.app().firestore(firebaseConfig.firestoreDatabaseId);
+        } catch (e) {
+          dbInstance = firebase.firestore();
+        }
+      } else {
+        dbInstance = firebase.firestore();
+      }
+    } catch (e) {
+      dbInstance = null;
+    }
+  }
+  window.db = dbInstance || stubDb;
 
-if (window.db && typeof window.db.enablePersistence === "function") {
-  window.db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
-}
+  try {
+    window.auth = (hasFirebaseSdk && typeof firebase.auth === "function") ? firebase.auth() : stubAuth;
+  } catch (e) {
+    window.auth = stubAuth;
+  }
 
-// Ensure Firestore is connected to Cloud Firestore backend
-if (window.db && typeof window.db.enableNetwork === "function") {
-  window.db.enableNetwork().catch(e => console.debug("Firestore network status:", e?.message));
-}
+  try {
+    window.storage = (hasFirebaseSdk && typeof firebase.storage === "function") ? firebase.storage() : stubStorage;
+  } catch (e) {
+    window.storage = stubStorage;
+  }
 
-/* ── ৫. Firestore টাইমস্ট্যাম্প হেল্পার ── */
-window.FieldValue = firebase.firestore.FieldValue;
-window.serverTimestamp = () => firebase.firestore.FieldValue.serverTimestamp();
+  /* ── ৪. Firestore সেটিংস ও অফলাইন পারসিস্টেন্স ── */
+  if (dbInstance) {
+    try {
+      dbInstance.settings({
+        experimentalForceLongPolling: true,
+        cacheSizeBytes: (firebase.firestore && firebase.firestore.CACHE_SIZE_UNLIMITED) || 104857600
+      });
+    } catch (e) {
+      console.debug("Firestore settings notice:", e?.message);
+    }
 
-/* ── ৬. কালেকশন রেফারেন্স (একটাই জায়গায় নাম ঠিক রাখলে সব মডিউলে reuse করা যাবে) ── */
-window.Collections = {
-  users:              window.db.collection("users"),
-  stores:             window.db.collection("stores"),
-  products:           window.db.collection("products"),
-  customers:          window.db.collection("customers"),
-  orders:             window.db.collection("orders"),
-  collections:        window.db.collection("collections"),
-  discounts:          window.db.collection("discounts"),
-  inventory:          window.db.collection("inventory"),
-  inventoryMovements: window.db.collection("inventory_movements"),
-  activities:         window.db.collection("activities"),
-  settings:           window.db.collection("settings")
-};
+    if (typeof dbInstance.enablePersistence === "function") {
+      dbInstance.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+    }
 
-console.log("✅ NexOS Firebase Foundation লোড হয়েছে — Project:", firebaseConfig.projectId);
+    if (typeof dbInstance.enableNetwork === "function") {
+      dbInstance.enableNetwork().catch(e => console.debug("Firestore network status:", e?.message));
+    }
+  }
+
+  /* ── ৫. Firestore টাইমস্ট্যাম্প হেল্পার ── */
+  const liveFieldValue = hasFirebaseSdk && firebase.firestore && firebase.firestore.FieldValue
+    ? firebase.firestore.FieldValue
+    : stubFieldValue;
+  window.FieldValue = liveFieldValue;
+  window.serverTimestamp = () => (typeof liveFieldValue.serverTimestamp === "function" ? liveFieldValue.serverTimestamp() : new Date().toISOString());
+
+  /* ── ৬. কালেকশন রেফারেন্স ── */
+  window.Collections = {
+    users:              window.db.collection("users"),
+    stores:             window.db.collection("stores"),
+    products:           window.db.collection("products"),
+    customers:          window.db.collection("customers"),
+    orders:             window.db.collection("orders"),
+    collections:        window.db.collection("collections"),
+    discounts:          window.db.collection("discounts"),
+    inventory:          window.db.collection("inventory"),
+    inventoryMovements: window.db.collection("inventory_movements"),
+    activities:         window.db.collection("activities"),
+    settings:           window.db.collection("settings")
+  };
+
+  console.log("✅ NexOS Firebase Foundation লোড হয়েছে — Project:", firebaseConfig.projectId, dbInstance ? "(Live SDK)" : "(Fallback Mode)");
+})();
+
 

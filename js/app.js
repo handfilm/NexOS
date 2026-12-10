@@ -1364,38 +1364,26 @@ function render() {
     renderTabbar();
   } catch (err) {
     console.error("[NexOS] render() guard caught error:", err);
+    try {
+      const b = document.getElementById("body");
+      if (b && b.childElementCount === 0) {
+        b.innerHTML = `<div style="margin:24px;padding:24px;border-radius:16px;background:var(--bg-neu);border:1px solid var(--wire);">
+          <div style="font-size:16px;font-weight:700;color:var(--ink);margin-bottom:6px;">HANDS &amp; HEAD — Nexus Terminal</div>
+          <div style="font-size:12px;color:var(--ink-3);margin-bottom:12px;">Safe recovery view loaded after a dashboard interruption.</div>
+          <button class="btn btn-gold btn-sm" onclick="window.render && window.render()">↻ Reload Dashboard</button>
+        </div>`;
+      }
+    } catch (e2) {}
   }
 }
 
-/* ── Lite / Expert Home (Self-Healing Non-Blocking Render) ── */
-async function renderLiteHome(b) {
+/* ── Lite / Expert Home (Immediate Synchronous Paint + Background Hydration) ── */
+function renderLiteHome(b) {
   let s = LS.get("stats");
   let o = LS.get("orders");
-  const withTimeout = (promise, ms) => Promise.race([
-    promise,
-    new Promise((resolve) => setTimeout(() => resolve(null), ms))
-  ]);
-
-  if (!s || !o) {
-    try {
-      const res = await withTimeout(Promise.all([spine("getStats"), spine("listOrders")]), 1200);
-      if (Array.isArray(res)) {
-        const [sf, of2] = res;
-        if (sf) { s = sf; LS.set("stats", sf); }
-        if (of2 && of2.items) { o = of2.items; LS.set("orders", o); }
-      }
-    } catch(e) {}
-  }
   s = s || {salesToday:0,ordersToday:0,pending:0};
-  o = o || [];
-
+  o = Array.isArray(o) ? o : [];
   let fxLine = '';
-  try {
-    const fxList = await withTimeout(FXRates.formatAll(s.salesToday || 0), 600);
-    if (Array.isArray(fxList)) {
-      fxLine = fxList.slice(0,3).map(f=>`${f.symbol}${f.amount} ${f.currency}`).join(' · ');
-    }
-  } catch(e) {}
 
   const engine = window.DashboardEngine;
   const isCustomizing = engine ? engine.isCustomizing() : false;
@@ -1536,7 +1524,7 @@ async function renderLiteHome(b) {
               <div class="bento-label">Sales Today</div>
               <div class="bento-value" id="dash_sales_today">৳${(s.salesToday||0).toLocaleString()}</div>
               <div class="bento-trend">Active Pipeline</div>
-              ${fxLine ? `<div class="bento-fx">${fxLine}</div>` : ''}
+              <div class="bento-fx" id="dash_fx_line"${fxLine ? '' : ' style="display:none;"'}>${fxLine}</div>
             </div>
             <div class="bento-card">
               <div class="bento-label">Pending Orders</div>
@@ -2085,13 +2073,33 @@ async function renderLiteHome(b) {
     engine.bindDragEvents(b);
   }
 
-  try {
-    const [sf, of2] = await Promise.all([spine("getStats"), spine("listOrders")]);
-    LS.set("stats", sf); LS.set("orders", of2.items);
-    if (typeof window.updateDashboardLiveElements === "function") {
-      window.updateDashboardLiveElements(sf, of2.items);
-    }
-  } catch(e) {}
+  // Non-blocking background live hydration (never delays initial paint)
+  (async () => {
+    const withTimeout = (promise, ms) => Promise.race([
+      promise,
+      new Promise((resolve) => setTimeout(() => resolve(null), ms))
+    ]);
+    try {
+      const res = await withTimeout(Promise.all([spine("getStats"), spine("listOrders")]), 2500);
+      if (Array.isArray(res)) {
+        const [sf, of2] = res;
+        if (sf) LS.set("stats", sf);
+        if (of2 && Array.isArray(of2.items)) LS.set("orders", of2.items);
+        if (typeof window.updateDashboardLiveElements === "function") {
+          window.updateDashboardLiveElements(sf || s, (of2 && of2.items) || o);
+        }
+        const liveSales = (sf && sf.salesToday) || s.salesToday || 0;
+        try {
+          const fxList = await withTimeout(FXRates.formatAll(liveSales), 1000);
+          const fxEl = document.getElementById("dash_fx_line");
+          if (fxEl && Array.isArray(fxList) && fxList.length) {
+            fxEl.textContent = fxList.slice(0,3).map(f => `${f.symbol}${f.amount} ${f.currency}`).join(' · ');
+            fxEl.style.display = '';
+          }
+        } catch(eFx) {}
+      }
+    } catch(e) {}
+  })();
 }
 
 
@@ -4820,11 +4828,13 @@ window.setOsVersion = function(nextVer) {
   try { localStorage.setItem('nx_os_version', ver); } catch (e) {}
   window.syncOsVersionButtons(ver);
   if (ver === 'cockpit') {
+    document.documentElement.classList.add('cockpit-active');
     document.body.classList.add('cockpit-active');
     const rootEl = document.getElementById('react-app-root');
     if (rootEl) rootEl.style.display = 'block';
-    if (typeof window.mountApp === 'function') window.mountApp();
+    if (typeof window.mountApp === 'function') window.mountApp({ forceCockpit: true });
   } else {
+    document.documentElement.classList.remove('cockpit-active');
     document.body.classList.remove('cockpit-active', 'has-react-overlay');
     const rootEl = document.getElementById('react-app-root');
     if (rootEl) rootEl.style.display = 'none';

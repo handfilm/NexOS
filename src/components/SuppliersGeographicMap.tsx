@@ -449,8 +449,7 @@ export const SuppliersGeographicMap: React.FC<SuppliersGeographicMapProps> = ({
 
   // Google Maps API Key
   const googleMapsApiKey =
-    (typeof window !== 'undefined' && (window as any).GOOGLE_MAPS_API_KEY) ||
-    (import.meta as any).env?.VITE_GOOGLE_MAPS_API_KEY ||
+    (typeof window !== 'undefined' && ((window as any).GOOGLE_MAPS_API_KEY || (window as any).VITE_GOOGLE_MAPS_API_KEY)) ||
     'AIzaSyB3bvvN_yt2qAuTSBzpjNbBfzOxwAvLIXg';
 
   // Center & Zoom state
