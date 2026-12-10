@@ -32,7 +32,7 @@
         document.documentElement.setAttribute('data-theme', 'light');
       }
       var ver = localStorage.getItem('nx_os_version');
-      if (ver === 'cockpit') {
+      if (ver !== 'classic') {
         document.documentElement.classList.add('cockpit-active');
       } else {
         document.documentElement.classList.remove('cockpit-active');
@@ -820,8 +820,8 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 
   setTimeout(function() {
     try {
-      var osVer = 'classic';
-      try { osVer = localStorage.getItem('nx_os_version') === 'cockpit' ? 'cockpit' : 'classic'; } catch (e) {}
+      var osVer = 'cockpit';
+      try { osVer = localStorage.getItem('nx_os_version') === 'classic' ? 'classic' : 'cockpit'; } catch (e) {}
       var bodyEl = document.getElementById('body');
       var rootEl = document.getElementById('react-app-root');
       var isOverlay = document.body.classList.contains('has-react-overlay');

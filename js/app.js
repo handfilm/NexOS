@@ -4809,9 +4809,9 @@ try {
 /* ── Non-Destructive Top Header Version Switcher [Classic OS | Cockpit OS] ── */
 window.getOsVersion = function() {
   try {
-    return localStorage.getItem('nx_os_version') === 'cockpit' ? 'cockpit' : 'classic';
+    return localStorage.getItem('nx_os_version') === 'classic' ? 'classic' : 'cockpit';
   } catch (e) {
-    return 'classic';
+    return 'cockpit';
   }
 };
 

@@ -68,11 +68,11 @@ class CockpitRenderBoundary extends React.Component<
 }
 
 function getInitialOsVersion(): OsVersion {
-  if (typeof window === 'undefined') return 'classic';
+  if (typeof window === 'undefined') return 'cockpit';
   try {
-    return window.localStorage.getItem('nx_os_version') === 'cockpit' ? 'cockpit' : 'classic';
+    return window.localStorage.getItem('nx_os_version') === 'classic' ? 'classic' : 'cockpit';
   } catch {
-    return 'classic';
+    return 'cockpit';
   }
 }
 

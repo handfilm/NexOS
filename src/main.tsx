@@ -732,8 +732,10 @@ export function mountApp(opts?: { forceCockpit?: boolean }) {
       } catch {}
     } else {
       try {
-        isCockpit = window.localStorage.getItem('nx_os_version') === 'cockpit';
-      } catch {}
+        isCockpit = window.localStorage.getItem('nx_os_version') !== 'classic';
+      } catch {
+        isCockpit = true;
+      }
     }
 
     let rootEl = document.getElementById('react-app-root');
