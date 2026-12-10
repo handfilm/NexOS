@@ -75,9 +75,16 @@ export interface R2Bucket {
   delete(keys: string | string[]): Promise<void>;
 }
 
+export interface WorkerAssetsFetcher {
+  fetch(request: Request): Promise<Response>;
+}
+
 export interface WorkerEnv {
   readonly DB: D1Database;
   readonly R2_BUCKET: R2Bucket;
+  readonly ASSETS?: WorkerAssetsFetcher;
+  readonly ORIGIN_HOST?: string;
+  readonly STATIC_ORIGIN?: string;
   readonly NEXOS_BACKUP_TOKEN?: string;
   readonly ADMIN_API_TOKEN?: string;
   readonly ENVIRONMENT?: string;
@@ -1114,6 +1121,59 @@ const worker = {
           restoredAt: new Date().toISOString(),
           restored,
         });
+      }
+
+      // Pass through or serve static assets for non-API GET/HEAD requests (fixes 404 JSON on /js/* & /css/*)
+      if (!pathname.startsWith('/api/') && pathname !== '/health' && (request.method === 'GET' || request.method === 'HEAD')) {
+        if (env.ASSETS && typeof env.ASSETS.fetch === 'function') {
+          try {
+            const assetRes = await env.ASSETS.fetch(request);
+            if (assetRes.status !== 404) {
+              return assetRes;
+            }
+          } catch {
+            // Fall through to origin proxy below
+          }
+        }
+
+        const customOriginHost = (env.STATIC_ORIGIN || env.ORIGIN_HOST || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+        if (customOriginHost && customOriginHost.toLowerCase() !== url.hostname.toLowerCase()) {
+          const targetUrl = `https://${customOriginHost}${url.pathname}${url.search}`;
+          const originRes = await fetch(new Request(targetUrl, request));
+          if (originRes.ok || originRes.status === 304) {
+            return originRes;
+          }
+        }
+
+        if (request.headers.get('X-NexOS-Worker-Passthrough') !== '1') {
+          try {
+            const passthroughHeaders = new Headers(request.headers);
+            passthroughHeaders.set('X-NexOS-Worker-Passthrough', '1');
+            const passthroughRes = await fetch(new Request(request.url, {
+              method: request.method,
+              headers: passthroughHeaders,
+            }));
+            if (passthroughRes.status !== 404 && passthroughRes.status < 500) {
+              return passthroughRes;
+            }
+          } catch {
+            // Fall through to backup mirror origin
+          }
+        }
+
+        if (url.hostname.toLowerCase() !== 'handsandhead.ai.studio') {
+          try {
+            const mirrorUrl = `https://handsandhead.ai.studio${url.pathname}${url.search}`;
+            const mirrorRes = await fetch(mirrorUrl, {
+              method: request.method,
+            });
+            if (mirrorRes.ok || mirrorRes.status === 304) {
+              return mirrorRes;
+            }
+          } catch {
+            // Fall through to 404
+          }
+        }
       }
 
       return jsonResponse(request, { ok: false, error: `Route not found: ${pathname}` }, 404);
