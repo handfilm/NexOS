@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,viewport-fit=cover"/>
+<meta name="theme-color" content="#0a0a0a"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="HANDS & HEAD"/>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
+<meta http-equiv="Pragma" content="no-cache"/>
+<meta http-equiv="Expires" content="0"/>
+<meta name="description" content="H&amp;H NEXUS Business Command Center — Unified customer, order, product, and WhatsApp campaign operations with BayXBengal Verified Garment Exporters Registry, B2B Deal &amp; Revenue Engine, Production Floor &amp; Settlement Bridge, Vault &amp; Reorder Engine, and Enterprise Sourcing &amp; Factory Escrow."/>
+<meta property="og:title" content="Hands &amp; Head"/>
+<meta property="og:description" content="H&amp;H NEXUS Business Command Center — Unified customer, order, product, and WhatsApp campaign operations with BayXBengal Verified Garment Exporters Registry, B2B Deal &amp; Revenue Engine, Production Floor &amp; Settlement Bridge, Vault &amp; Reorder Engine, and Enterprise Sourcing &amp; Factory Escrow."/>
+<title>HANDS &amp; HEAD — Nexus Command Cockpit</title>
+<base href="/">
+
+<script>
+  /* ── Immediate Zero-Flicker Theme Initialization (Respects User Choice) ── */
+  (function() {
+    try {
+      var saved = localStorage.getItem('nx_theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var isDark = saved ? (saved === 'dark') : prefersDark;
+      if (isDark) {
+        document.documentElement.classList.add('dark');
+        document.documentElement.setAttribute('data-theme', 'dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+      var ver = localStorage.getItem('nx_os_version');
+      if (ver === 'cockpit') {
+        document.documentElement.classList.add('cockpit-active');
+      } else {
+        document.documentElement.classList.remove('cockpit-active');
+      }
+    } catch(e) {}
+  })();
+
+  /* ── Early Script / CSS Resource Failure Tracker ── */
+  (function() {
+    window.__NEXOS_ASSET_ERRORS__ = [];
+    window.addEventListener('error', function(evt) {
+      var target = evt && evt.target;
+      if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+        var url = target.src || target.href || '';
+        if (url && window.__NEXOS_ASSET_ERRORS__.length < 15) {
+          window.__NEXOS_ASSET_ERRORS__.push(url);
+        }
+      }
+    }, true);
+  })();
+</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="css/theme.css?v=4.2.0">
+<!-- Leaflet Map Visualizer Styles -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+<style>
+@media (max-width: 640px) {
+  .tbar-logistics-text {
+    display: none !important;
+  }
+}
+/* Leaflet UI Polish & Dark Industrial Popups */
+.leaflet-popup-content-wrapper {
+  background: #0f172a !important;
+  color: #f8fafc !important;
+  border-radius: 12px !important;
+  border: 1px solid #334155 !important;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.4) !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+.leaflet-popup-content {
+  margin: 0 !important;
+  line-height: 1.4 !important;
+}
+.leaflet-popup-tip {
+  background: #0f172a !important;
+  border: 1px solid #334155 !important;
+}
+.leaflet-container {
+  font-family: inherit !important;
+}
+@keyframes pulse-ring {
+  0% { transform: scale(0.9); opacity: 0.8; }
+  50% { transform: scale(1.3); opacity: 0.3; }
+  100% { transform: scale(0.9); opacity: 0.8; }
+}
+.animate-pulse-ring {
+  animation: pulse-ring 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Subtle slide-in animations for expanding supplier row details & drawer */
+@keyframes supplierRowSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes drawerSlideInRight {
+  0% {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+#react-app-root .suppliers-router-view .supplier-row-expanded-details {
+  animation: supplierRowSlideIn 250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+#react-app-root .suppliers-router-view .animate-drawer-slide-in {
+  animation: drawerSlideInRight 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Topbar OS Version Toggle Pill [Classic OS | Cockpit OS] */
+.os-version-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--wire, rgba(148,163,184,0.35));
+  background: var(--bg-neu, rgba(15,23,42,0.12));
+  gap: 2px;
+  flex-shrink: 0;
+}
+.os-version-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-3, #64748b);
+  font-family: var(--mono, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.os-version-btn.active {
+  background: linear-gradient(135deg, #FF5B35, #E11D48);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(225, 29, 72, 0.3);
+}
+@media (max-width: 720px) {
+  .os-version-btn { font-size: 9px; padding: 3px 6px; }
+}
+
+/* Non-Destructive Overlay & Cockpit OS Scoping */
+#react-app-root {
+  display: none;
+  min-height: 100vh;
+  width: 100%;
+}
+html.cockpit-active .topbar,
+html.cockpit-active .marquee-strip,
+html.cockpit-active #body,
+html.cockpit-active .tabbar,
+html.cockpit-active #radar-canvas,
+html.cockpit-active .noise-overlay,
+html.cockpit-active .vignette,
+html.cockpit-active .body-glow,
+body.cockpit-active .topbar,
+body.cockpit-active .marquee-strip,
+body.cockpit-active #body,
+body.cockpit-active .tabbar,
+body.cockpit-active #radar-canvas,
+body.cockpit-active .noise-overlay,
+body.cockpit-active .vignette,
+body.cockpit-active .body-glow {
+  display: none !important;
+}
+html.cockpit-active #react-app-root,
+body.cockpit-active #react-app-root,
+body.has-react-overlay #react-app-root {
+  display: block !important;
+  min-height: 100vh;
+  width: 100%;
+}
+body.has-react-overlay .tabbar {
+  display: none !important;
+}
+</style>
+
+<!-- High-Performance Pre-Compiled Tailwind Utilities (zero runtime overhead, crash-free) -->
+<link rel="stylesheet" href="css/tailwind.min.css?v=1.2.0">
+
+<script>
+/* ── Purge Stale Service Workers to Prevent 404 Caching Loops ── */
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then(function(registrations) {
+    for (var i = 0; i < registrations.length; i++) {
+      registrations[i].unregister();
+    }
+  }).catch(function(err) {
+    console.debug('ServiceWorker unregister notice:', err);
+  });
+}
+</script>
+
+<script>
+/* ── Global Cycle-Safe JSON Serializer Guard ── */
+(function() {
+  if (typeof window !== "undefined" && window.JSON && typeof window.JSON.stringify === "function") {
+    const _origStringify = window.JSON.stringify;
+    window.JSON.stringify = function(val, replacer, space) {
+      try {
+        return _origStringify.call(JSON, val, replacer, space);
+      } catch (err) {
+        if (err && (
+          err.name === "TypeError" ||
+          (typeof err.message === "string" && (
+            err.message.includes("cyclic") ||
+            err.message.includes("circular") ||
+            err.message.includes("Circular")
+          ))
+        )) {
+          const seen = new WeakSet();
+          const cycleSafeReplacer = function(key, v) {
+            if (typeof v === "object" && v !== null) {
+              if (seen.has(v)) return undefined;
+              seen.add(v);
+            }
+            if (typeof replacer === "function") return replacer.call(this, key, v);
+            return v;
+          };
+          try {
+            return _origStringify.call(JSON, val, cycleSafeReplacer, space);
+          } catch (e2) {
+            return "{}";
+          }
+        }
+        throw err;
+      }
+    };
+  }
+
+  /* ── Early Global Subsystem Stubs (Prevents Uncaught TypeErrors) ── */
+  window.VoiceEngine = window.VoiceEngine || {
+    _queuedToggle: false,
+    start: function() { if (window._realVoiceEngine) return window._realVoiceEngine.start(); },
+    stop: function() { if (window._realVoiceEngine) return window._realVoiceEngine.stop(); },
+    toggle: function() {
+      if (window._realVoiceEngine && typeof window._realVoiceEngine.toggle === 'function') {
+        return window._realVoiceEngine.toggle();
+      }
+      this._queuedToggle = true;
+      console.info('[VoiceEngine] Initializing voice subsystem...');
+    },
+    toggleContinuous: function() { if (window._realVoiceEngine) return window._realVoiceEngine.toggleContinuous(); },
+    isListening: function() { return window._realVoiceEngine ? window._realVoiceEngine.isListening() : false; },
+    processText: function(t) { if (window._realVoiceEngine) return window._realVoiceEngine.processText(t); }
+  };
+
+  window.DashboardEngine = window.DashboardEngine || {
+    _queuedOpenPinModal: false,
+    openPinAppsModal: function() {
+      if (window._realDashboardEngine && typeof window._realDashboardEngine.openPinAppsModal === 'function') {
+        return window._realDashboardEngine.openPinAppsModal();
+      }
+      this._queuedOpenPinModal = true;
+      console.info('[DashboardEngine] Initializing dashboard layout engine...');
+    },
+    togglePin: function(id, pinned) { if (window._realDashboardEngine) return window._realDashboardEngine.togglePin(id, pinned); },
+    moveWidget: function(id, dir) { if (window._realDashboardEngine) return window._realDashboardEngine.moveWidget(id, dir); },
+    reorder: function(src, tgt, after) { if (window._realDashboardEngine) return window._realDashboardEngine.reorder(src, tgt, after); },
+    toggleCustomizing: function(force) { if (window._realDashboardEngine) return window._realDashboardEngine.toggleCustomizing(force); },
+    resetDefaultLayout: function() { if (window._realDashboardEngine) return window._realDashboardEngine.resetDefaultLayout(); },
+    getLayout: function() { return window._realDashboardEngine ? window._realDashboardEngine.getLayout() : []; },
+    isCustomizing: function() { return window._realDashboardEngine ? window._realDashboardEngine.isCustomizing() : false; },
+    getCatalog: function() { return window._realDashboardEngine ? window._realDashboardEngine.getCatalog() : []; },
+    filterPinList: function(q) { if (window._realDashboardEngine) return window._realDashboardEngine.filterPinList(q); },
+    bindDragEvents: function() { if (window._realDashboardEngine) return window._realDashboardEngine.bindDragEvents(); }
+  };
+})();
+</script>
+</head>
+<body>
+
+<canvas id="radar-canvas"></canvas>
+
+<div class="noise-overlay"></div>
+<div class="vignette"></div>
+<div class="body-glow"></div>
+
+<div class="offbar" id="offBar">
+  <span class="od"></span> Offline Cache Mode
+</div>
+
+<div class="marquee-strip">
+  <div class="marquee-track">
+    <div class="marquee-inner">
+      <span>H&amp;H Nexus · Seller OS</span>
+      <span>Authorized Operators Only</span>
+      <span>B2B Supply Chain Terminal</span>
+      <span>Leather Export Division</span>
+      <span>handsandhead.com</span>
+      <span>EU Buyer Channel Active</span>
+      <span>NL · DE · GB · ES Markets</span>
+      <span>H&amp;H Nexus · Seller OS</span>
+      <span>Authorized Operators Only</span>
+      <span>B2B Supply Chain Terminal</span>
+      <span>Leather Export Division</span>
+      <span>handsandhead.com</span>
+      <span>EU Buyer Channel Active</span>
+      <span>NL · DE · GB · ES Markets</span>
+    </div>
+  </div>
+  <!-- Live Dual-Site Mirror Health Pill (Docked in Top Ticker Bar) -->
+  <div class="marquee-health-slot">
+    <button
+      type="button"
+      id="dualSiteHealthPill"
+      class="dual-site-health-pill marquee-health-pill"
+      onclick="window.openSystemBackupVault ? window.openSystemBackupVault('vault') : window.dispatchEvent(new CustomEvent('nexus:open-backup-vault', { detail: { tab: 'vault' } }))"
+      title="Dual-Site Mirror Health &amp; 1-Click Backup Vault"
+    >
+      <span class="dshp-seg">
+        <span class="dshp-k">PRIMARY:</span>
+        <span class="dshp-h">admin.handsandhead.com</span>
+        <span class="dshp-dot" id="dshpPrimaryDot"></span>
+      </span>
+      <span class="dshp-sep">|</span>
+      <span class="dshp-seg">
+        <span class="dshp-k">BACKUP:</span>
+        <span class="dshp-h">handsandhead.ai.studio</span>
+        <span class="dshp-dot" id="dshpBackupDot"></span>
+      </span>
+    </button>
+  </div>
+</div>
+
+<div class="topbar">
+  <div class="tbar-left">
+    <button class="tbar-btn" onclick="openDrawer()" title="Menu / Terminal Command">
+      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+    </button>
+    <button class="tbar-btn" onclick="openSearch()" title="Search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+
+  <div class="brand" onclick="openDrawer()" title="Open Command Menu">
+    <div class="brand-text-block">
+      <span class="brand-main">HANDS &amp; HEAD</span>
+      <span class="brand-sub">Business Command Center</span>
+    </div>
+  </div>
+
+  <div class="tbar-right">
+    <!-- Consolidated Operations Dropdown Menu -->
+    <div class="operations-dropdown-wrap" id="operationsDropdownWrap">
+      <button class="tbar-btn operations-btn" id="operationsBtn" onclick="window.toggleOperationsDropdown(event)" title="Operations &amp; Logistics Hub" aria-haspopup="true" aria-expanded="false">
+        <svg viewBox="0 0 24 24" class="ops-icon-layer" style="width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+        <span class="operations-text" style="letter-spacing:0.5px;font-family:var(--mono);font-size:11px;font-weight:700;">OPERATIONS</span>
+        <svg viewBox="0 0 24 24" class="ops-icon-chev" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;margin-left:2px;"><path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="operations-dropdown-menu" id="operationsDropdownMenu" style="display:none;">
+        <div class="ops-menu-inner">
+          <div class="ops-section-head">
+            <span class="ops-head-title">DIRECTORY</span>
+            <span class="ops-head-badge">REGISTRY</span>
+          </div>
+          <div class="ops-item" onclick="window.handleOpsSelect('Suppliers')">
+            <div class="ops-item-icon" style="background:rgba(56,189,248,0.12);color:#38BDF8;">
+              <svg viewBox="0 0 24 24"><path d="M3 21h18M3 7v14M21 7v14M6 21V11M10 21V11M14 21V11M18 21V11M12 3l9 4H3l9-4z"/></svg>
+            </div>
+            <div class="ops-item-content">
+              <div class="ops-item-name">Garment Exporters Registry</div>
+              <div class="ops-item-desc">BayXBengal Verified Exporters &amp; Mill Sourcing</div>
+            </div>
+          </div>
+          <div class="ops-item" onclick="window.handleOpsSelect('CRM')">
+            <div class="ops-item-icon" style="background:rgba(212,175,55,0.12);color:#D4AF37;">
+              <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <div class="ops-item-content">
+              <div class="ops-item-name">Buyer CRM &amp; Accounts</div>
+              <div class="ops-item-desc">360° Profiles, Wholesalers &amp; EU Accounts</div>
+            </div>
+          </div>
+          <div class="ops-item" onclick="window.handleOpsSelect('CorporateSupplies')">
+            <div class="ops-item-icon" style="background:rgba(245,158,11,0.12);color:#F59E0B;">
+              <svg viewBox="0 0 24 24"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/></svg>
+            </div>
+            <div class="ops-item-content">
+              <div class="ops-item-name">Corporate Supplies &amp; Gifts</div>
+              <div class="ops-item-desc">Enterprise Bespoke Gift Packs &amp; Custom Orders</div>
+            </div>
+          </div>
+          <div class="ops-item" onclick="window.handleOpsSelect('EnterpriseSourcingAndFactoryEscrow')">
+            <div class="ops-item-icon" style="background:rgba(99,102,241,0.12);color:#818CF8;">
+              <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <div class="ops-item-content">
+              <div class="ops-item-name">Enterprise Sourcing &amp; Escrow</div>
+              <div class="ops-item-desc">Milestone-Locked Factory Escrow &amp; Audit</div>
+            </div>
+          </div>
+
+          <div class="ops-divider"></div>
+
+          <div class="ops-section-head">
+            <span class="ops-head-title">LOGISTICS</span>
+            <span class="ops-head-badge">FULFILLMENT</span>
+          </div>
+          <div class="ops-item" onclick="window.handleOpsSelect('LogisticsSettlementHub')">
+            <div class="ops-item-icon" style="background:rgba(255,68,0,0.12);color:#FF4400;">
+              <svg viewBox="0 0 24 24"><path d="M1 3h15v13H1zM16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+            </div>
+            <div class="ops-item-content">
+              <div class="ops-item-name">Logistics &amp; Settlement Dock</div>
+              <div class="ops-item-desc">Courier API, Tracking &amp; COD Ledger Payouts</div>
+            </div>
+          </div>
+          <div class="ops-item" onclick="window.handleOpsSelect('FactorySlaFloorTracker')">
+            <div class="ops-item-icon" style="background:rgba(0,229,153,0.12);color:#00E599;">
+              <svg viewBox="0 0 24 24"><path d="M2 20h20M5 20V9l5 4V9l5 4V4h5v16"/></svg>
+            </div>
+            <div class="ops-item-content">
+              <div class="ops-item-name">Factory Floor &amp; SLA Monitor</div>
+              <div class="ops-item-desc">Floor Timelines, Cutting Rates &amp; SLA Alerts</div>
+            </div>
+          </div>
+          <div class="ops-item" onclick="window.handleOpsSelect('ProductionFloorBridge')">
+            <div class="ops-item-icon" style="background:rgba(0,229,255,0.12);color:#00E5FF;">
+              <svg viewBox="0 0 24 24"><path d="M2 20h20M5 20V9l5 4V9l5 4V4h5v16"/></svg>
+            </div>
+            <div class="ops-item-content">
+              <div class="ops-item-name">Production Floor &amp; Settlement Bridge</div>
+              <div class="ops-item-desc">Live Line Balancing, QC Gates &amp; Cost Bridge</div>
+            </div>
+          </div>
+          <div class="ops-item" onclick="window.handleOpsSelect('VaultAndReorderEngine')">
+            <div class="ops-item-icon" style="background:rgba(168,85,247,0.12);color:#A855F7;">
+              <svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+            </div>
+            <div class="ops-item-content">
+              <div class="ops-item-name">Vault &amp; Reorder Engine</div>
+              <div class="ops-item-desc">Digital Tech-Pack Archives &amp; 1-Click Repeat POs</div>
+            </div>
+          </div>
+
+          <div class="ops-divider"></div>
+
+          <div class="ops-section-head">
+            <span class="ops-head-title">GLOBAL CHANNELS</span>
+            <span class="ops-head-badge" style="color:#F97316;border:1px solid rgba(249,115,22,0.3);background:rgba(249,115,22,0.1);">LIVE EXPORT</span>
+          </div>
+          <a class="ops-item" href="https://rmg.handsandhead.com" target="_blank" rel="noopener noreferrer" style="text-decoration:none;" onclick="if(window.closeAllOpsMenus){window.closeAllOpsMenus();}">
+            <div class="ops-item-icon" style="background:rgba(249,115,22,0.16);color:#F97316;">
+              <svg viewBox="0 0 24 24"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+            </div>
+            <div class="ops-item-content">
+              <div class="ops-item-name" style="color:#F97316;display:flex;align-items:center;gap:4px;">
+                <span>RMG Apparel Portal</span>
+                <span style="font-size:10px;opacity:0.8;">↗</span>
+              </div>
+              <div class="ops-item-desc">rmg.handsandhead.com · Apparel Manufacturing &amp; Mill Sourcing</div>
+            </div>
+          </a>
+          <a class="ops-item" href="https://arutemika.com" target="_blank" rel="noopener noreferrer" style="text-decoration:none;" onclick="if(window.closeAllOpsMenus){window.closeAllOpsMenus();}">
+            <div class="ops-item-icon" style="background:rgba(249,115,22,0.16);color:#F97316;">
+              <svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </div>
+            <div class="ops-item-content">
+              <div class="ops-item-name" style="color:#F97316;display:flex;align-items:center;gap:4px;">
+                <span>Arutemika Global Store</span>
+                <span style="font-size:10px;opacity:0.8;">↗</span>
+              </div>
+              <div class="ops-item-desc">arutemika.com · Luxury Leather &amp; Global D2C Flagship</div>
+            </div>
+          </a>
+
+          <div class="ops-divider"></div>
+          <div class="ops-section-head">
+            <span class="ops-head-title">SECURITY &amp; MODES</span>
+            <span class="ops-head-badge">OPERATOR</span>
+          </div>
+          <div class="ops-item" onclick="if(window.closeAllOpsMenus){window.closeAllOpsMenus();}else{document.getElementById('operationsDropdownMenu').style.display='none';} if(window.openDriveProductStudio){window.openDriveProductStudio();}else{window.dispatchEvent(new CustomEvent('nexus:open-drive-studio'));}">
+            <div class="ops-item-icon" style="background:rgba(16,185,129,0.16);color:#10B981;">
+              <svg viewBox="0 0 24 24" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div class="ops-item-content">
+              <div class="ops-item-name" style="color:#10B981;font-weight:800;">Drive Product Studio (1-Click)</div>
+              <div class="ops-item-desc">Multi-Site Publisher (B2B · Arutemika · D2C)</div>
+            </div>
+          </div>
+          <div class="ops-item" onclick="if(window.closeAllOpsMenus){window.closeAllOpsMenus();}else{document.getElementById('operationsDropdownMenu').style.display='none';} openGate('expert');">
+            <div class="ops-item-icon" style="background:rgba(212,175,55,0.2);color:#D4AF37;">
+              <svg viewBox="0 0 24 24" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
+            <div class="ops-item-content">
+              <div class="ops-item-name" style="color:#D4AF37;font-weight:800;">⚡ Expert OS Terminal</div>
+              <div class="ops-item-desc">Unlock Full Developer &amp; Operator Suite (PIN: 1981)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <button class="tbar-btn voice-btn" id="topbar-voice-btn" onclick="(window.VoiceEngine?.toggle ? window.VoiceEngine.toggle() : null)" title="Voice Command (Say 'Quick Sale' or 'Search')">
+      <svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" fill="currentColor"/><path d="M19 10v2a7 7 0 01-14 0v-2H3v2a9 9 0 008 8.94V23h2v-2.06A9 9 0 0021 12v-2h-2z" fill="currentColor"/></svg>
+      <div class="voice-pulse-ring"></div>
+    </button>
+
+    <!-- Quick 1-Click Dark Mode Toggle Button in Header -->
+    <button class="tbar-btn theme-toggle-btn" id="topbar-theme-btn" onclick="window.NexTheme?.toggle ? window.NexTheme.toggle() : null" title="Toggle Dark / Light Mode" aria-pressed="false">
+      <div class="theme-btn-icon">
+        <svg viewBox="0 0 24 24" style="width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </div>
+    </button>
+
+    <!-- Non-Destructive OS Version Switcher [Classic OS | Cockpit OS] -->
+    <div class="os-version-pill" id="osVersionToggle" role="group" aria-label="Workspace View Mode">
+      <button type="button" class="os-version-btn active" id="osVerClassicBtn" onclick="window.setOsVersion && window.setOsVersion('classic')">Classic OS</button>
+      <button type="button" class="os-version-btn" id="osVerCockpitBtn" onclick="window.setOsVersion && window.setOsVersion('cockpit')">Cockpit OS</button>
+    </div>
+
+    <!-- Top-Right User Account Menu -->
+    <div class="user-account-menu-wrap" id="userAccountMenuWrap">
+      <button class="user-account-menu-btn" id="userAccountBtn" onclick="window.toggleUserAccountDropdown ? window.toggleUserAccountDropdown(event) : (window.openAccountProfileModal ? window.openAccountProfileModal() : null)" title="User Account &amp; System Settings" aria-haspopup="true" aria-expanded="false">
+        <div class="user-avatar-monogram" id="topbarUserAvatar">MA</div>
+        <div class="user-account-meta">
+          <span class="user-account-name" id="topbarUserName">Merchant Admin</span>
+          <span class="user-account-role mode-badge" id="modeTag">Nexus Operator</span>
+        </div>
+        <svg viewBox="0 0 24 24" class="user-menu-chev" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;"><path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+
+      <!-- Dropdown Menu -->
+      <div class="user-account-dropdown" id="userAccountDropdown" style="display:none;">
+        <div class="user-dropdown-inner">
+          <!-- User Profile Brief -->
+          <div class="user-dropdown-header">
+            <div class="user-dropdown-avatar" id="dropdownUserAvatar">MA</div>
+            <div class="user-dropdown-info">
+              <div class="user-dropdown-name" id="dropdownUserName">Merchant Admin</div>
+              <div class="user-dropdown-email" id="dropdownUserEmail">admin@handsandhead.com</div>
+              <div class="user-dropdown-status">
+                <span class="user-status-dot"></span>
+                <span id="dropdownUserStatus">Enterprise Verified</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="user-dropdown-divider"></div>
+
+          <!-- PERSISTENT DARK MODE TOGGLE (Featured) -->
+          <div class="user-dropdown-theme-card" onclick="window.NexTheme?.toggle ? window.NexTheme.toggle() : null" title="Click to toggle theme">
+            <div class="theme-card-left">
+              <div class="theme-icon-orb" id="dropdownThemeOrb">
+                <svg viewBox="0 0 24 24" class="theme-moon-icon" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              </div>
+              <div class="theme-card-text">
+                <div class="theme-card-title">Dark Mode</div>
+                <div class="theme-card-subtitle">Global Tailwind &amp; CSS variables</div>
+              </div>
+            </div>
+            <div class="theme-card-right" onclick="event.stopPropagation()">
+              <span class="theme-toggle-badge light-active" id="dropdownThemeBadge">LIGHT</span>
+              <label class="theme-switch" title="Toggle Dark/Light Mode">
+                <input type="checkbox" id="userMenuThemeToggle" class="theme-toggle-input" onchange="window.NexTheme?.setTheme ? window.NexTheme.setTheme(this.checked ? 'dark' : 'light') : null" />
+                <span class="theme-slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="user-dropdown-divider"></div>
+
+          <!-- Menu Navigation Links -->
+          <div class="user-dropdown-menu-list">
+            <div class="user-dropdown-item" onclick="if(window.closeAllUserMenus){window.closeAllUserMenus();} window.openAccountProfileModal ? window.openAccountProfileModal() : null;">
+              <div class="user-dropdown-item-icon" style="background:rgba(255,91,53,0.12);color:var(--coral);">
+                <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              </div>
+              <div class="user-dropdown-item-info">
+                <div class="user-dropdown-item-title">Account &amp; Workspace</div>
+                <div class="user-dropdown-item-desc">Profile, store currency &amp; operator PIN</div>
+              </div>
+            </div>
+
+            <div class="user-dropdown-item" onclick="if(window.closeAllUserMenus){window.closeAllUserMenus();} openGate('expert');">
+              <div class="user-dropdown-item-icon" style="background:rgba(212,175,55,0.15);color:var(--gold);">
+                <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              </div>
+              <div class="user-dropdown-item-info">
+                <div class="user-dropdown-item-title">Operator OS Terminal</div>
+                <div class="user-dropdown-item-desc">Switch terminal role (Expert / Production / Lite)</div>
+              </div>
+            </div>
+
+            <div class="user-dropdown-item" onclick="if(window.closeAllUserMenus){window.closeAllUserMenus();} if(window.openAuthModal){window.openAuthModal('login');}">
+              <div class="user-dropdown-item-icon" style="background:rgba(59,130,246,0.12);color:var(--info);">
+                <svg viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+              </div>
+              <div class="user-dropdown-item-info">
+                <div class="user-dropdown-item-title">Switch Account / Sign In</div>
+                <div class="user-dropdown-item-desc">Google OAuth or Merchant credentials</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="user-dropdown-divider"></div>
+
+          <!-- Sign Out Session -->
+          <div class="user-dropdown-footer">
+            <button class="user-dropdown-signout" onclick="if(window.closeAllUserMenus){window.closeAllUserMenus();} if(window.submitSignOut){window.submitSignOut();}">
+              <svg viewBox="0 0 24 24" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              <span>Sign Out Session</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button class="tbar-btn" onclick="openAiChat()" style="position:relative;" title="The Gemini AI">
+      <svg viewBox="0 0 24 24"><path d="M12 2l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+      <div class="notif-dot" id="aiDot" style="display:none;"></div>
+    </button>
+  </div>
+</div>
+
+<div class="body" id="body"></div>
+<div class="tabbar" id="tabbar"></div>
+
+<div class="scrim" id="scrim" onclick="closeSheet()"></div>
+<div class="sheet" id="sheet"></div>
+<div class="scrim" id="drawerScrim" onclick="closeDrawer()"></div>
+
+<div class="drawer" id="drawer">
+  <div class="drawer-header">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <div class="drawer-header-label">H&amp;H Nexus · Command</div>
+        <div class="drawer-header-title">HANDS &amp; HEAD</div>
+      </div>
+      <button class="drawer-close-btn" onclick="closeDrawer()" title="Close Menu">
+        <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="drawer-search-wrap">
+    <svg class="drawer-search-ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" fill="none"/><path d="M21 21l-4.3-4.3" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+    <input type="text" id="drawerSearchInput" class="drawer-search-input" placeholder="Search portals, apps, tools…" oninput="window.filterDrawerNav(this.value)"/>
+    <button class="drawer-search-clear" id="drawerSearchClear" onclick="window.clearDrawerSearch()" title="Clear Search">✕</button>
+  </div>
+  <!-- Visual Quick-Jump Category Toolbar -->
+  <div class="drawer-quick-jump" id="drawerQuickJump"></div>
+  <nav class="drawer-nav" id="drawerNav"></nav>
+  <div class="drawer-footer">
+    <button class="tb-qsale" onclick="closeDrawer(); openQuickSale();">⚡ Quick Sale</button>
+  </div>
+</div>
+
+<div class="scrim" id="gateScrim" style="z-index:69;" onclick="closeGate()"></div>
+<div class="gate" id="gate" style="background:#0d0d0c;border:1px solid rgba(212,175,55,0.25);box-shadow:0 25px 50px -12px rgba(0,0,0,0.85);max-width:380px;">
+  <div class="gate-icon" style="background:rgba(212,175,55,0.1);color:#d4af37;">
+    <svg viewBox="0 0 24 24">
+      <rect x="5" y="11" width="14" height="10" rx="2"/>
+      <path d="M8 11V7a4 4 0 018 0v4"/>
+      <circle cx="12" cy="16" r="1.5" fill="currentColor" stroke="none"/>
+    </svg>
+  </div>
+  <h3 style="color:#f5f5f4;font-family:var(--mono);letter-spacing:-0.5px;">Operator Access Control</h3>
+  <div class="gate-sub" style="color:#a8a29e;font-size:12px;">Base Operator PIN: 1981 · Production PIN: 2024</div>
+  <div class="gate-role-hint" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);color:#d4af37;font-family:var(--mono);">
+    Role: Nexus Operator (PIN: 1981)
+  </div>
+  
+  <input id="gatePin" type="password" inputmode="numeric" placeholder="••••" maxlength="4" autocomplete="off"
+    style="background:#141413;border:1px solid #27272a;color:#d4af37;font-family:var(--mono);letter-spacing:0.5em;font-size:20px;text-align:center;"
+    oninput="if(this.value.length === 4) tryGate()"
+    onkeydown="if(event.key==='Enter') tryGate()"/>
+
+  <div style="display:flex;gap:8px;margin-bottom:8px;">
+    <button class="btn btn-dark" onclick="closeGate()" style="flex:1;">Cancel</button>
+    <button class="btn btn-gold" onclick="tryGate()" style="flex:1;">Unlock with PIN →</button>
+  </div>
+  <button class="btn btn-gold" onclick="const p = document.getElementById('gatePin'); if(p){p.value='1981';} tryGate();" style="width:100%;margin-bottom:12px;background:linear-gradient(135deg, #D4AF37 0%, #AA771C 100%);color:#070A10;font-weight:800;border:none;box-shadow:0 0 14px rgba(212,175,55,0.4);cursor:pointer;">⚡ Quick Unlock Operator (PIN: 1981)</button>
+
+  <div style="display:flex;align-items:center;gap:8px;margin:10px 0 12px;">
+    <div style="flex:1;height:1px;background:#27272a;"></div>
+    <span style="font-size:10px;font-family:var(--mono);color:#71717a;">OR WHITELIST</span>
+    <div style="flex:1;height:1px;background:#27272a;"></div>
+  </div>
+
+  <button class="btn btn-dark" onclick="window.tryGateWithGoogle()" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border-color:#3f3f46;background:#18181b;">
+    <svg viewBox="0 0 24 24" style="width:16px;height:16px;flex-shrink:0;">
+      <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+      <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+      <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05"/>
+      <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335"/>
+    </svg>
+    <span>Sign in with Google (Authorized Whitelist)</span>
+  </button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Firebase SDK (compat) -->
+<script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-storage-compat.js"></script>
+
+<!-- Google Maps Configuration -->
+<script>
+  window.GOOGLE_MAPS_API_KEY = "AIzaSyB3bvvN_yt2qAuTSBzpjNbBfzOxwAvLIXg";
+</script>
+
+<!-- Firebase Foundation & Event Architecture -->
+<script>
+  window.FIREBASE_APPLET_CONFIG = {
+    projectId: "grounded-trail-1dtd0",
+    appId: "1:170252932635:web:7ca7fec34767fcb521cabe",
+    apiKey: "AIzaSyAU9sICCVDeZB8Ht-IirF_3vXLYb6Nap8k",
+    authDomain: "grounded-trail-1dtd0.firebaseapp.com",
+    firestoreDatabaseId: "ai-studio-nexos-1c2cf9c3-6e2f-4734-91f7-5d4353af2059",
+    storageBucket: "grounded-trail-1dtd0.firebasestorage.app",
+    messagingSenderId: "170252932635",
+    oAuthClientId: "170252932635-plenuemlpkfq6svh3pmua5rov1505kk3.apps.googleusercontent.com"
+  };
+</script>
+<script src="js/qrcode-generator.js?v=4.3.0"></script>
+<script src="js/firebase-events.js?v=4.3.0"></script>
+<script src="js/firebase-config.js?v=4.4.0"></script>
+<script src="js/firebase-auth.js?v=4.3.0"></script>
+<script src="js/firebase-products.js?v=4.3.0"></script>
+<script src="js/seed-customers.js?v=4.5.0"></script>
+<script src="js/firebase-customers.js?v=4.5.0"></script>
+<script src="js/firebase-orders.js?v=4.3.0"></script>
+<script src="js/firebase-accounting.js?v=4.3.0"></script>
+<script src="js/firebase-social.js?v=4.3.0"></script>
+<script src="js/firebase-custom-apps.js?v=4.3.0"></script>
+<script src="js/firebase-shopify-suite.js?v=4.3.0"></script>
+
+<!-- SheetJS for Client-Side Excel & CSV Parsing -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<!-- Client-Side High-Res PDF Engine & Invoice Module -->
+<script src="js/html2pdf.bundle.min.js"></script>
+<script src="js/invoice-engine.js?v=4.5.0"></script>
+
+<script src="js/storage-adapter.js?v=4.4.0"></script>
+<script src="js/fast-order-engine.js?v=4.4.0"></script>
+<script src="js/bulk-import-engine.js?v=4.4.0"></script>
+<script src="js/ai-product-assistant.js?v=4.4.0"></script>
+<script src="js/master-showcase.js?v=4.4.0"></script>
+<script src="js/admin-control-center.js?v=4.4.0"></script>
+<script src="js/whatsapp-campaign-studio.js?v=4.8.0"></script>
+
+<script src="js/api.js?v=4.4.0"></script>
+<script src="js/camera.js?v=4.4.0"></script>
+<script src="js/voice.js?v=4.4.0"></script>
+<script src="js/dashboard-engine.js?v=4.4.0"></script>
+<script src="js/app.js?v=5.3.0"></script>
+<script src="js/modules.js?v=5.2.0"></script>
+<script src="js/firebase-modules-patch.js?v=5.2.0"></script>
+
+<!-- React Engine Root & Brutalist Cockpit Bundle -->
+<div id="react-app-root"></div>
+<script src="js/react-app.bundle.js?v=6.1.0"></script>
+
+<script>
+/* ── Self-Healing Boot Watchdog (Blank-Screen Guard for admin.handsandhead.com) ── */
+(function() {
+  function clearStaleCaches() {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function(regs) {
+        regs.forEach(function(r) { r.unregister(); });
+      }).catch(function() {});
+    }
+    if (typeof caches !== 'undefined') {
+      caches.keys().then(function(keys) {
+        keys.forEach(function(k) { caches.delete(k); });
+      }).catch(function() {});
+    }
+  }
+
+  function showEmergencyShell(bodyEl, reason) {
+    document.documentElement.classList.remove('cockpit-active');
+    document.body.classList.remove('cockpit-active', 'has-react-overlay');
+    var rootEl = document.getElementById('react-app-root');
+    if (rootEl) rootEl.style.display = 'none';
+    var failedUrls = Array.isArray(window.__NEXOS_ASSET_ERRORS__) ? window.__NEXOS_ASSET_ERRORS__ : [];
+    var failedHtml = failedUrls.length
+      ? '<div style="margin:12px 0 16px;padding:10px 12px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid #334155;font-family:monospace;font-size:11px;color:#FCA5A5;max-height:110px;overflow:auto;">' +
+          '<div style="font-weight:700;margin-bottom:4px;">Failed static assets (' + failedUrls.length + '):</div>' +
+          failedUrls.slice(0, 6).map(function(u) { return '<div style="word-break:break-all;">• ' + String(u).replace(/</g, '&lt;') + '</div>'; }).join('') +
+        '</div>'
+      : '';
+    if (bodyEl && bodyEl.childElementCount === 0) {
+      bodyEl.innerHTML =
+        '<div style="max-width:600px;margin:48px auto;padding:24px;border-radius:16px;background:rgba(17,24,39,0.94);border:1px solid rgba(248,113,113,0.45);color:#F8FAFC;font-family:system-ui,sans-serif;">' +
+          '<div style="font-size:12px;font-weight:700;letter-spacing:0.08em;color:#F87171;margin-bottom:8px;">HANDS &amp; HEAD · NEXUS RECOVERY SHELL</div>' +
+          '<div style="font-size:16px;font-weight:700;margin-bottom:8px;">Terminal Assets Could Not Be Loaded</div>' +
+          '<div style="font-size:13px;color:#CBD5E1;margin-bottom:12px;">' + (reason || 'Required application scripts returned 404 or timed out from this host.') + '</div>' +
+          failedHtml +
+          '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
+            '<button type="button" onclick="if(window.render){window.render();}else{location.reload();}" style="padding:9px 14px;border-radius:8px;border:none;background:#FF5B35;color:#fff;font-weight:700;cursor:pointer;">Retry Dashboard</button>' +
+            '<button type="button" onclick="location.reload(true)" style="padding:9px 14px;border-radius:8px;border:1px solid #475569;background:#1E293B;color:#E2E8F0;font-weight:600;cursor:pointer;">Hard Reload</button>' +
+            '<a href="https://handsandhead.ai.studio/" style="padding:9px 14px;border-radius:8px;border:1px solid #10B981;background:rgba(16,185,129,0.14);color:#6EE7B7;font-weight:600;text-decoration:none;">Open Live Mirror ↗</a>' +
+          '</div>' +
+        '</div>';
+    }
+  }
+
+  setTimeout(function() {
+    try {
+      var osVer = 'classic';
+      try { osVer = localStorage.getItem('nx_os_version') === 'cockpit' ? 'cockpit' : 'classic'; } catch (e) {}
+      var bodyEl = document.getElementById('body');
+      var rootEl = document.getElementById('react-app-root');
+      var isOverlay = document.body.classList.contains('has-react-overlay');
+      var assetErrors = Array.isArray(window.__NEXOS_ASSET_ERRORS__) ? window.__NEXOS_ASSET_ERRORS__ : [];
+      var reactMounted = !!(rootEl && rootEl.childElementCount > 0 && (osVer === 'cockpit' || isOverlay));
+      var legacyMounted = !!(bodyEl && bodyEl.childElementCount > 0 && !document.body.classList.contains('cockpit-active'));
+
+      if (osVer === 'cockpit' && !reactMounted) {
+        console.warn('[BootWatchdog] Cockpit mode active but #react-app-root is empty — checking runtime.');
+        clearStaleCaches();
+        if (typeof window.mountApp === 'function') {
+          document.documentElement.classList.add('cockpit-active');
+          document.body.classList.add('cockpit-active');
+          if (rootEl) rootEl.style.display = 'block';
+          window.mountApp({ forceCockpit: true });
+          window.dispatchEvent(new CustomEvent('nexus:mount-cockpit'));
+        }
+
+        setTimeout(function() {
+          var mountedNow = !!(rootEl && rootEl.childElementCount > 0);
+          if (!mountedNow) {
+            console.warn('[BootWatchdog] Cockpit mount failed — falling back to Classic OS.');
+            try { localStorage.setItem('nx_os_version', 'classic'); } catch (e) {}
+            document.documentElement.classList.remove('cockpit-active');
+            document.body.classList.remove('cockpit-active', 'has-react-overlay');
+            if (rootEl) rootEl.style.display = 'none';
+            if (typeof window.render === 'function') window.render();
+            if (!(bodyEl && bodyEl.childElementCount > 0)) {
+              showEmergencyShell(
+                bodyEl,
+                assetErrors.length
+                  ? 'Static JS/CSS files failed to load from this domain (' + assetErrors.length + ' failed).'
+                  : 'Cockpit UI bundle did not mount; switched back to Classic OS.'
+              );
+            }
+          }
+        }, 600);
+        return;
+      }
+
+      if (osVer === 'classic' && !isOverlay && !legacyMounted) {
+        console.warn('[BootWatchdog] Blank Classic screen detected at 1500ms — triggering self-healing recovery.');
+        clearStaleCaches();
+        document.documentElement.classList.remove('cockpit-active');
+        document.body.classList.remove('cockpit-active');
+        if (rootEl) rootEl.style.display = 'none';
+        if (typeof window.render === 'function') window.render();
+        setTimeout(function() {
+          var stillEmpty = !(bodyEl && bodyEl.childElementCount > 0);
+          if (stillEmpty) {
+            showEmergencyShell(
+              bodyEl,
+              assetErrors.length
+                ? 'Static JS/CSS files failed to load from this domain (' + assetErrors.length + ' failed).'
+                : 'Dashboard content failed to mount automatically.'
+            );
+          }
+        }, 500);
+      }
+    } catch (e) {
+      console.error('[BootWatchdog] Recovery notice:', e);
+    }
+  }, 1500);
+})();
+</script>
+
+</body>
+</html>
+<!-- END OF FILE: index.html -->
