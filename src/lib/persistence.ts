@@ -12,7 +12,9 @@ import {
   Firestore,
   Unsubscribe
 } from 'firebase/firestore';
-import { db as sharedDb } from './firebase';
+import { db as sharedDb, firebaseConfig } from './firebase';
+
+export { firebaseConfig };
 
 export interface ProductRecord {
   id: string;
@@ -33,16 +35,6 @@ export interface CustomerRecord {
   name?: string;
   [key: string]: unknown;
 }
-
-export const firebaseConfig = {
-  apiKey: "AIzaSyAU9sICCVDeZB8Ht-IirF_3vXLYb6Nap8k",
-  authDomain: "grounded-trail-1dtd0.firebaseapp.com",
-  projectId: "grounded-trail-1dtd0",
-  storageBucket: "grounded-trail-1dtd0.firebasestorage.app",
-  messagingSenderId: "170252932635",
-  appId: "1:170252932635:web:7ca7fec34767fcb521cabe",
-  firestoreDatabaseId: "ai-studio-nexos-1c2cf9c3-6e2f-4734-91f7-5d4353af2059"
-};
 
 export const DEFAULT_OPERATOR_IDENTITY = {
   uid: "O1yL01adObRB0XfIcjzYZefQ3yg2",

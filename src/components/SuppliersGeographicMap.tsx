@@ -447,10 +447,26 @@ export const SuppliersGeographicMap: React.FC<SuppliersGeographicMapProps> = ({
   // Tile Layer Themes
   const [tileTheme, setTileTheme] = useState<'google' | 'google_sat' | 'voyager' | 'positron' | 'osm'>('google');
 
-  // Google Maps API Key
-  const googleMapsApiKey =
-    (typeof window !== 'undefined' && ((window as any).GOOGLE_MAPS_API_KEY || (window as any).VITE_GOOGLE_MAPS_API_KEY)) ||
-    'AIzaSyB3bvvN_yt2qAuTSBzpjNbBfzOxwAvLIXg';
+  // Google Maps API Key (resolved from window or /api/config/maps)
+  const [googleMapsApiKey, setGoogleMapsApiKey] = useState<string>(() =>
+    (typeof window !== 'undefined' && ((window as any).GOOGLE_MAPS_API_KEY || (window as any).VITE_GOOGLE_MAPS_API_KEY)) || ''
+  );
+
+  useEffect(() => {
+    if (googleMapsApiKey) return;
+    let cancelled = false;
+    fetch('/api/config/maps')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.apiKey) {
+          setGoogleMapsApiKey(String(data.apiKey));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [googleMapsApiKey]);
 
   // Center & Zoom state
   const [mapCenter, setMapCenter] = useState<[number, number]>([23.8103, 90.4125]);
@@ -737,7 +753,7 @@ export const SuppliersGeographicMap: React.FC<SuppliersGeographicMapProps> = ({
 
       {/* ── Map Viewport Container (Google Maps Platform & Leaflet Support) ── */}
       <div className="relative w-full h-[460px] sm:h-[520px] bg-slate-950">
-        {tileTheme.startsWith('google') ? (
+        {tileTheme.startsWith('google') && googleMapsApiKey ? (
           <APIProvider apiKey={googleMapsApiKey}>
             <GoogleMap
               center={{ lat: mapCenter[0], lng: mapCenter[1] }}

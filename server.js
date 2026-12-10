@@ -5215,7 +5215,7 @@ app.get('/bundles/latest-catalog.bundle', (req, res) => {
 
 // GET /api/config/maps - Google Maps API Key configuration endpoint
 app.get('/api/config/maps', (req, res) => {
-  const apiKey = process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || "AIzaSyB3bvvN_yt2qAuTSBzpjNbBfzOxwAvLIXg";
+  const apiKey = process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || "";
   res.json({ ok: true, apiKey });
 });
 
