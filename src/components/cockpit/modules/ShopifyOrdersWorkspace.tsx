@@ -31,6 +31,8 @@ import {
 import { Orders } from '../../BuyerDashboard/Orders';
 import { CockpitDrawerPayload } from '../CockpitActionDrawer';
 import { OrderDetailDrawer } from './OrderDetailDrawer';
+import { OrdersStudioWorkspace } from '../../../cockpit-os/components/orders/OrdersStudioWorkspace';
+import { useCockpitStore } from '../../../cockpit-os/store/useCockpitStore';
 
 export interface ShopifyOrdersWorkspaceProps {
   subTab: OrdersSubTab;
@@ -72,6 +74,27 @@ export const ShopifyOrdersWorkspace: React.FC<ShopifyOrdersWorkspaceProps> = ({
 
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [legacyOrdersMode, setLegacyOrdersMode] = useState(false);
+
+  const storeActiveBrand = useCockpitStore((s) => s.activeBrand);
+  const storeOrders = useCockpitStore((s) => s.orders);
+  const storeDrafts = useCockpitStore((s) => s.draftOrders);
+  const scopedStoreOrdersCount = useMemo(
+    () =>
+      storeActiveBrand === 'ALL'
+        ? storeOrders.length
+        : storeOrders.filter((o) => o.brandId === storeActiveBrand).length,
+    [storeActiveBrand, storeOrders]
+  );
+  const scopedStoreDraftsCount = useMemo(
+    () =>
+      storeActiveBrand === 'ALL'
+        ? storeDrafts.length
+        : storeDrafts.filter((d) => d.brandId === storeActiveBrand).length,
+    [storeActiveBrand, storeDrafts]
+  );
+
+  const [toast, setToast] = useState<string | null>(null);
 
   const firstProd = adminState.products[0];
   const [newOrderForm, setNewOrderForm] = useState({
@@ -106,8 +129,6 @@ export const ShopifyOrdersWorkspace: React.FC<ShopifyOrdersWorkspaceProps> = ({
         ]
       : []
   );
-
-  const [toast, setToast] = useState<string | null>(null);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -489,8 +510,8 @@ export const ShopifyOrdersWorkspace: React.FC<ShopifyOrdersWorkspaceProps> = ({
           <div className="flex flex-wrap items-center gap-1 mt-2">
             {(
               [
-                ['orders', `Orders (${orders.length})`],
-                ['drafts', `Drafts (${adminState.draftOrders.length})`],
+                ['orders', `Orders (${scopedStoreOrdersCount || orders.length})`],
+                ['drafts', `Drafts (${scopedStoreDraftsCount || adminState.draftOrders.length})`],
                 ['abandoned', `Abandoned checkouts (${adminState.abandonedCheckouts.length})`],
                 ['legacy_ledger', 'Settlement Ledger'],
               ] as const
@@ -512,37 +533,50 @@ export const ShopifyOrdersWorkspace: React.FC<ShopifyOrdersWorkspaceProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => exportCsv(false)}
-            className="shopify-btn-secondary px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenLogistics}
-            className="shopify-btn-outline px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Truck className="w-3.5 h-3.5" />
-            <span>Courier Slips &amp; COD</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => (window as any).openQuickSale?.()}
-            className="shopify-btn-outline px-3.5 py-2 text-xs cursor-pointer"
-          >
-            Quick Sale POS
-          </button>
-          <button
-            type="button"
-            onClick={() => setCreateModalOpen(true)}
-            className="shopify-btn-primary px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create order</span>
-          </button>
+          {(subTab === 'orders' || subTab === 'drafts') && (
+            <button
+              type="button"
+              onClick={() => setLegacyOrdersMode((v) => !v)}
+              className="shopify-btn-outline px-3 py-2 text-xs font-semibold text-[#008060] cursor-pointer"
+            >
+              {legacyOrdersMode ? 'Switch to Cockpit OS Studio' : 'Legacy Single-Site View'}
+            </button>
+          )}
+          {((subTab !== 'orders' && subTab !== 'drafts') || legacyOrdersMode) && (
+            <>
+              <button
+                type="button"
+                onClick={() => exportCsv(false)}
+                className="shopify-btn-secondary px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenLogistics}
+                className="shopify-btn-outline px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Truck className="w-3.5 h-3.5" />
+                <span>Courier Slips &amp; COD</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => (window as any).openQuickSale?.()}
+                className="shopify-btn-outline px-3.5 py-2 text-xs cursor-pointer"
+              >
+                Quick Sale POS
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreateModalOpen(true)}
+                className="shopify-btn-primary px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create order</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -558,7 +592,13 @@ export const ShopifyOrdersWorkspace: React.FC<ShopifyOrdersWorkspaceProps> = ({
         </div>
       )}
 
-      {subTab === 'legacy_ledger' ? (
+      {!legacyOrdersMode && (subTab === 'orders' || subTab === 'drafts') ? (
+        <OrdersStudioWorkspace
+          mode={subTab}
+          onOpenLogistics={onOpenLogistics}
+          onChangeMode={(m) => onChangeSubTab(m)}
+        />
+      ) : subTab === 'legacy_ledger' ? (
         <div className="bg-[#0a0a0a] rounded-xl p-4 border border-[#242424]">
           <Orders />
         </div>

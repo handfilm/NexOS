@@ -54,6 +54,7 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
   const setActiveBrand = useCockpitStore((s) => s.setActiveBrand);
   const setSidekickDrawerOpen = useCockpitStore((s) => s.setSidekickDrawerOpen);
   const setSelectedProductId = useCockpitStore((s) => s.setSelectedProductId);
+  const setSelectedOrderId = useCockpitStore((s) => s.setSelectedOrderId);
 
   useEffect(() => {
     if (!open) {
@@ -257,7 +258,10 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
         group: 'ORDER',
         label: `${o.orderNumber} · ${o.buyerCompany || o.buyerName}`,
         hint: `৳${o.totalBdt.toLocaleString()} · ${o.financialStatus} · ${o.fulfillmentStatus} · ${o.incoterms}`,
-        run: () => onNavigateModule('ORDERS'),
+        run: () => {
+          setSelectedOrderId(o.id);
+          onNavigateModule('ORDERS');
+        },
       }));
 
     const matchedStoreBuyers: PaletteEntry[] = (
@@ -308,6 +312,7 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
     setActiveBrand,
     setSidekickDrawerOpen,
     setSelectedProductId,
+    setSelectedOrderId,
     storeProducts,
     storeOrders,
     storeBuyers,

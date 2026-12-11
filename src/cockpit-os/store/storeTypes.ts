@@ -117,7 +117,9 @@ export interface CatalogSlice {
 export interface OrdersSlice {
   orders: CockpitOrder[];
   draftOrders: CockpitDraftOrder[];
+  selectedOrderId: string | null;
 
+  setSelectedOrderId: (orderId: string | null) => void;
   updateOrderOptimistic: (
     orderId: string,
     expectedVersion: number,
@@ -125,12 +127,40 @@ export interface OrdersSlice {
     timelineMessage?: string,
     timelineKind?: 'created' | 'payment' | 'fulfillment' | 'sla' | 'refund' | 'note'
   ) => ConcurrencyResult<CockpitOrder>;
+  captureOrderPayment: (
+    orderId: string,
+    expectedVersion: number,
+    amountBdt?: number
+  ) => ConcurrencyResult<CockpitOrder>;
+  refundOrder: (params: {
+    orderId: string;
+    expectedVersion: number;
+    amountBdt: number;
+    reason: string;
+    restockLocation?: CockpitLocation;
+  }) => ConcurrencyResult<CockpitOrder>;
+  fulfillOrderLines: (params: {
+    orderId: string;
+    expectedVersion: number;
+    lineQuantities: Record<string, number>;
+    location: CockpitLocation;
+    carrier: string;
+    trackingNumber: string;
+    markDelivered?: boolean;
+  }) => ConcurrencyResult<CockpitOrder>;
   bulkFulfillOrders: (orderIds: string[]) => number;
   bulkCaptureOrders: (orderIds: string[]) => number;
+  bulkTagOrders: (orderIds: string[], tag: string) => number;
   advanceOrderSlaStage: (
     orderId: string,
     stage: SlaCheckpoint['stage'],
-    expectedVersion: number
+    expectedVersion: number,
+    note?: string
+  ) => ConcurrencyResult<CockpitOrder>;
+  addOrderTimelineComment: (
+    orderId: string,
+    expectedVersion: number,
+    message: string
   ) => ConcurrencyResult<CockpitOrder>;
   upsertDraftOrder: (draft: CockpitDraftOrder) => void;
   convertDraftToOrder: (draftId: string) => ConcurrencyResult<CockpitOrder>;

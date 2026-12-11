@@ -20,10 +20,12 @@ type LedgerTab = 'products' | 'orders' | 'buyers' | 'audit';
 
 export interface HighScaleOperationsLedgerProps {
   onOpenProduct?: (productId: string) => void;
+  onOpenOrder?: (orderId: string) => void;
 }
 
 export const HighScaleOperationsLedger: React.FC<HighScaleOperationsLedgerProps> = ({
   onOpenProduct,
+  onOpenOrder,
 }) => {
   const [activeTab, setActiveTab] = useState<LedgerTab>('products');
   const [chainReport, setChainReport] = useState<string | null>(null);
@@ -697,6 +699,7 @@ export const HighScaleOperationsLedger: React.FC<HighScaleOperationsLedgerProps>
           filterChips={orderFilterChips}
           bulkActions={orderBulkActions}
           exportFilename={`nexos-orders-${activeBrand.toLowerCase()}.csv`}
+          onRowActivate={(o) => onOpenOrder?.(o.id)}
         />
       )}
 

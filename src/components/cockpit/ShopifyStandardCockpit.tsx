@@ -168,6 +168,7 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
   const storeOrders = useCockpitStore((s) => s.orders);
   const storeBuyers = useCockpitStore((s) => s.buyers);
   const setSelectedProductId = useCockpitStore((s) => s.setSelectedProductId);
+  const setSelectedOrderId = useCockpitStore((s) => s.setSelectedOrderId);
 
   useEffect(() => {
     void hydrateCockpitStore();
@@ -726,6 +727,10 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
                     setSelectedProductId(productId);
                     navigateModule('PRODUCTS', 'products');
                   }}
+                  onOpenOrder={(orderId) => {
+                    setSelectedOrderId(orderId);
+                    navigateModule('ORDERS', 'orders');
+                  }}
                 />
               </div>
             )}
@@ -934,7 +939,10 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
         products={products}
         onClose={() => setCmdPaletteOpen(false)}
         onNavigateModule={(mod) =>
-          navigateModule(mod, mod === 'PRODUCTS' ? 'products' : undefined)
+          navigateModule(
+            mod,
+            mod === 'PRODUCTS' ? 'products' : mod === 'ORDERS' ? 'orders' : undefined
+          )
         }
         onSelectPromoVertical={(v) => openDriveStudio(v)}
         onRunAgent={(agentId) => {
