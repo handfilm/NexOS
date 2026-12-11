@@ -5,6 +5,8 @@ import { PROMO_VERTICAL_TAGS, PromoVerticalTag } from '../seller-os/sellerOsType
 import { SWARM_AGENTS, SwarmAgentId } from './swarmAgentConfig';
 import { CustomerRecord, OrderRecord, ProductRecord } from '../../lib/persistence';
 import { CockpitDrawerPayload } from './CockpitActionDrawer';
+import { useCockpitStore } from '../../cockpit-os/store/useCockpitStore';
+import { BRAND_NAMESPACES } from '../../cockpit-os/types';
 
 export interface GlobalCommandPaletteProps {
   open: boolean;
@@ -22,7 +24,7 @@ export interface GlobalCommandPaletteProps {
 
 interface PaletteEntry {
   id: string;
-  group: 'CUSTOMER' | 'SUPPLIER' | 'ORDER' | 'PRODUCT' | 'AI SWARM' | 'MODULE' | 'ACTION';
+  group: 'BRAND' | 'CUSTOMER' | 'SUPPLIER' | 'ORDER' | 'PRODUCT' | 'AI SWARM' | 'MODULE' | 'ACTION';
   label: string;
   hint: string;
   run: () => void;
@@ -44,6 +46,14 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
   const [query, setQuery] = useState('');
   const [liveCustomers, setLiveCustomers] = useState<any[]>([]);
   const [liveSuppliers, setLiveSuppliers] = useState<any[]>([]);
+
+  const storeProducts = useCockpitStore((s) => s.products);
+  const storeOrders = useCockpitStore((s) => s.orders);
+  const storeBuyers = useCockpitStore((s) => s.buyers);
+  const activeBrand = useCockpitStore((s) => s.activeBrand);
+  const setActiveBrand = useCockpitStore((s) => s.setActiveBrand);
+  const setSidekickDrawerOpen = useCockpitStore((s) => s.setSidekickDrawerOpen);
+  const setSelectedProductId = useCockpitStore((s) => s.setSelectedProductId);
 
   useEffect(() => {
     if (!open) {
@@ -196,13 +206,128 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
       },
     ];
 
-    return [...swarmEntries, ...custEntries, ...supEntries, ...orderEntries, ...prodEntries, ...mods, ...actions];
-  }, [liveCustomers, liveSuppliers, customers, orders, products, onNavigateModule, onSelectPromoVertical, onRunAgent, onOpenDrawer, onOpenVault, onSwitchToClassic]);
+    const qLower = query.trim().toLowerCase();
+
+    const brandEntries: PaletteEntry[] = BRAND_NAMESPACES.map((b) => ({
+      id: `brand-${b.id}`,
+      group: 'BRAND',
+      label: `Switch Brand: ${b.label}${activeBrand === b.id ? ' (Active)' : ''}`,
+      hint: `${b.code} · ${b.domain}`,
+      run: () => setActiveBrand(b.id),
+    }));
+
+    // Live instant search across high-scale IndexedDB Zustand store (1,260+ variants, 2,040 orders, 520 buyers)
+    const matchedStoreProds: PaletteEntry[] = (
+      qLower
+        ? storeProducts.filter(
+            (p) =>
+              p.sku.toLowerCase().includes(qLower) ||
+              p.title.toLowerCase().includes(qLower) ||
+              p.wing.toLowerCase().includes(qLower) ||
+              p.variants.some((v) => v.sku.toLowerCase().includes(qLower))
+          )
+        : storeProducts
+    )
+      .slice(0, 8)
+      .map((p) => ({
+        id: `sp-${p.id}`,
+        group: 'PRODUCT',
+        label: `${p.sku} · ${p.title}`,
+        hint: `${p.brandId} · ${p.variants.length} variants · ${p.totalAvailable} avail · ৳${p.priceBdt.toLocaleString()}`,
+        run: () => {
+          setSelectedProductId(p.id);
+          onNavigateModule('PRODUCTS');
+        },
+      }));
+
+    const matchedStoreOrders: PaletteEntry[] = (
+      qLower
+        ? storeOrders.filter(
+            (o) =>
+              o.orderNumber.toLowerCase().includes(qLower) ||
+              o.buyerName.toLowerCase().includes(qLower) ||
+              o.buyerEmail.toLowerCase().includes(qLower) ||
+              (o.trackingNumber || '').toLowerCase().includes(qLower)
+          )
+        : storeOrders
+    )
+      .slice(0, 8)
+      .map((o) => ({
+        id: `so-${o.id}`,
+        group: 'ORDER',
+        label: `${o.orderNumber} · ${o.buyerCompany || o.buyerName}`,
+        hint: `৳${o.totalBdt.toLocaleString()} · ${o.financialStatus} · ${o.fulfillmentStatus} · ${o.incoterms}`,
+        run: () => onNavigateModule('ORDERS'),
+      }));
+
+    const matchedStoreBuyers: PaletteEntry[] = (
+      qLower
+        ? storeBuyers.filter(
+            (b) =>
+              b.name.toLowerCase().includes(qLower) ||
+              (b.companyName || '').toLowerCase().includes(qLower) ||
+              b.email.toLowerCase().includes(qLower) ||
+              b.country.toLowerCase().includes(qLower)
+          )
+        : storeBuyers
+    )
+      .slice(0, 6)
+      .map((b) => ({
+        id: `sb-${b.id}`,
+        group: 'CUSTOMER',
+        label: b.companyName ? `${b.companyName} (${b.name})` : b.name,
+        hint: `${b.buyerType} · ${b.city}, ${b.country} · ${b.ordersCount} orders · ৳${b.lifetimeSpendBdt.toLocaleString()}`,
+        run: () => onNavigateModule('CUSTOMERS'),
+      }));
+
+    const sidekickAction: PaletteEntry = {
+      id: 'act-sidekick-drawer',
+      group: 'ACTION',
+      label: 'Open Right-Side Sidekick Command Drawer',
+      hint: 'Inspect live KPIs, low stock, SLA bottlenecks & execute guarded batch actions',
+      run: () => setSidekickDrawerOpen(true),
+    };
+
+    return [
+      sidekickAction,
+      ...brandEntries,
+      ...matchedStoreProds,
+      ...matchedStoreOrders,
+      ...matchedStoreBuyers,
+      ...swarmEntries,
+      ...custEntries,
+      ...supEntries,
+      ...orderEntries,
+      ...prodEntries,
+      ...mods,
+      ...actions,
+    ];
+  }, [
+    query,
+    activeBrand,
+    setActiveBrand,
+    setSidekickDrawerOpen,
+    setSelectedProductId,
+    storeProducts,
+    storeOrders,
+    storeBuyers,
+    liveCustomers,
+    liveSuppliers,
+    customers,
+    orders,
+    products,
+    onNavigateModule,
+    onSelectPromoVertical,
+    onRunAgent,
+    onOpenDrawer,
+    onOpenVault,
+    onSwitchToClassic,
+  ]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return entries.slice(0, 18);
-    return entries.filter((e) => `${e.group} ${e.label} ${e.hint}`.toLowerCase().includes(q)).slice(0, 24);
+    if (!q) return entries.slice(0, 20);
+    return entries.filter((e) => `${e.group} ${e.label} ${e.hint}`.toLowerCase().includes(q)).slice(0, 28);
   }, [entries, query]);
 
   if (!open) return null;

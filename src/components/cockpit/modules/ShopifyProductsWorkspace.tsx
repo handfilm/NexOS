@@ -43,6 +43,8 @@ import { PromoVerticalTag } from '../../seller-os/sellerOsTypes';
 import { Product } from '../../../services/nexusApi';
 import { ProductEditorModal } from './ProductEditorModal';
 import { ProductCsvImportModal } from './ProductCsvImportModal';
+import { ProductsStudioWorkspace } from '../../../cockpit-os/components/products/ProductsStudioWorkspace';
+import { useCockpitStore } from '../../../cockpit-os/store/useCockpitStore';
 
 export interface ShopifyProductsWorkspaceProps {
   subTab: ProductsSubTab;
@@ -119,6 +121,17 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
   const [auditDrawerOpen, setAuditDrawerOpen] = useState(false);
   const [undoStack, setUndoStack] = useState<UndoSnapshot[]>([]);
   const [csvImportPayload, setCsvImportPayload] = useState<{ fileName: string; text: string } | null>(null);
+  const [legacyProductsMode, setLegacyProductsMode] = useState(false);
+
+  const storeActiveBrand = useCockpitStore((s) => s.activeBrand);
+  const storeProducts = useCockpitStore((s) => s.products);
+  const scopedStoreProductsCount = useMemo(
+    () =>
+      storeActiveBrand === 'ALL'
+        ? storeProducts.length
+        : storeProducts.filter((p) => p.brandId === storeActiveBrand).length,
+    [storeActiveBrand, storeProducts]
+  );
 
   const [inventoryLocFilter, setInventoryLocFilter] = useState<string>('ALL');
   const [inventorySearch, setInventorySearch] = useState('');
@@ -652,7 +665,7 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
           <div className="flex flex-wrap items-center gap-1 mt-2">
             {(
               [
-                ['products', 'All products'],
+                ['products', `All products (${scopedStoreProductsCount || normalizedProducts.length})`],
                 ['collections', `Collections (${adminState.collections.length})`],
                 ['inventory', 'Inventory'],
                 ['purchase_orders', `Purchase orders (${adminState.purchaseOrders.length})`],
@@ -677,7 +690,7 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {undoStack.length > 0 && (
+          {(subTab !== 'products' || legacyProductsMode) && undoStack.length > 0 && (
             <button
               type="button"
               onClick={handleUndo}
@@ -696,22 +709,26 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
             <History className="w-3.5 h-3.5" />
             <span>Audit log</span>
           </button>
-          <button
-            type="button"
-            onClick={() => handleExportCsv(false)}
-            className="shopify-btn-secondary px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => importInputRef.current?.click()}
-            className="shopify-btn-secondary px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Import CSV</span>
-          </button>
+          {(subTab !== 'products' || legacyProductsMode) && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleExportCsv(false)}
+                className="shopify-btn-secondary px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                className="shopify-btn-secondary px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Import CSV</span>
+              </button>
+            </>
+          )}
           <div className="relative">
             <button
               type="button"
@@ -722,7 +739,19 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
               <MoreHorizontal className="w-3.5 h-3.5" />
             </button>
             {showMoreMenu && (
-              <div className="absolute right-0 top-10 z-30 w-56 bg-white border border-[#E3E3E3] rounded-xl shadow-xl p-1.5 space-y-0.5 text-xs">
+              <div className="absolute right-0 top-10 z-30 w-60 bg-white border border-[#E3E3E3] rounded-xl shadow-xl p-1.5 space-y-0.5 text-xs">
+                {subTab === 'products' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLegacyProductsMode((v) => !v);
+                      setShowMoreMenu(false);
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#F5F5F5] font-semibold text-[#008060] cursor-pointer"
+                  >
+                    {legacyProductsMode ? 'Switch to Cockpit OS Studio' : 'Switch to Legacy Single-Site Catalog'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -768,37 +797,39 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
               </div>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              setEditingProd(
-                normalizeProductItem({
-                  id: `prod-${Date.now()}`,
-                  sku: `HH-${Math.floor(100 + Math.random() * 899)}`,
-                  title: '',
-                  status: 'Active',
-                  category: 'Leather Goods',
-                  vendor: 'HANDS & HEAD',
-                  priceBdt: 2600,
-                  costBdt: 1050,
-                  available: 40,
-                  committed: 0,
-                  onHand: 40,
-                  incoming: 0,
-                  location: WAREHOUSE_LOCATIONS[0],
-                  channels: 3,
-                  sales30d: 0,
-                  unitsSold30d: 0,
-                  image: STUDIO_IMAGES.wallet,
-                  tags: ['New'],
-                })
-              )
-            }
-            className="shopify-btn-primary px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add product</span>
-          </button>
+          {(subTab !== 'products' || legacyProductsMode) && (
+            <button
+              type="button"
+              onClick={() =>
+                setEditingProd(
+                  normalizeProductItem({
+                    id: `prod-${Date.now()}`,
+                    sku: `HH-${Math.floor(100 + Math.random() * 899)}`,
+                    title: '',
+                    status: 'Active',
+                    category: 'Leather Goods',
+                    vendor: 'HANDS & HEAD',
+                    priceBdt: 2600,
+                    costBdt: 1050,
+                    available: 40,
+                    committed: 0,
+                    onHand: 40,
+                    incoming: 0,
+                    location: WAREHOUSE_LOCATIONS[0],
+                    channels: 3,
+                    sales30d: 0,
+                    unitsSold30d: 0,
+                    image: STUDIO_IMAGES.wallet,
+                    tags: ['New'],
+                  })
+                )
+              }
+              className="shopify-btn-primary px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add product</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -823,8 +854,15 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
         </div>
       )}
 
-      {/* PRODUCTS TAB */}
-      {subTab === 'products' && (
+      {/* PRODUCTS TAB (Upgraded High-Scale Shopify-Parity+ Products Studio + Optional Legacy Toggle) */}
+      {subTab === 'products' && !legacyProductsMode && (
+        <ProductsStudioWorkspace
+          onOpenAssistant={onOpenAssistant}
+          onOpenTechPack={onOpenTechPack}
+        />
+      )}
+
+      {subTab === 'products' && legacyProductsMode && (
         <div className="space-y-4">
           <div className="shopify-card p-3.5 grid grid-cols-2 lg:grid-cols-5 gap-4">
             <div>

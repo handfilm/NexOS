@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { SettingsSubTab, openLegacyModuleFromCockpit } from '../shopifyCockpitConfig';
 import { AdminPersistedState, AdminSettingsState } from '../adminStateStore';
+import { StorageSeedPanel } from '../../../cockpit-os/components/StorageSeedPanel';
 
 export interface ShopifySettingsWorkspaceProps {
   subTab: SettingsSubTab;
@@ -429,50 +430,53 @@ export const ShopifySettingsWorkspace: React.FC<ShopifySettingsWorkspaceProps> =
           )}
 
           {subTab === 'engines' && (
-            <div className="shopify-card p-5 space-y-4">
-              <div>
-                <h2 className="text-sm font-bold text-[#303030]">Connected Nexus &amp; Classic OS Engines</h2>
-                <p className="text-xs text-[#616161]">
-                  Every specialized engine, workflow, and Classic OS module remains 100% wired and launchable in 1 click.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                {[
-                  { title: 'Classic Nexus OS', desc: 'Full legacy operational workspace', action: onSwitchToClassic },
-                  { title: 'Tech-Pack AI PO Engine', desc: 'Bill of materials & costing generator', action: onOpenTechPack },
-                  { title: 'Voice PO Ingestion', desc: 'Multilingual microphone order capture', action: onOpenVoice },
-                  { title: 'Gemini Product Assistant', desc: 'SKU copy, margin & buyer QA', action: onOpenAssistant },
-                  { title: 'Cloud R2 Backup Vault', desc: 'D1/IDB snapshot & mirror restore', action: () => onOpenVault('vault') },
-                  { title: '10-Clip Ad ROAS', desc: 'Campaign spend vs live D1 sales', action: () => onOpenVault('roas') },
-                  {
-                    title: 'Logistics & Settlement Hub',
-                    desc: 'Courier slips & COD reconciliation',
-                    action: () => openLegacyModuleFromCockpit('LogisticsSettlementHub', onSwitchToClassic),
-                  },
-                  {
-                    title: 'B2B Deal Engine',
-                    desc: '10-stage wholesale pipeline & quotes',
-                    action: () => openLegacyModuleFromCockpit('B2BDealEngine', onSwitchToClassic),
-                  },
-                  {
-                    title: 'WhatsApp Campaign Studio',
-                    desc: 'Bulk lookbook & buyer broadcast',
-                    action: () => (window as any).openWhatsAppCampaignStudio?.(),
-                  },
-                ].map((eng) => (
-                  <button
-                    key={eng.title}
-                    type="button"
-                    onClick={eng.action}
-                    className="p-3.5 rounded-xl border border-[#E3E3E3] bg-[#FAFAFA] hover:bg-white hover:border-[#303030] text-left flex items-start justify-between gap-2 cursor-pointer transition-colors"
-                  >
-                    <div>
-                      <div className="font-bold text-[#303030]">{eng.title}</div>
-                      <div className="text-[11px] text-[#616161] mt-0.5">{eng.desc}</div>
-                    </div>
-                    <ExternalLink className="w-3.5 h-3.5 text-[#008060] shrink-0 mt-0.5" />
-                  </button>
-                ))}
+            <div className="space-y-4">
+              <StorageSeedPanel />
+              <div className="shopify-card p-5 space-y-4">
+                <div>
+                  <h2 className="text-sm font-bold text-[#303030]">Connected Nexus &amp; Classic OS Engines</h2>
+                  <p className="text-xs text-[#616161]">
+                    Every specialized engine, workflow, and Classic OS module remains 100% wired and launchable in 1 click.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                  {[
+                    { title: 'Classic Nexus OS', desc: 'Full legacy operational workspace', action: onSwitchToClassic },
+                    { title: 'Tech-Pack AI PO Engine', desc: 'Bill of materials & costing generator', action: onOpenTechPack },
+                    { title: 'Voice PO Ingestion', desc: 'Multilingual microphone order capture', action: onOpenVoice },
+                    { title: 'Gemini Product Assistant', desc: 'SKU copy, margin & buyer QA', action: onOpenAssistant },
+                    { title: 'Cloud R2 Backup Vault', desc: 'D1/IDB snapshot & mirror restore', action: () => onOpenVault('vault') },
+                    { title: '10-Clip Ad ROAS', desc: 'Campaign spend vs live D1 sales', action: () => onOpenVault('roas') },
+                    {
+                      title: 'Logistics & Settlement Hub',
+                      desc: 'Courier slips & COD reconciliation',
+                      action: () => openLegacyModuleFromCockpit('LogisticsSettlementHub', onSwitchToClassic),
+                    },
+                    {
+                      title: 'B2B Deal Engine',
+                      desc: '10-stage wholesale pipeline & quotes',
+                      action: () => openLegacyModuleFromCockpit('B2BDealEngine', onSwitchToClassic),
+                    },
+                    {
+                      title: 'WhatsApp Campaign Studio',
+                      desc: 'Bulk lookbook & buyer broadcast',
+                      action: () => (window as any).openWhatsAppCampaignStudio?.(),
+                    },
+                  ].map((eng) => (
+                    <button
+                      key={eng.title}
+                      type="button"
+                      onClick={eng.action}
+                      className="p-3.5 rounded-xl border border-[#E3E3E3] bg-[#FAFAFA] hover:bg-white hover:border-[#303030] text-left flex items-start justify-between gap-2 cursor-pointer transition-colors"
+                    >
+                      <div>
+                        <div className="font-bold text-[#303030]">{eng.title}</div>
+                        <div className="text-[11px] text-[#616161] mt-0.5">{eng.desc}</div>
+                      </div>
+                      <ExternalLink className="w-3.5 h-3.5 text-[#008060] shrink-0 mt-0.5" />
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}

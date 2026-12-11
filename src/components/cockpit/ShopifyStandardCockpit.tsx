@@ -20,7 +20,14 @@ import {
   X,
   CheckCircle2,
   Share2,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
+import { useCockpitStore } from '../../cockpit-os/store/useCockpitStore';
+import { BrandSwitcher } from '../../cockpit-os/components/BrandSwitcher';
+import { UnsavedChangesBar } from '../../cockpit-os/components/UnsavedChangesBar';
+import { SidekickDrawer } from '../../cockpit-os/components/SidekickDrawer';
+import { HighScaleOperationsLedger } from '../../cockpit-os/components/HighScaleOperationsLedger';
 import {
   AnalyticsSubTab,
   CustomersSubTab,
@@ -150,6 +157,22 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
     setTimeout(() => setActionToast(null), 2600);
   };
 
+  const hydrateCockpitStore = useCockpitStore((s) => s.hydrate);
+  const activeBrand = useCockpitStore((s) => s.activeBrand);
+  const sidebarCollapsed = useCockpitStore((s) => s.sidebarCollapsed);
+  const toggleSidebarCollapsed = useCockpitStore((s) => s.toggleSidebarCollapsed);
+  const sidekickDrawerOpen = useCockpitStore((s) => s.sidekickDrawerOpen);
+  const toggleSidekickDrawer = useCockpitStore((s) => s.toggleSidekickDrawer);
+  const requestGuardedAction = useCockpitStore((s) => s.requestGuardedAction);
+  const storeProducts = useCockpitStore((s) => s.products);
+  const storeOrders = useCockpitStore((s) => s.orders);
+  const storeBuyers = useCockpitStore((s) => s.buyers);
+  const setSelectedProductId = useCockpitStore((s) => s.setSelectedProductId);
+
+  useEffect(() => {
+    void hydrateCockpitStore();
+  }, [hydrateCockpitStore]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -162,17 +185,19 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
   }, []);
 
   const navigateModule = (mod: ShopifyModuleId, subTab?: string) => {
-    setActiveMod(mod);
-    setMobileNavOpen(false);
-    if (subTab) {
-      if (mod === 'ORDERS') setOrdersSubTab(subTab as OrdersSubTab);
-      if (mod === 'PRODUCTS') setProductsSubTab(subTab as ProductsSubTab);
-      if (mod === 'CUSTOMERS') setCustomersSubTab(subTab as CustomersSubTab);
-      if (mod === 'GROWTH') setGrowthSubTab(subTab as GrowthSubTab);
-      if (mod === 'ANALYTICS') setAnalyticsSubTab(subTab as AnalyticsSubTab);
-      if (mod === 'ONLINE_STORE') setOnlineStoreSubTab(subTab as OnlineStoreSubTab);
-      if (mod === 'SETTINGS') setSettingsSubTab(subTab as SettingsSubTab);
-    }
+    requestGuardedAction(`Navigate to ${mod}`, () => {
+      setActiveMod(mod);
+      setMobileNavOpen(false);
+      if (subTab) {
+        if (mod === 'ORDERS') setOrdersSubTab(subTab as OrdersSubTab);
+        if (mod === 'PRODUCTS') setProductsSubTab(subTab as ProductsSubTab);
+        if (mod === 'CUSTOMERS') setCustomersSubTab(subTab as CustomersSubTab);
+        if (mod === 'GROWTH') setGrowthSubTab(subTab as GrowthSubTab);
+        if (mod === 'ANALYTICS') setAnalyticsSubTab(subTab as AnalyticsSubTab);
+        if (mod === 'ONLINE_STORE') setOnlineStoreSubTab(subTab as OnlineStoreSubTab);
+        if (mod === 'SETTINGS') setSettingsSubTab(subTab as SettingsSubTab);
+      }
+    });
   };
 
   const openDriveStudio = (vertical: PromoVerticalTag | 'ALL' = 'ALL') => {
@@ -351,25 +376,49 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
     return undefined;
   };
 
+  const scopedStoreOrders =
+    activeBrand === 'ALL' ? storeOrders : storeOrders.filter((o) => o.brandId === activeBrand);
+  const scopedStoreProducts =
+    activeBrand === 'ALL' ? storeProducts : storeProducts.filter((p) => p.brandId === activeBrand);
+  const scopedStoreBuyers =
+    activeBrand === 'ALL' ? storeBuyers : storeBuyers.filter((b) => b.brandId === activeBrand);
+
   const activeOrders = orders.filter((o) => String(o.status || '').toLowerCase() !== 'cancelled');
   const activeCatalogCount = adminState.products.filter((p) => p.status !== 'Archived').length;
 
+  const liveOrdersTotal = scopedStoreOrders.length > 0 ? scopedStoreOrders.length : activeOrders.length;
+  const liveProductsTotal =
+    scopedStoreProducts.length > 0
+      ? scopedStoreProducts.filter((p) => p.status !== 'Archived').length
+      : Math.max(activeCatalogCount, products.length);
+  const liveCustomersTotal =
+    scopedStoreBuyers.length > 0 ? scopedStoreBuyers.length : customers.length || 15286;
+
   const badgeCounts: Record<string, string> = {
-    orders: String(activeOrders.length),
-    products: String(Math.max(activeCatalogCount, products.length)),
-    customers: (customers.length || 15286).toLocaleString(),
+    orders: liveOrdersTotal.toLocaleString(),
+    products: liveProductsTotal.toLocaleString(),
+    customers: liveCustomersTotal.toLocaleString(),
     suppliers: '2,749',
     channels: '4',
   };
 
-  const unfulfilledCount = activeOrders.filter(
-    (o) => String(o.fulfillmentStatus || 'unfulfilled').toLowerCase() !== 'fulfilled'
-  ).length;
-  const unpaidCount = activeOrders.filter((o) => {
-    const pay = String(o.paymentStatus || 'unpaid').toLowerCase();
-    return pay !== 'paid' && pay !== 'refunded';
-  }).length;
-  const lowStockCount = adminState.products.filter((p) => p.status !== 'Archived' && p.available <= 20).length;
+  const unfulfilledCount =
+    scopedStoreOrders.length > 0
+      ? scopedStoreOrders.filter((o) => o.fulfillmentStatus === 'Unfulfilled').length
+      : activeOrders.filter(
+          (o) => String(o.fulfillmentStatus || 'unfulfilled').toLowerCase() !== 'fulfilled'
+        ).length;
+  const unpaidCount =
+    scopedStoreOrders.length > 0
+      ? scopedStoreOrders.filter((o) => o.financialStatus === 'Pending' || o.financialStatus === 'Authorized').length
+      : activeOrders.filter((o) => {
+          const pay = String(o.paymentStatus || 'unpaid').toLowerCase();
+          return pay !== 'paid' && pay !== 'refunded';
+        }).length;
+  const lowStockCount =
+    scopedStoreProducts.length > 0
+      ? scopedStoreProducts.filter((p) => p.status !== 'Archived' && p.totalAvailable <= 20).length
+      : adminState.products.filter((p) => p.status !== 'Archived' && p.available <= 20).length;
 
   const isFullscreenCustomizer = activeMod === 'ONLINE_STORE' && onlineStoreSubTab === 'customizer';
 
@@ -392,6 +441,15 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
 
           <button
             type="button"
+            onClick={toggleSidebarCollapsed}
+            title={sidebarCollapsed ? 'Expand navigation rail' : 'Collapse navigation rail'}
+            className="hidden md:flex w-8 h-8 rounded-lg hover:bg-white/10 items-center justify-center text-zinc-300 cursor-pointer shrink-0"
+          >
+            {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
             onClick={() => navigateModule('HOME')}
             className="flex items-center gap-2.5 cursor-pointer shrink-0"
           >
@@ -403,6 +461,8 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
               Hands &amp; Head
             </span>
           </button>
+
+          <BrandSwitcher />
         </div>
 
         {/* Center Global Search Pill */}
@@ -413,14 +473,14 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
         >
           <span className="flex items-center gap-2 truncate">
             <Search className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-            <span className="truncate">Search orders, customers, exporters, Sidekick...</span>
+            <span className="truncate">Search SKUs, orders, buyers, brands, Sidekick...</span>
           </span>
           <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-[#1A1A1A] text-[10px] font-mono text-zinc-300 border border-[#424242]">
             Ctrl K
           </kbd>
         </button>
 
-        {/* Right Controls: Toast / Bell / Sidekick / Classic Switcher / Owner */}
+        {/* Right Controls: Toast / Sidekick Drawer / Alerts / Classic Switcher / Owner */}
         <div className="flex items-center gap-2 relative">
           {actionToast && (
             <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#008060] text-white text-[11px] font-semibold">
@@ -431,11 +491,16 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
 
           <button
             type="button"
-            onClick={() => navigateModule('HOME')}
-            title="Sidekick Home"
-            className="w-8 h-8 rounded-lg hover:bg-[#303030] text-zinc-200 flex items-center justify-center cursor-pointer"
+            onClick={toggleSidekickDrawer}
+            title="Toggle Sidekick Drawer"
+            className={`h-8 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+              sidekickDrawerOpen
+                ? 'bg-[#95BF47] text-[#1A1A1A]'
+                : 'hover:bg-[#303030] text-zinc-200'
+            }`}
           >
-            <Sparkles className="w-4 h-4 text-[#95BF47]" />
+            <Sparkles className={`w-4 h-4 ${sidekickDrawerOpen ? 'text-[#1A1A1A]' : 'text-[#95BF47]'}`} />
+            <span className="hidden xl:inline">Sidekick</span>
           </button>
 
           <button
@@ -527,11 +592,13 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
       </header>
 
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
-        {/* Left Shopify Admin Navigation Rail */}
+        {/* Collapsible Left Shopify Admin Navigation Rail */}
         <aside
           className={`${
             mobileNavOpen ? 'fixed inset-y-14 left-0 z-40 flex' : 'hidden md:flex'
-          } w-60 shrink-0 bg-[#EBEBEB] border-r border-[#DCDCDC] flex-col justify-between overflow-y-auto py-3 px-2.5`}
+          } ${
+            sidebarCollapsed ? 'w-16 px-1.5' : 'w-60 px-2.5'
+          } shrink-0 bg-[#EBEBEB] border-r border-[#DCDCDC] flex-col justify-between overflow-y-auto py-3 transition-all duration-150`}
         >
           <nav className="space-y-0.5">
             {topNavItems.map((item) => {
@@ -542,8 +609,11 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
                 <div key={item.id}>
                   <button
                     type="button"
+                    title={sidebarCollapsed ? `${item.label}${badge ? ` (${badge})` : ''}` : undefined}
                     onClick={() => navigateModule(item.id)}
-                    className={`w-full px-2.5 py-1.5 rounded-lg text-[13px] flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                    className={`w-full ${
+                      sidebarCollapsed ? 'px-2 justify-center' : 'px-2.5 justify-between'
+                    } py-1.5 rounded-lg text-[13px] flex items-center gap-2 cursor-pointer transition-colors ${
                       active
                         ? 'bg-white text-[#1A1A1A] font-semibold shadow-xs'
                         : 'text-[#4A4A4A] hover:bg-[#E1E1E1] hover:text-[#1A1A1A] font-medium'
@@ -551,16 +621,16 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
                       <span className={active ? 'text-[#1A1A1A]' : 'text-[#616161]'}>{ICONS[item.id]}</span>
-                      <span className="truncate">{item.label}</span>
+                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                     </span>
-                    {badge && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-[#DCDCDC] text-[#303030] text-[10px] font-semibold tabular-nums shrink-0">
+                    {!sidebarCollapsed && badge && (
+                      <span className="text-[11px] font-semibold text-[#525252] tabular-nums shrink-0">
                         {badge}
                       </span>
                     )}
                   </button>
 
-                  {active && item.subItems && item.subItems.length > 0 && (
+                  {!sidebarCollapsed && active && item.subItems && item.subItems.length > 0 && (
                     <div className="ml-6 pl-2.5 border-l border-[#D4D4D4] my-1 space-y-0.5">
                       {item.subItems.map((sub) => {
                         const subActive = currentSub === sub.id;
@@ -592,17 +662,20 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
               <div>
                 <button
                   type="button"
+                  title={sidebarCollapsed ? 'Settings' : undefined}
                   onClick={() => navigateModule('SETTINGS')}
-                  className={`w-full px-2.5 py-1.5 rounded-lg text-[13px] flex items-center gap-2.5 cursor-pointer ${
+                  className={`w-full ${
+                    sidebarCollapsed ? 'px-2 justify-center' : 'px-2.5'
+                  } py-1.5 rounded-lg text-[13px] flex items-center gap-2.5 cursor-pointer ${
                     activeMod === 'SETTINGS'
                       ? 'bg-white text-[#1A1A1A] font-semibold shadow-xs'
                       : 'text-[#4A4A4A] hover:bg-[#E1E1E1] font-medium'
                   }`}
                 >
-                  <Settings className="w-4 h-4 text-[#616161]" />
-                  <span>Settings</span>
+                  <Settings className="w-4 h-4 text-[#616161] shrink-0" />
+                  {!sidebarCollapsed && <span>Settings</span>}
                 </button>
-                {activeMod === 'SETTINGS' && settingsNavItem.subItems && (
+                {!sidebarCollapsed && activeMod === 'SETTINGS' && settingsNavItem.subItems && (
                   <div className="ml-6 pl-2.5 border-l border-[#D4D4D4] my-1 space-y-0.5">
                     {settingsNavItem.subItems.map((sub) => (
                       <button
@@ -634,18 +707,27 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
 
         {/* Main Workspace Canvas */}
         <main className="flex-1 min-w-0 overflow-y-auto bg-[#F1F1F1]">
+          <UnsavedChangesBar />
           <div className="p-4 sm:p-6 pb-16 max-w-[1440px] mx-auto">
             {activeMod === 'HOME' && (
-              <ShopifyHomeView
-                orders={orders}
-                customersCount={customers.length || 15286}
-                adminState={adminState}
-                recents={recents}
-                onPushRecent={(p) => setRecents((prev) => [p, ...prev.filter((x) => x !== p)].slice(0, 8))}
-                onNavigate={navigateModule}
-                onExecuteSidekickAction={(act) => void handleExecuteSidekickAction(act)}
-                onOpenVoice={onOpenVoice}
-              />
+              <div className="space-y-8">
+                <ShopifyHomeView
+                  orders={orders}
+                  customersCount={customers.length || 15286}
+                  adminState={adminState}
+                  recents={recents}
+                  onPushRecent={(p) => setRecents((prev) => [p, ...prev.filter((x) => x !== p)].slice(0, 8))}
+                  onNavigate={navigateModule}
+                  onExecuteSidekickAction={(act) => void handleExecuteSidekickAction(act)}
+                  onOpenVoice={onOpenVoice}
+                />
+                <HighScaleOperationsLedger
+                  onOpenProduct={(productId) => {
+                    setSelectedProductId(productId);
+                    navigateModule('PRODUCTS', 'products');
+                  }}
+                />
+              </div>
             )}
 
             {activeMod === 'ORDERS' && (
@@ -819,8 +901,8 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
               />
             )}
 
-            {/* Persistent Docked Sidekick Bar across sub-views */}
-            {activeMod !== 'HOME' && !isFullscreenCustomizer && (
+            {/* Persistent Docked Sidekick Bar across sub-views when right drawer is closed */}
+            {activeMod !== 'HOME' && !isFullscreenCustomizer && !sidekickDrawerOpen && (
               <DockableSidekickBar
                 orders={orders}
                 customersCount={customers.length || 15286}
@@ -833,6 +915,9 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
             )}
           </div>
         </main>
+
+        {/* Right-Side State-Aware Sidekick Drawer */}
+        <SidekickDrawer activeMod={activeMod} onNavigate={navigateModule} />
       </div>
 
       <CockpitActionDrawer
@@ -848,7 +933,9 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
         orders={orders}
         products={products}
         onClose={() => setCmdPaletteOpen(false)}
-        onNavigateModule={(mod) => navigateModule(mod)}
+        onNavigateModule={(mod) =>
+          navigateModule(mod, mod === 'PRODUCTS' ? 'products' : undefined)
+        }
         onSelectPromoVertical={(v) => openDriveStudio(v)}
         onRunAgent={(agentId) => {
           navigateModule('AGENTIC');
