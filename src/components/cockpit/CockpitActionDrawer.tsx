@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, ExternalLink, Truck, Send, Rocket, CheckCircle2, FileText } from 'lucide-react';
 import { CHANNEL_STOREFRONTS, openLegacyModuleFromCockpit } from './shopifyCockpitConfig';
 import { ProformaQuotePanel } from './ProformaQuotePanel';
-import { OrderRecord, saveOrder } from '../../lib/persistence';
+import { OrderRecord, createOrderTimelineEvent, saveOrder } from '../../lib/persistence';
 
 export type CockpitDrawerPayload =
   | { kind: 'finance'; section: 'cod' | 'erp' | 'analytics'; title: string }
@@ -140,7 +140,27 @@ export const CockpitActionDrawer: React.FC<CockpitActionDrawerProps> = ({
   const updateOrderState = async (status: string, fulfillmentStatus: string) => {
     if (payload.kind !== 'order') return;
     setBusy(true);
-    await saveOrder({ ...payload.order, status, fulfillmentStatus, updatedAt: new Date().toISOString() });
+    const nextRev = (Number((payload.order as any)._rev) || 1) + 1;
+    const evt = createOrderTimelineEvent(
+      (payload.order as any).timeline,
+      'fulfillment',
+      `Order transitioned to ${status.toUpperCase()} / ${fulfillmentStatus.toUpperCase()} via Terminal`,
+      'Command Terminal',
+      { rev: nextRev }
+    );
+    const updatedOrder = {
+      ...payload.order,
+      status,
+      fulfillmentStatus,
+      _rev: nextRev,
+      updatedAt: new Date().toISOString(),
+      timeline: [
+        ...(Array.isArray((payload.order as any).timeline) ? (payload.order as any).timeline : []),
+        evt,
+      ],
+    };
+    window.dispatchEvent(new CustomEvent('nexus:save-order', { detail: updatedOrder }));
+    await saveOrder(updatedOrder as any);
     setStatusMsg(`Order marked ${status.toUpperCase()} / ${fulfillmentStatus.toUpperCase()}.`);
     setBusy(false);
   };

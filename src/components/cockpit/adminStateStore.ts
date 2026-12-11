@@ -6,6 +6,52 @@ export const STUDIO_IMAGES = {
   folio: '/src/assets/images/passport_folio_studio_1796943731540.jpg',
 } as const;
 
+export const WAREHOUSE_LOCATIONS = [
+  'Dhaka Atelier Vault',
+  'Gazipur Bonded Hub',
+  'Banani Flagship Showroom',
+] as const;
+
+export type WarehouseLocation = (typeof WAREHOUSE_LOCATIONS)[number];
+
+export interface ProductVariant {
+  id: string;
+  title: string;
+  size: string;
+  color: string;
+  material: string;
+  sku: string;
+  priceBdt: number;
+  compareAtBdt?: number;
+  costBdt: number;
+  stock: number;
+}
+
+export interface ProductLocationStock {
+  available: number;
+  committed: number;
+  incoming: number;
+}
+
+export interface ProductAuditEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: 'CREATED' | 'UPDATED' | 'DUPLICATED' | 'STATUS_CHANGED' | 'INVENTORY_ADJUSTED' | 'BULK_UPDATED' | 'IMPORTED' | 'RESTORED';
+  fieldSummary: string;
+  prevRev: number;
+  newRev: number;
+  hash: string;
+  snapshotDiff?: Record<string, { before: unknown; after: unknown }>;
+}
+
+export interface AtelierExportMeta {
+  moq?: number;
+  leadTimeDays?: string;
+  hsCode?: string;
+  complianceTags?: string[];
+}
+
 export interface AdminProductItem {
   id: string;
   sku: string;
@@ -25,8 +71,16 @@ export interface AdminProductItem {
   sales30d: number;
   unitsSold30d: number;
   image: string;
+  gallery?: string[];
   tags: string[];
   description?: string;
+  collectionIds?: string[];
+  variants?: ProductVariant[];
+  locationStock?: Record<string, ProductLocationStock>;
+  atelierNotes?: AtelierExportMeta;
+  _rev?: number;
+  updatedAt?: string;
+  auditLog?: ProductAuditEntry[];
 }
 
 export interface AdminCollectionItem {
@@ -336,8 +390,25 @@ export function getDefaultAdminState(): AdminPersistedState {
         sales30d: 184800,
         unitsSold30d: 66,
         image: STUDIO_IMAGES.wallet,
+        gallery: [STUDIO_IMAGES.wallet, STUDIO_IMAGES.heroBanner],
+        collectionIds: ['col-leather'],
         tags: ['Men', 'Leather Goods', 'Best Seller', 'Aniline'],
         description: 'Hand-burnished chestnut full-grain cowhide crafted in our Dhaka atelier.',
+        atelierNotes: { moq: 50, leadTimeDays: '10-14d', hsCode: '4202.31.00', complianceTags: ['REACH', 'LWG', 'EUDR'] },
+        variants: [
+          { id: 'v-wlt-ch', title: 'Standard / Chestnut / Brushed Brass', size: 'Standard', color: 'Chestnut', material: 'Brushed Brass', sku: 'HH-WLT-01-CH', priceBdt: 2800, compareAtBdt: 3400, costBdt: 1120, stock: 54 },
+          { id: 'v-wlt-ox', title: 'Standard / Onyx Black / Gunmetal', size: 'Standard', color: 'Onyx Black', material: 'Gunmetal', sku: 'HH-WLT-01-OX', priceBdt: 2950, compareAtBdt: 3500, costBdt: 1160, stock: 30 },
+        ],
+        locationStock: {
+          'Dhaka Atelier Vault': { available: 58, committed: 10, incoming: 120 },
+          'Gazipur Bonded Hub': { available: 16, committed: 2, incoming: 0 },
+          'Banani Flagship Showroom': { available: 10, committed: 2, incoming: 0 },
+        },
+        _rev: 1,
+        updatedAt: '2026-12-10T08:00:00Z',
+        auditLog: [
+          { id: 'aud-wlt-1', timestamp: '2026-12-10T08:00:00Z', actor: 'Rakib Himon', action: 'CREATED', fieldSummary: 'Initial catalog SKU registered', prevRev: 0, newRev: 1, hash: 'chk-a19f40c2' },
+        ],
       },
       {
         id: 'prod-hh-blt-03',
@@ -358,8 +429,25 @@ export function getDefaultAdminState(): AdminPersistedState {
         sales30d: 124800,
         unitsSold30d: 39,
         image: STUDIO_IMAGES.belt,
+        gallery: [STUDIO_IMAGES.belt],
+        collectionIds: ['col-leather', 'col-arutemika'],
         tags: ['Men', 'Belts', '316L Brass', 'Arutemika'],
         description: 'Vegetable-tanned strap with solid brushed brass buckle and 7-day sample turnaround.',
+        atelierNotes: { moq: 100, leadTimeDays: '14-18d', hsCode: '4203.30.00', complianceTags: ['REACH', 'BSCI', 'EUDR'] },
+        variants: [
+          { id: 'v-blt-32', title: '32" / Espresso / Solid Brass', size: '32"', color: 'Espresso', material: 'Solid Brass', sku: 'HH-BLT-03-32', priceBdt: 3200, compareAtBdt: 3800, costBdt: 1340, stock: 22 },
+          { id: 'v-blt-34', title: '34" / Espresso / Solid Brass', size: '34"', color: 'Espresso', material: 'Solid Brass', sku: 'HH-BLT-03-34', priceBdt: 3200, compareAtBdt: 3800, costBdt: 1340, stock: 20 },
+        ],
+        locationStock: {
+          'Dhaka Atelier Vault': { available: 28, committed: 6, incoming: 60 },
+          'Gazipur Bonded Hub': { available: 8, committed: 2, incoming: 0 },
+          'Banani Flagship Showroom': { available: 6, committed: 0, incoming: 0 },
+        },
+        _rev: 1,
+        updatedAt: '2026-12-09T11:30:00Z',
+        auditLog: [
+          { id: 'aud-blt-1', timestamp: '2026-12-09T11:30:00Z', actor: 'Rakib Himon', action: 'CREATED', fieldSummary: 'Initial Arutemika export belt registered', prevRev: 0, newRev: 1, hash: 'chk-b28e11a9' },
+        ],
       },
       {
         id: 'prod-rx-tee-01',
@@ -379,8 +467,26 @@ export function getDefaultAdminState(): AdminPersistedState {
         sales30d: 266400,
         unitsSold30d: 144,
         image: STUDIO_IMAGES.tee,
+        gallery: [STUDIO_IMAGES.tee],
+        collectionIds: ['col-rawx'],
         tags: ['RAWx', '280 GSM', 'Streetwear', 'Men'],
         description: 'Compact ring-spun 280 GSM combed cotton jersey engineered for architectural drape.',
+        atelierNotes: { moq: 200, leadTimeDays: '21d', hsCode: '6109.10.00', complianceTags: ['GOTS', 'OEKO-TEX'] },
+        variants: [
+          { id: 'v-tee-m', title: 'M / Charcoal / 280 GSM Cotton', size: 'M', color: 'Charcoal', material: '280 GSM Cotton', sku: 'RX-TEE-280-M', priceBdt: 1850, costBdt: 680, stock: 72 },
+          { id: 'v-tee-l', title: 'L / Charcoal / 280 GSM Cotton', size: 'L', color: 'Charcoal', material: '280 GSM Cotton', sku: 'RX-TEE-280-L', priceBdt: 1850, costBdt: 680, stock: 84 },
+          { id: 'v-tee-xl', title: 'XL / Bone Chalk / 280 GSM Cotton', size: 'XL', color: 'Bone Chalk', material: '280 GSM Cotton', sku: 'RX-TEE-280-XL', priceBdt: 1950, costBdt: 710, stock: 40 },
+        ],
+        locationStock: {
+          'Dhaka Atelier Vault': { available: 46, committed: 8, incoming: 100 },
+          'Gazipur Bonded Hub': { available: 130, committed: 14, incoming: 200 },
+          'Banani Flagship Showroom': { available: 20, committed: 2, incoming: 0 },
+        },
+        _rev: 1,
+        updatedAt: '2026-12-08T15:00:00Z',
+        auditLog: [
+          { id: 'aud-tee-1', timestamp: '2026-12-08T15:00:00Z', actor: 'Rakib Himon', action: 'CREATED', fieldSummary: 'RAWx 280 GSM drop batch registered', prevRev: 0, newRev: 1, hash: 'chk-c91d4402' },
+        ],
       },
       {
         id: 'prod-hh-fol-04',
@@ -401,8 +507,24 @@ export function getDefaultAdminState(): AdminPersistedState {
         sales30d: 106400,
         unitsSold30d: 28,
         image: STUDIO_IMAGES.folio,
+        gallery: [STUDIO_IMAGES.folio],
+        collectionIds: ['col-leather', 'col-arutemika'],
         tags: ['Bags', 'Travel', 'Cognac', 'EUDR'],
         description: 'Export-grade travel organizer with dedicated passport sleeve and 4 RFID-shielded slots.',
+        atelierNotes: { moq: 50, leadTimeDays: '7-10d', hsCode: '4202.31.00', complianceTags: ['EUDR', 'REACH', 'LWG'] },
+        variants: [
+          { id: 'v-fol-cg', title: 'Standard / Cognac / RFID Mesh', size: 'Standard', color: 'Cognac', material: 'RFID Aniline', sku: 'HH-FOL-04-CG', priceBdt: 3800, compareAtBdt: 4500, costBdt: 1520, stock: 19 },
+        ],
+        locationStock: {
+          'Dhaka Atelier Vault': { available: 12, committed: 4, incoming: 80 },
+          'Gazipur Bonded Hub': { available: 4, committed: 2, incoming: 0 },
+          'Banani Flagship Showroom': { available: 3, committed: 0, incoming: 0 },
+        },
+        _rev: 1,
+        updatedAt: '2026-12-10T07:10:00Z',
+        auditLog: [
+          { id: 'aud-fol-1', timestamp: '2026-12-10T07:10:00Z', actor: 'Rakib Himon', action: 'CREATED', fieldSummary: 'Cognac folio export SKU registered', prevRev: 0, newRev: 1, hash: 'chk-d07f83e1' },
+        ],
       },
       {
         id: 'prod-hh-crd-02',
@@ -422,8 +544,24 @@ export function getDefaultAdminState(): AdminPersistedState {
         sales30d: 31900,
         unitsSold30d: 22,
         image: STUDIO_IMAGES.wallet,
+        gallery: [STUDIO_IMAGES.wallet],
+        collectionIds: ['col-leather'],
         tags: ['Leather Goods', 'Minimalist'],
         description: 'Slim 5-pocket cardholder with waxed linen saddle stitching.',
+        atelierNotes: { moq: 100, leadTimeDays: '10d', hsCode: '4202.31.00', complianceTags: ['REACH'] },
+        variants: [
+          { id: 'v-crd-tan', title: 'Slim / Aniline Tan / Waxed Linen', size: 'Slim', color: 'Aniline Tan', material: 'Waxed Linen', sku: 'HH-CRD-02-TN', priceBdt: 1450, costBdt: 540, stock: 11 },
+        ],
+        locationStock: {
+          'Dhaka Atelier Vault': { available: 7, committed: 2, incoming: 100 },
+          'Gazipur Bonded Hub': { available: 2, committed: 0, incoming: 0 },
+          'Banani Flagship Showroom': { available: 2, committed: 0, incoming: 0 },
+        },
+        _rev: 1,
+        updatedAt: '2026-12-09T18:20:00Z',
+        auditLog: [
+          { id: 'aud-crd-1', timestamp: '2026-12-09T18:20:00Z', actor: 'Rakib Himon', action: 'CREATED', fieldSummary: 'Draft cardholder registered', prevRev: 0, newRev: 1, hash: 'chk-e44b912c' },
+        ],
       },
     ],
     collections: [
@@ -1040,6 +1178,250 @@ export function getDefaultAdminState(): AdminPersistedState {
   };
 }
 
+export function computeIntegrityHash(input: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `chk-${(h >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+export function normalizeProductItem(p: AdminProductItem): AdminProductItem {
+  const available = Math.max(0, Number(p.available) || 0);
+  const committed = Math.max(0, Number(p.committed) || 0);
+  const incoming = Math.max(0, Number(p.incoming) || 0);
+  const primaryLoc = p.location || WAREHOUSE_LOCATIONS[0];
+  const existingLocs = p.locationStock && Object.keys(p.locationStock).length > 0 ? { ...p.locationStock } : {};
+  if (Object.keys(existingLocs).length === 0) {
+    for (const loc of WAREHOUSE_LOCATIONS) {
+      existingLocs[loc] =
+        loc === primaryLoc
+          ? { available, committed, incoming }
+          : { available: 0, committed: 0, incoming: 0 };
+    }
+  } else {
+    for (const loc of WAREHOUSE_LOCATIONS) {
+      if (!existingLocs[loc]) existingLocs[loc] = { available: 0, committed: 0, incoming: 0 };
+    }
+  }
+
+  const gallery =
+    Array.isArray(p.gallery) && p.gallery.length > 0
+      ? Array.from(new Set([p.image, ...p.gallery].filter(Boolean)))
+      : [p.image].filter(Boolean);
+
+  const variants: ProductVariant[] =
+    Array.isArray(p.variants) && p.variants.length > 0
+      ? p.variants
+      : [
+          {
+            id: `v-${p.id}-default`,
+            title: 'Standard / Default / Atelier Finish',
+            size: 'Standard',
+            color: 'Default',
+            material: p.category === 'Apparel' ? '280 GSM Cotton' : 'Full-Grain Leather',
+            sku: p.sku,
+            priceBdt: Number(p.priceBdt) || 0,
+            compareAtBdt: p.compareAtBdt,
+            costBdt: Number(p.costBdt) || 0,
+            stock: available,
+          },
+        ];
+
+  const rev = Math.max(1, Number(p._rev) || 1);
+  const updatedAt = p.updatedAt || new Date().toISOString();
+  const auditLog =
+    Array.isArray(p.auditLog) && p.auditLog.length > 0
+      ? p.auditLog
+      : [
+          {
+            id: `aud-init-${p.id}`,
+            timestamp: updatedAt,
+            actor: 'System Baseline',
+            action: 'CREATED' as const,
+            fieldSummary: `Normalized ${p.sku} (${p.status})`,
+            prevRev: 0,
+            newRev: rev,
+            hash: computeIntegrityHash(`${p.id}:${p.sku}:${rev}`),
+          },
+        ];
+
+  return {
+    ...p,
+    available,
+    committed,
+    onHand: available + committed,
+    incoming,
+    location: primaryLoc,
+    gallery,
+    variants,
+    locationStock: existingLocs,
+    atelierNotes: p.atelierNotes || { moq: 50, leadTimeDays: '10-14d', complianceTags: ['REACH'] },
+    _rev: rev,
+    updatedAt,
+    auditLog,
+  };
+}
+
+export function appendProductAudit(
+  prod: AdminProductItem,
+  actor: string,
+  action: ProductAuditEntry['action'],
+  fieldSummary: string,
+  snapshotDiff?: Record<string, { before: unknown; after: unknown }>
+): AdminProductItem {
+  const prevRev = Math.max(1, Number(prod._rev) || 1);
+  const newRev = prevRev + 1;
+  const timestamp = new Date().toISOString();
+  const entry: ProductAuditEntry = {
+    id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    timestamp,
+    actor,
+    action,
+    fieldSummary,
+    prevRev,
+    newRev,
+    hash: computeIntegrityHash(`${prod.id}:${newRev}:${action}:${fieldSummary}:${timestamp}`),
+    snapshotDiff,
+  };
+  return {
+    ...prod,
+    _rev: newRev,
+    updatedAt: timestamp,
+    auditLog: [entry, ...(prod.auditLog || [])].slice(0, 100),
+  };
+}
+
+export function commitOrderInventory(
+  products: AdminProductItem[],
+  lineItems: { productId?: string; sku?: string; title?: string; quantity?: number }[],
+  mode: 'reserve' | 'fulfill' | 'release' | 'restock',
+  actor = 'Rakib Himon'
+): { products: AdminProductItem[]; affectedCount: number; summary: string[] } {
+  if (!Array.isArray(lineItems) || lineItems.length === 0) {
+    return { products, affectedCount: 0, summary: [] };
+  }
+  const summary: string[] = [];
+  let affectedCount = 0;
+  const nextProducts = products.map((rawProd) => {
+    const prod = normalizeProductItem(rawProd);
+    const matching = lineItems.filter(
+      (li) =>
+        (li.productId && li.productId === prod.id) ||
+        (li.sku && prod.sku && li.sku.toLowerCase() === prod.sku.toLowerCase()) ||
+        (li.sku && prod.variants?.some((v) => v.sku.toLowerCase() === li.sku?.toLowerCase())) ||
+        (li.title && li.title.toLowerCase() === prod.title.toLowerCase())
+    );
+    if (matching.length === 0) return prod;
+
+    const totalQty = matching.reduce((s, li) => s + Math.max(1, Number(li.quantity) || 1), 0);
+    let available = prod.available;
+    let committed = prod.committed;
+    let unitsSold30d = prod.unitsSold30d;
+    let sales30d = prod.sales30d;
+    const primaryLoc = prod.location || WAREHOUSE_LOCATIONS[0];
+    const locStock = { ...(prod.locationStock || {}) };
+    const locEntry = { ...(locStock[primaryLoc] || { available, committed, incoming: prod.incoming }) };
+
+    if (mode === 'reserve') {
+      const deduct = Math.min(available, totalQty);
+      available = Math.max(0, available - deduct);
+      committed += totalQty;
+      locEntry.available = Math.max(0, locEntry.available - deduct);
+      locEntry.committed += totalQty;
+      summary.push(`${prod.sku}: reserved ${totalQty} (Available ${prod.available}→${available}, Committed +${totalQty})`);
+    } else if (mode === 'fulfill') {
+      const releaseFromCommitted = Math.min(committed, totalQty);
+      const extraFromAvail = Math.max(0, totalQty - releaseFromCommitted);
+      committed = Math.max(0, committed - releaseFromCommitted);
+      available = Math.max(0, available - extraFromAvail);
+      unitsSold30d += totalQty;
+      sales30d += totalQty * prod.priceBdt;
+
+      const locRel = Math.min(locEntry.committed, totalQty);
+      const locExt = Math.max(0, totalQty - locRel);
+      locEntry.committed = Math.max(0, locEntry.committed - locRel);
+      locEntry.available = Math.max(0, locEntry.available - locExt);
+      summary.push(`${prod.sku}: fulfilled ${totalQty} (On-hand ${prod.onHand}→${available + committed})`);
+    } else if (mode === 'release') {
+      const released = Math.min(committed, totalQty);
+      committed = Math.max(0, committed - released);
+      available += released;
+      const locRel = Math.min(locEntry.committed, totalQty);
+      locEntry.committed = Math.max(0, locEntry.committed - locRel);
+      locEntry.available += locRel;
+      summary.push(`${prod.sku}: released ${released} committed units back to available`);
+    } else if (mode === 'restock') {
+      available += totalQty;
+      locEntry.available += totalQty;
+      summary.push(`${prod.sku}: restocked +${totalQty} units`);
+    }
+
+    locStock[primaryLoc] = locEntry;
+    affectedCount += 1;
+    const updated: AdminProductItem = {
+      ...prod,
+      available,
+      committed,
+      onHand: available + committed,
+      unitsSold30d,
+      sales30d,
+      locationStock: locStock,
+    };
+    return appendProductAudit(
+      updated,
+      actor,
+      'INVENTORY_ADJUSTED',
+      summary[summary.length - 1] || `${mode} ${totalQty} units`,
+      { available: { before: prod.available, after: available }, committed: { before: prod.committed, after: committed } }
+    );
+  });
+
+  return { products: nextProducts, affectedCount, summary };
+}
+
+export function parseQuotedCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+  const clean = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < clean.length; i += 1) {
+    const ch = clean[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (clean[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field.trim());
+      field = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && clean[i + 1] === '\n') i += 1;
+      row.push(field.trim());
+      if (row.some((c) => c.length > 0)) rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field.trim());
+    if (row.some((c) => c.length > 0)) rows.push(row);
+  }
+  return rows;
+}
+
 export function loadAdminState(): AdminPersistedState {
   const fallback = getDefaultAdminState();
   if (typeof window === 'undefined') return fallback;
@@ -1047,9 +1429,11 @@ export function loadAdminState(): AdminPersistedState {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
+    const rawProducts = Array.isArray(parsed.products) ? parsed.products : fallback.products;
     return {
       ...fallback,
       ...parsed,
+      products: rawProducts.map((p: AdminProductItem) => normalizeProductItem(p)),
       autopilot: { ...fallback.autopilot, ...(parsed.autopilot || {}) },
       agentic: { ...fallback.agentic, ...(parsed.agentic || {}) },
       preferences: { ...fallback.preferences, ...(parsed.preferences || {}) },

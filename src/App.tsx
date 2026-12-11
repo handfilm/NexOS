@@ -11,6 +11,7 @@ import { Product } from './services/nexusApi';
 import {
   ensureFirestoreSeeded, subscribeToCustomers, subscribeToProducts, subscribeToOrders,
   saveProduct, saveOrder, saveCustomer, ProductRecord, OrderRecord, CustomerRecord, isMockOrder,
+  mergeOrderTimelines,
 } from './lib/persistence';
 
 export interface AppProps {
@@ -135,7 +136,25 @@ export const App: React.FC<AppProps> = ({ className = '', initialRoute = 'DEFAUL
     }
     for (const inc of cleanIncoming) {
       const k = String(inc.id || inc.orderNumber || '');
-      if (k) map.set(k, map.has(k) ? { ...map.get(k)!, ...inc } : inc);
+      if (!k) continue;
+      if (!map.has(k)) {
+        map.set(k, inc);
+      } else {
+        const prev = map.get(k)!;
+        const prevRev = Number(prev._rev || 0);
+        const incRev = Number(inc._rev || 0);
+        const mergedTimeline = mergeOrderTimelines(prev.timeline, inc.timeline);
+        if (prevRev > 0 && incRev > 0 && incRev < prevRev) {
+          map.set(k, { ...prev, timeline: mergedTimeline });
+        } else {
+          map.set(k, {
+            ...prev,
+            ...inc,
+            _rev: Math.max(prevRev, incRev, 1),
+            timeline: mergedTimeline,
+          });
+        }
+      }
     }
     return Array.from(map.values()).sort(
       (a: any, b: any) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()

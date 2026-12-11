@@ -33,7 +33,12 @@ import {
   ShopifyModuleId,
   openLegacyModuleFromCockpit,
 } from './shopifyCockpitConfig';
-import { AdminPersistedState, loadAdminState, saveAdminState } from './adminStateStore';
+import {
+  AdminPersistedState,
+  commitOrderInventory,
+  loadAdminState,
+  saveAdminState,
+} from './adminStateStore';
 import { ShopifyHomeView } from './ShopifyHomeView';
 import { DockableSidekickBar } from './DockableSidekickBar';
 import { SidekickActionSuggestion } from './sidekickEngine';
@@ -55,7 +60,13 @@ import { GlobalCommandPalette } from './GlobalCommandPalette';
 import { SwarmAgentId, SwarmRunResult, mapSwarmPatchesToProducts } from './swarmAgentConfig';
 import { PromoVerticalTag, SellerOsProduct, sanitizeChannelIsolation } from '../seller-os/sellerOsTypes';
 import { buildDefaultVolumeLadder, publishApprovedCatalog } from '../../services/driveCatalogPublisher';
-import { CustomerRecord, OrderRecord, ProductRecord, saveOrder } from '../../lib/persistence';
+import {
+  CustomerRecord,
+  OrderRecord,
+  ProductRecord,
+  createOrderTimelineEvent,
+  saveOrder,
+} from '../../lib/persistence';
 import { Product } from '../../services/nexusApi';
 
 export interface ShopifyStandardCockpitProps {
@@ -237,29 +248,94 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
     }
     if (action.actionType === 'fulfill_orders') {
       const unfulfilled = orders.filter(
-        (o) => String(o.fulfillmentStatus || 'unfulfilled').toLowerCase() !== 'fulfilled'
+        (o) =>
+          String(o.status || '').toLowerCase() !== 'cancelled' &&
+          String(o.fulfillmentStatus || 'unfulfilled').toLowerCase() !== 'fulfilled'
       );
+      const nowIso = new Date().toISOString();
+      const fulfilledLines: { sku?: string; productId?: string; quantity: number }[] = [];
+
       for (const ord of unfulfilled) {
-        await saveOrder({ ...(ord as any), fulfillmentStatus: 'fulfilled' } as any).catch(() => {});
+        const nextRev = (Number((ord as any)._rev) || 1) + 1;
+        const evt = createOrderTimelineEvent(
+          (ord as any).timeline,
+          'fulfillment',
+          'Batch fulfilled via Sidekick Assistant',
+          'Sidekick AI',
+          { rev: nextRev }
+        );
+        const updated = {
+          ...(ord as any),
+          fulfillmentStatus: 'fulfilled',
+          status: 'completed',
+          _rev: nextRev,
+          updatedAt: nowIso,
+          timeline: [...(Array.isArray((ord as any).timeline) ? (ord as any).timeline : []), evt],
+        };
+        if (Array.isArray((ord as any).items)) {
+          for (const li of (ord as any).items) {
+            fulfilledLines.push({
+              sku: li.sku,
+              productId: li.productId,
+              quantity: Math.max(1, Number(li.quantity || li.qty) || 1),
+            });
+          }
+        }
+        window.dispatchEvent(new CustomEvent('nexus:save-order', { detail: updated }));
+        await saveOrder(updated as any).catch(() => {});
       }
+
+      if (fulfilledLines.length > 0) {
+        updateAdminState((prev) => ({
+          ...prev,
+          products: commitOrderInventory(
+            prev.products,
+            fulfilledLines,
+            'fulfill',
+            'Sidekick AI'
+          ).products,
+        }));
+      }
+
       navigateModule('ORDERS', 'orders');
       showToast(
         unfulfilled.length > 0
-          ? `Fulfilled ${unfulfilled.length} pending order(s)`
-          : 'All current orders checked in Orders workspace'
+          ? `Fulfilled ${unfulfilled.length} pending order(s) & updated stock`
+          : 'All active orders are already fulfilled'
       );
       return;
     }
     if (action.actionType === 'capture_payments') {
-      const unpaid = orders.filter((o) => String(o.paymentStatus || 'unpaid').toLowerCase() !== 'paid');
+      const unpaid = orders.filter((o) => {
+        const st = String(o.status || '').toLowerCase();
+        const pay = String(o.paymentStatus || 'unpaid').toLowerCase();
+        return st !== 'cancelled' && pay !== 'paid' && pay !== 'refunded';
+      });
+      const nowIso = new Date().toISOString();
       for (const ord of unpaid) {
-        await saveOrder({ ...(ord as any), paymentStatus: 'paid' } as any).catch(() => {});
+        const nextRev = (Number((ord as any)._rev) || 1) + 1;
+        const evt = createOrderTimelineEvent(
+          (ord as any).timeline,
+          'payment',
+          'Captured pending payment via Sidekick Assistant',
+          'Sidekick AI',
+          { rev: nextRev }
+        );
+        const updated = {
+          ...(ord as any),
+          paymentStatus: 'paid',
+          _rev: nextRev,
+          updatedAt: nowIso,
+          timeline: [...(Array.isArray((ord as any).timeline) ? (ord as any).timeline : []), evt],
+        };
+        window.dispatchEvent(new CustomEvent('nexus:save-order', { detail: updated }));
+        await saveOrder(updated as any).catch(() => {});
       }
       navigateModule('ORDERS', 'orders');
       showToast(
         unpaid.length > 0
           ? `Captured ${unpaid.length} pending payment(s)`
-          : 'All payments reconciled in Orders'
+          : 'All active payments are already settled'
       );
     }
   };
@@ -275,18 +351,25 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
     return undefined;
   };
 
+  const activeOrders = orders.filter((o) => String(o.status || '').toLowerCase() !== 'cancelled');
+  const activeCatalogCount = adminState.products.filter((p) => p.status !== 'Archived').length;
+
   const badgeCounts: Record<string, string> = {
-    orders: String(orders.length),
-    products: String(Math.max(adminState.products.length, products.length)),
+    orders: String(activeOrders.length),
+    products: String(Math.max(activeCatalogCount, products.length)),
     customers: (customers.length || 15286).toLocaleString(),
     suppliers: '2,749',
     channels: '4',
   };
 
-  const unfulfilledCount = orders.filter(
+  const unfulfilledCount = activeOrders.filter(
     (o) => String(o.fulfillmentStatus || 'unfulfilled').toLowerCase() !== 'fulfilled'
   ).length;
-  const lowStockCount = adminState.products.filter((p) => p.available <= 20).length;
+  const unpaidCount = activeOrders.filter((o) => {
+    const pay = String(o.paymentStatus || 'unpaid').toLowerCase();
+    return pay !== 'paid' && pay !== 'refunded';
+  }).length;
+  const lowStockCount = adminState.products.filter((p) => p.status !== 'Archived' && p.available <= 20).length;
 
   const isFullscreenCustomizer = activeMod === 'ONLINE_STORE' && onlineStoreSubTab === 'customizer';
 
@@ -362,7 +445,7 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
             className="w-8 h-8 rounded-lg hover:bg-[#303030] text-zinc-200 flex items-center justify-center relative cursor-pointer"
           >
             <Bell className="w-4 h-4" />
-            {(unfulfilledCount > 0 || lowStockCount > 0) && (
+            {(unfulfilledCount > 0 || unpaidCount > 0 || lowStockCount > 0) && (
               <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#95BF47]" />
             )}
           </button>
@@ -385,6 +468,17 @@ export const ShopifyStandardCockpit: React.FC<ShopifyStandardCockpitProps> = ({
               >
                 <div className="font-semibold">{unfulfilledCount} orders awaiting fulfillment</div>
                 <div className="text-[11px] text-[#616161]">Dispatch via Steadfast or DHL</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotificationsOpen(false);
+                  navigateModule('ORDERS', 'orders');
+                }}
+                className="w-full text-left p-2 rounded-lg hover:bg-[#F7F7F7] cursor-pointer"
+              >
+                <div className="font-semibold">{unpaidCount} payments awaiting capture</div>
+                <div className="text-[11px] text-[#616161]">Review COD &amp; authorized invoices</div>
               </button>
               <button
                 type="button"

@@ -52,25 +52,50 @@ export const ShopifyHomeView: React.FC<ShopifyHomeViewProps> = ({
   const [thread, setThread] = useState<SidekickMessage[]>([]);
 
   const kpis = useMemo(() => {
-    const orderTotal = orders.reduce((s, o: any) => s + (Number(o.total || o.amount) || 0), 0);
-    const baseSales = 714300 + orderTotal;
+    const activeOrders = orders.filter((o) => String(o.status || '').toLowerCase() !== 'cancelled');
+    const scopedOrders =
+      channelScope === 'All channels'
+        ? activeOrders
+        : activeOrders.filter((o) => {
+            const ch = String((o as any).channel || 'Online Store').toLowerCase();
+            if (channelScope === 'Online Store') return ch.includes('online') || ch.includes('d2c') || !ch.includes('b2b');
+            if (channelScope === 'B2B Wholesale') return ch.includes('b2b');
+            return ch.includes('vault') || ch.includes('arutemika') || ch.includes('pos') || ch.includes('whatsapp');
+          });
+    const netOrderRevenue = scopedOrders.reduce(
+      (s, o: any) => s + Math.max(0, (Number(o.total || o.amount) || 0) - (Number(o.refundedBdt) || 0)),
+      0
+    );
+    const activeCatalogSales = adminState.products
+      .filter((p) => p.status !== 'Archived')
+      .reduce((s, p) => s + (Number(p.sales30d) || 0), 0);
     const mult = dateWindow === 'Today' ? 0.08 : dateWindow === 'Last 7 days' ? 0.31 : 1;
-    const chMult = channelScope === 'All channels' ? 1 : channelScope === 'Online Store' ? 0.48 : channelScope === 'B2B Wholesale' ? 0.34 : 0.18;
+    const chMult =
+      channelScope === 'All channels'
+        ? 1
+        : channelScope === 'Online Store'
+          ? 0.48
+          : channelScope === 'B2B Wholesale'
+            ? 0.34
+            : 0.18;
     const sessions = Math.round(28420 * mult * chMult);
-    const sales = Math.round(baseSales * mult * chMult);
-    const orderCount = Math.max(orders.length, Math.round(318 * mult * chMult));
-    const convRate = sessions > 0 ? ((orderCount / sessions) * 100).toFixed(2) : '2.84';
+    const sales = Math.round(activeCatalogSales * mult * chMult + netOrderRevenue);
+    const orderCount = scopedOrders.length;
+    const baselineOrders = Math.round(318 * mult * chMult) + scopedOrders.length;
+    const convRate = sessions > 0 ? ((baselineOrders / sessions) * 100).toFixed(2) : '2.84';
     const liveVisitors = channelScope === 'All channels' ? 42 : 17;
     return { sessions, sales, orderCount, convRate, liveVisitors };
-  }, [orders, dateWindow, channelScope]);
+  }, [orders, adminState.products, dateWindow, channelScope]);
 
-  const unfulfilledCount = orders.filter(
+  const activeOrders = orders.filter((o) => String(o.status || '').toLowerCase() !== 'cancelled');
+  const unfulfilledCount = activeOrders.filter(
     (o) => String(o.fulfillmentStatus || 'unfulfilled').toLowerCase() !== 'fulfilled'
   ).length;
-  const unpaidCount = orders.filter(
-    (o) => String(o.paymentStatus || 'unpaid').toLowerCase() !== 'paid'
-  ).length;
-  const lowStockItems = adminState.products.filter((p) => p.available <= 20);
+  const unpaidCount = activeOrders.filter((o) => {
+    const pay = String(o.paymentStatus || 'unpaid').toLowerCase();
+    return pay !== 'paid' && pay !== 'refunded';
+  }).length;
+  const lowStockItems = adminState.products.filter((p) => p.status !== 'Archived' && p.available <= 20);
 
   const handleSubmit = async (customText?: string) => {
     const text = (customText ?? prompt).trim();
@@ -385,7 +410,7 @@ export const ShopifyHomeView: React.FC<ShopifyHomeViewProps> = ({
             className="px-3.5 py-1.5 rounded-full bg-white border border-[#DCDCDC] hover:border-[#303030] text-xs font-semibold text-[#303030] inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
           >
             <PackageCheck className="w-3.5 h-3.5 text-[#008060]" />
-            <span>Fulfill orders ({unfulfilledCount || 4})</span>
+            <span>Fulfill orders ({unfulfilledCount})</span>
           </button>
           <button
             type="button"
@@ -393,7 +418,7 @@ export const ShopifyHomeView: React.FC<ShopifyHomeViewProps> = ({
             className="px-3.5 py-1.5 rounded-full bg-white border border-[#DCDCDC] hover:border-[#303030] text-xs font-semibold text-[#303030] inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
           >
             <CreditCard className="w-3.5 h-3.5 text-[#303030]" />
-            <span>Capture payments ({unpaidCount || 3})</span>
+            <span>Capture payments ({unpaidCount})</span>
           </button>
           <button
             type="button"
@@ -482,7 +507,7 @@ export const ShopifyHomeView: React.FC<ShopifyHomeViewProps> = ({
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[#616161]">Fulfillment &amp; Courier</span>
               <span className="px-2 py-0.5 rounded-full bg-[#FFF1E3] text-[#5E4200] text-[11px] font-semibold">
-                {unfulfilledCount || 4} pending
+                {unfulfilledCount} pending
               </span>
             </div>
             <h3 className="text-sm font-bold text-[#1A1A1A]">Dispatch ready orders via Steadfast &amp; DHL</h3>
@@ -516,9 +541,13 @@ export const ShopifyHomeView: React.FC<ShopifyHomeViewProps> = ({
                 {lowStockItems.length} low stock
               </span>
             </div>
-            <h3 className="text-sm font-bold text-[#1A1A1A]">Restock Cognac Folios &amp; Cardholders</h3>
+            <h3 className="text-sm font-bold text-[#1A1A1A]">
+              {lowStockItems.length > 0 ? 'Restock Low-Threshold SKUs' : 'Warehouse Inventory Healthy'}
+            </h3>
             <p className="text-xs text-[#616161] leading-relaxed">
-              {lowStockItems[0]?.title || 'Cognac Passport Folio'} has {lowStockItems[0]?.available ?? 19} units available. Issue a supplier PO before the EU reorder window.
+              {lowStockItems.length > 0
+                ? `${lowStockItems[0].title} has ${lowStockItems[0].available} units available. Issue a supplier PO before the EU reorder window.`
+                : 'All active catalog SKUs sit comfortably above the 20-unit reorder threshold across Dhaka & Gazipur.'}
             </p>
           </div>
           <div className="flex items-center gap-2 pt-2 border-t border-[#F1F1F1]">

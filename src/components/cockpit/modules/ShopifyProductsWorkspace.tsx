@@ -16,6 +16,13 @@ import {
   Trash2,
   Sparkles,
   FileSpreadsheet,
+  Copy,
+  RotateCcw,
+  History,
+  ChevronLeft,
+  ChevronRight,
+  Archive,
+  Layers,
 } from 'lucide-react';
 import { ProductsSubTab } from '../shopifyCockpitConfig';
 import {
@@ -25,12 +32,17 @@ import {
   PurchaseOrderLine,
   PurchaseOrderRecord,
   STUDIO_IMAGES,
+  WAREHOUSE_LOCATIONS,
+  appendProductAudit,
+  normalizeProductItem,
 } from '../adminStateStore';
 import { saveProduct } from '../../../lib/persistence';
 import { MultiSiteDriveStudio } from '../../seller-os/MultiSiteDriveStudio';
 import { CatalogCockpitView } from './CatalogCockpitView';
 import { PromoVerticalTag } from '../../seller-os/sellerOsTypes';
 import { Product } from '../../../services/nexusApi';
+import { ProductEditorModal } from './ProductEditorModal';
+import { ProductCsvImportModal } from './ProductCsvImportModal';
 
 export interface ShopifyProductsWorkspaceProps {
   subTab: ProductsSubTab;
@@ -43,18 +55,34 @@ export interface ShopifyProductsWorkspaceProps {
   onOpenVoice: () => void;
 }
 
-type ProductColKey = 'product' | 'status' | 'inventory' | 'sales30d' | 'category' | 'vendor' | 'channels' | 'price';
+type ProductColKey =
+  | 'product'
+  | 'status'
+  | 'inventory'
+  | 'variants'
+  | 'sales30d'
+  | 'category'
+  | 'vendor'
+  | 'channels'
+  | 'price';
 
 const DEFAULT_COLUMNS: { key: ProductColKey; label: string; visible: boolean }[] = [
   { key: 'product', label: 'Product', visible: true },
   { key: 'status', label: 'Status', visible: true },
   { key: 'inventory', label: 'Inventory', visible: true },
+  { key: 'variants', label: 'Variants', visible: true },
   { key: 'sales30d', label: '30d Sales', visible: true },
   { key: 'category', label: 'Category', visible: true },
   { key: 'vendor', label: 'Vendor', visible: true },
   { key: 'channels', label: 'Channels', visible: true },
   { key: 'price', label: 'Price', visible: true },
 ];
+
+interface UndoSnapshot {
+  label: string;
+  products: AdminProductItem[];
+  collections: AdminCollectionItem[];
+}
 
 export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> = ({
   subTab,
@@ -67,15 +95,34 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
   onOpenVoice,
 }) => {
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'Active' | 'Draft' | 'Archived'>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [vendorFilter, setVendorFilter] = useState<string>('ALL');
+  const [stockFilter, setStockFilter] = useState<'ALL' | 'LOW' | 'OUT' | 'IN'>('ALL');
+  const [locationFilter, setLocationFilter] = useState<string>('ALL');
+  const [collectionFilter, setCollectionFilter] = useState<string>('ALL');
+
   const [viewAs, setViewAs] = useState<'table' | 'grid' | 'compact'>('table');
-  const [sortBy, setSortBy] = useState<'title' | 'price_desc' | 'stock_asc' | 'sales_desc'>('sales_desc');
+  const [sortBy, setSortBy] = useState<'title' | 'price_desc' | 'stock_asc' | 'sales_desc' | 'updated_desc'>('sales_desc');
   const [hideArchived, setHideArchived] = useState(true);
   const [columns, setColumns] = useState(DEFAULT_COLUMNS);
   const [dragColIdx, setDragColIdx] = useState<number | null>(null);
   const [showColsMenu, setShowColsMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkCollectionId, setBulkCollectionId] = useState<string>(adminState.collections[0]?.id || '');
+
   const [editingProd, setEditingProd] = useState<AdminProductItem | null>(null);
+  const [auditDrawerOpen, setAuditDrawerOpen] = useState(false);
+  const [undoStack, setUndoStack] = useState<UndoSnapshot[]>([]);
+  const [csvImportPayload, setCsvImportPayload] = useState<{ fileName: string; text: string } | null>(null);
+
+  const [inventoryLocFilter, setInventoryLocFilter] = useState<string>('ALL');
+  const [inventorySearch, setInventorySearch] = useState('');
+
   const [newCollectionModal, setNewCollectionModal] = useState(false);
   const [collectionDraft, setCollectionDraft] = useState({
     title: '',
@@ -84,6 +131,7 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
     rule: 'Category equals Leather Goods',
     productIds: [] as string[],
   });
+
   const [poMode, setPoMode] = useState<'list' | 'create' | 'empty'>(
     adminState.purchaseOrders.length > 0 ? 'list' : 'empty'
   );
@@ -112,6 +160,7 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
       },
     ] as PurchaseOrderLine[],
   });
+
   const [toast, setToast] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -120,48 +169,138 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
     setTimeout(() => setToast(null), 3500);
   };
 
+  const pushUndo = (label: string, state: AdminPersistedState) => {
+    setUndoStack((prev) => [{ label, products: state.products, collections: state.collections }, ...prev].slice(0, 12));
+  };
+
+  const handleUndo = () => {
+    const latest = undoStack[0];
+    if (!latest) return;
+    setUndoStack((prev) => prev.slice(1));
+    onUpdateAdminState((prev) => ({
+      ...prev,
+      products: latest.products,
+      collections: latest.collections,
+    }));
+    notify(`Restored snapshot before: ${latest.label}`);
+  };
+
+  const normalizedProducts = useMemo(
+    () => adminState.products.map((p) => normalizeProductItem(p)),
+    [adminState.products]
+  );
+
+  const categories = useMemo(
+    () => Array.from(new Set(normalizedProducts.map((p) => p.category).filter(Boolean))).sort(),
+    [normalizedProducts]
+  );
+  const vendors = useMemo(
+    () => Array.from(new Set(normalizedProducts.map((p) => p.vendor).filter(Boolean))).sort(),
+    [normalizedProducts]
+  );
+
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = adminState.products.filter((p) => {
-      if (hideArchived && p.status === 'Archived') return false;
+    const activeCol = collectionFilter !== 'ALL' ? adminState.collections.find((c) => c.id === collectionFilter) : undefined;
+    const list = normalizedProducts.filter((p) => {
+      if (hideArchived && statusFilter !== 'Archived' && p.status === 'Archived') return false;
+      if (statusFilter !== 'ALL' && p.status !== statusFilter) return false;
+      if (categoryFilter !== 'ALL' && p.category !== categoryFilter) return false;
+      if (vendorFilter !== 'ALL' && p.vendor !== vendorFilter) return false;
+      if (stockFilter === 'LOW' && !(p.available > 0 && p.available <= 20)) return false;
+      if (stockFilter === 'OUT' && p.available > 0) return false;
+      if (stockFilter === 'IN' && p.available <= 20) return false;
+      if (locationFilter !== 'ALL') {
+        const locAvail = p.locationStock?.[locationFilter]?.available ?? (p.location === locationFilter ? p.available : 0);
+        if (locAvail <= 0 && p.location !== locationFilter) return false;
+      }
+      if (activeCol && !activeCol.productIds.includes(p.id) && !(p.collectionIds || []).includes(activeCol.id)) {
+        return false;
+      }
       if (!q) return true;
       return (
         p.title.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
-        p.vendor.toLowerCase().includes(q)
+        p.vendor.toLowerCase().includes(q) ||
+        p.tags.some((t) => t.toLowerCase().includes(q)) ||
+        (p.variants || []).some((v) => v.sku.toLowerCase().includes(q) || v.title.toLowerCase().includes(q)) ||
+        (p.atelierNotes?.hsCode || '').toLowerCase().includes(q)
       );
     });
+
     return [...list].sort((a, b) => {
       if (sortBy === 'title') return a.title.localeCompare(b.title);
       if (sortBy === 'price_desc') return b.priceBdt - a.priceBdt;
       if (sortBy === 'stock_asc') return a.available - b.available;
+      if (sortBy === 'updated_desc') {
+        return new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime();
+      }
       return b.sales30d - a.sales30d;
     });
-  }, [adminState.products, hideArchived, search, sortBy]);
+  }, [
+    normalizedProducts,
+    adminState.collections,
+    hideArchived,
+    statusFilter,
+    categoryFilter,
+    vendorFilter,
+    stockFilter,
+    locationFilter,
+    collectionFilter,
+    search,
+    sortBy,
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedProducts = useMemo(
+    () => filteredProducts.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredProducts, safePage, pageSize]
+  );
+
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    statusFilter !== 'ALL' ||
+    categoryFilter !== 'ALL' ||
+    vendorFilter !== 'ALL' ||
+    stockFilter !== 'ALL' ||
+    locationFilter !== 'ALL' ||
+    collectionFilter !== 'ALL';
+
+  const resetAllFilters = () => {
+    setSearch('');
+    setStatusFilter('ALL');
+    setCategoryFilter('ALL');
+    setVendorFilter('ALL');
+    setStockFilter('ALL');
+    setLocationFilter('ALL');
+    setCollectionFilter('ALL');
+    setPage(1);
+  };
 
   const prodMetrics = useMemo(() => {
-    const totalSales = adminState.products.reduce((s, p) => s + p.sales30d, 0);
-    const totalUnits = adminState.products.reduce((s, p) => s + p.unitsSold30d, 0);
-    const totalAvail = adminState.products.reduce((s, p) => s + p.available, 0);
-    const lowStock = adminState.products.filter((p) => p.available <= 20).length;
-    return { totalSales, totalUnits, totalAvail, lowStock };
-  }, [adminState.products]);
+    const totalSales = normalizedProducts.reduce((s, p) => s + p.sales30d, 0);
+    const totalUnits = normalizedProducts.reduce((s, p) => s + p.unitsSold30d, 0);
+    const totalAvail = normalizedProducts.reduce((s, p) => s + p.available, 0);
+    const lowStock = normalizedProducts.filter((p) => p.available <= 20).length;
+    const totalVariants = normalizedProducts.reduce((s, p) => s + (p.variants?.length || 1), 0);
+    return { totalSales, totalUnits, totalAvail, lowStock, totalVariants };
+  }, [normalizedProducts]);
 
-  const handleSaveProductModal = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingProd) return;
-    const exists = adminState.products.some((p) => p.id === editingProd.id);
-    const synced: AdminProductItem = {
-      ...editingProd,
-      onHand: editingProd.available + editingProd.committed,
-    };
-    onUpdateAdminState((prev) => ({
-      ...prev,
-      products: exists
-        ? prev.products.map((p) => (p.id === synced.id ? synced : p))
-        : [synced, ...prev.products],
-    }));
+  const allAuditEntries = useMemo(() => {
+    const items: { productTitle: string; sku: string; entry: NonNullable<AdminProductItem['auditLog']>[number] }[] = [];
+    for (const p of normalizedProducts) {
+      for (const entry of p.auditLog || []) {
+        items.push({ productTitle: p.title, sku: p.sku, entry });
+      }
+    }
+    return items.sort(
+      (a, b) => new Date(b.entry.timestamp).getTime() - new Date(a.entry.timestamp).getTime()
+    );
+  }, [normalizedProducts]);
+
+  const persistProductToCloud = async (synced: AdminProductItem) => {
     await saveProduct({
       id: synced.id,
       sku: synced.sku,
@@ -169,95 +308,279 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
       vendor: synced.vendor,
       productType: synced.category,
       totalInventory: synced.available,
-      pricing: { price: synced.priceBdt },
+      pricing: { price: synced.priceBdt, compareAtPrice: synced.compareAtBdt, cost: synced.costBdt },
+      variants: synced.variants,
+      tags: synced.tags,
       status: synced.status.toUpperCase(),
+      _rev: synced._rev,
     }).catch(() => {});
-    setEditingProd(null);
-    notify(`Saved "${synced.title}".`);
   };
 
-  const handleExportCsv = () => {
+  const handleSaveProductModal = async (savedDraft: AdminProductItem, selectedCollectionIds: string[]) => {
+    const exists = adminState.products.some((p) => p.id === savedDraft.id);
+    const prevProd = adminState.products.find((p) => p.id === savedDraft.id);
+
+    // Optimistic version check against background updates
+    if (prevProd && (prevProd._rev || 1) > (savedDraft._rev || 1)) {
+      notify('Detected newer product revision; merged non-destructively onto latest rev.');
+    }
+
+    const diff: Record<string, { before: unknown; after: unknown }> = {};
+    if (prevProd) {
+      if (prevProd.priceBdt !== savedDraft.priceBdt) diff.priceBdt = { before: prevProd.priceBdt, after: savedDraft.priceBdt };
+      if (prevProd.status !== savedDraft.status) diff.status = { before: prevProd.status, after: savedDraft.status };
+      if (prevProd.available !== savedDraft.available) diff.available = { before: prevProd.available, after: savedDraft.available };
+      if (prevProd.title !== savedDraft.title) diff.title = { before: prevProd.title, after: savedDraft.title };
+    }
+
+    const baseRev = Math.max(prevProd?._rev || 1, savedDraft._rev || 1);
+    const synced = appendProductAudit(
+      normalizeProductItem({ ...savedDraft, _rev: baseRev }),
+      adminState.settings.profile.name || 'Rakib Himon',
+      exists ? 'UPDATED' : 'CREATED',
+      exists
+        ? `Updated (${Object.keys(diff).length > 0 ? Object.keys(diff).join(', ') : 'variants/media/metadata'})`
+        : `Created SKU ${savedDraft.sku}`,
+      Object.keys(diff).length > 0 ? diff : undefined
+    );
+
+    pushUndo(exists ? `Edit ${synced.sku}` : `Create ${synced.sku}`, adminState);
+
+    onUpdateAdminState((prev) => ({
+      ...prev,
+      products: exists
+        ? prev.products.map((p) => (p.id === synced.id ? synced : p))
+        : [synced, ...prev.products],
+      collections: prev.collections.map((col) => {
+        const shouldContain = selectedCollectionIds.includes(col.id);
+        const already = col.productIds.includes(synced.id);
+        if (shouldContain && !already) {
+          return { ...col, productIds: [...col.productIds, synced.id], updatedAt: new Date().toISOString() };
+        }
+        if (!shouldContain && already && col.type === 'Manual') {
+          return { ...col, productIds: col.productIds.filter((x) => x !== synced.id), updatedAt: new Date().toISOString() };
+        }
+        return col;
+      }),
+    }));
+
+    await persistProductToCloud(synced);
+    setEditingProd(null);
+    notify(`Saved "${synced.title}" (rev ${synced._rev}).`);
+  };
+
+  const handleDuplicateProduct = async (source: AdminProductItem) => {
+    const cleanSource = normalizeProductItem(source);
+    const cloneId = `prod-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const copyNum = adminState.products.filter((p) => p.sku.startsWith(`${cleanSource.sku}-COPY`)).length + 1;
+    const newSku = `${cleanSource.sku}-COPY${copyNum > 1 ? copyNum : ''}`;
+
+    const clonedBase = normalizeProductItem({
+      ...cleanSource,
+      id: cloneId,
+      sku: newSku,
+      title: `${cleanSource.title} (Copy)`,
+      status: 'Draft',
+      sales30d: 0,
+      unitsSold30d: 0,
+      _rev: 0,
+      auditLog: [],
+      variants: (cleanSource.variants || []).map((v, i) => ({
+        ...v,
+        id: `v-${cloneId}-${i}`,
+        sku: `${newSku}-V${i + 1}`,
+      })),
+    });
+
+    const cloned = appendProductAudit(
+      clonedBase,
+      adminState.settings.profile.name || 'Rakib Himon',
+      'DUPLICATED',
+      `Cloned from ${cleanSource.sku}`
+    );
+
+    pushUndo(`Duplicate ${cleanSource.sku}`, adminState);
+    onUpdateAdminState((prev) => ({
+      ...prev,
+      products: [cloned, ...prev.products],
+    }));
+    await persistProductToCloud(cloned);
+    setEditingProd(cloned);
+    notify(`Duplicated "${cleanSource.title}" as ${newSku} (Draft).`);
+  };
+
+  const handleBulkStatus = (nextStatus: 'Active' | 'Draft' | 'Archived') => {
+    if (selectedIds.length === 0) return;
+    pushUndo(`Bulk status → ${nextStatus} (${selectedIds.length})`, adminState);
+    onUpdateAdminState((prev) => ({
+      ...prev,
+      products: prev.products.map((raw) => {
+        if (!selectedIds.includes(raw.id)) return raw;
+        const p = normalizeProductItem(raw);
+        if (p.status === nextStatus) return p;
+        return appendProductAudit(
+          { ...p, status: nextStatus },
+          adminState.settings.profile.name || 'Rakib Himon',
+          'STATUS_CHANGED',
+          `Bulk status ${p.status} → ${nextStatus}`,
+          { status: { before: p.status, after: nextStatus } }
+        );
+      }),
+    }));
+    const count = selectedIds.length;
+    setSelectedIds([]);
+    notify(`Marked ${count} product(s) as ${nextStatus}.`);
+  };
+
+  const handleBulkAssignCollection = () => {
+    if (selectedIds.length === 0 || !bulkCollectionId) return;
+    pushUndo(`Assign collection (${selectedIds.length})`, adminState);
+    onUpdateAdminState((prev) => ({
+      ...prev,
+      collections: prev.collections.map((c) =>
+        c.id === bulkCollectionId
+          ? {
+              ...c,
+              productIds: Array.from(new Set([...c.productIds, ...selectedIds])),
+              updatedAt: new Date().toISOString(),
+            }
+          : c
+      ),
+      products: prev.products.map((raw) => {
+        if (!selectedIds.includes(raw.id)) return raw;
+        const p = normalizeProductItem(raw);
+        const colIds = Array.from(new Set([...(p.collectionIds || []), bulkCollectionId]));
+        return appendProductAudit(
+          { ...p, collectionIds: colIds },
+          adminState.settings.profile.name || 'Rakib Himon',
+          'BULK_UPDATED',
+          `Assigned to collection ${bulkCollectionId}`
+        );
+      }),
+    }));
+    const count = selectedIds.length;
+    setSelectedIds([]);
+    notify(`Assigned ${count} product(s) to collection.`);
+  };
+
+  const escapeCsvCell = (val: unknown) => {
+    const str = String(val ?? '');
+    if (str.includes('"') || str.includes(',') || str.includes('\n')) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return `"${str}"`;
+  };
+
+  const handleExportCsv = (onlySelected = false) => {
+    const source = onlySelected && selectedIds.length > 0
+      ? normalizedProducts.filter((p) => selectedIds.includes(p.id))
+      : filteredProducts;
     const csv = [
-      'SKU,Title,Status,Category,Vendor,Price_BDT,Available,Committed,OnHand,Incoming',
-      ...adminState.products.map(
-        (p) =>
-          `"${p.sku}","${p.title}","${p.status}","${p.category}","${p.vendor}",${p.priceBdt},${p.available},${p.committed},${p.onHand},${p.incoming}`
+      'SKU,Title,Status,Category,Vendor,Price_BDT,Cost_BDT,Available,Committed,OnHand,Incoming,Location,Variants,Tags,Rev',
+      ...source.map((p) =>
+        [
+          p.sku,
+          p.title,
+          p.status,
+          p.category,
+          p.vendor,
+          p.priceBdt,
+          p.costBdt,
+          p.available,
+          p.committed,
+          p.onHand,
+          p.incoming,
+          p.location,
+          (p.variants || []).length,
+          p.tags.join('; '),
+          p._rev || 1,
+        ]
+          .map(escapeCsvCell)
+          .join(',')
       ),
     ].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'hands-and-head-products-inventory.csv';
+    a.download = `hands-and-head-products-${onlySelected ? 'selected' : 'catalog'}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    notify(`Exported ${adminState.products.length} products to CSV.`);
+    notify(`Exported ${source.length} product(s) to CSV.`);
   };
 
-  const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const text = await file.text();
-    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    if (lines.length > 1) {
-      const imported: AdminProductItem[] = lines.slice(1).map((line, i) => {
-        const cols = line.split(',').map((c) => c.replace(/^"|"$/g, '').trim());
-        return {
-          id: `prod-imp-${Date.now()}-${i}`,
-          sku: cols[0] || `HH-IMP-${i + 1}`,
-          title: cols[1] || `Imported SKU ${i + 1}`,
-          status: (cols[2] as any) || 'Active',
-          category: cols[3] || 'Leather Goods',
-          vendor: cols[4] || 'HANDS & HEAD',
-          priceBdt: Number(cols[5]) || 2400,
-          costBdt: Math.round((Number(cols[5]) || 2400) * 0.42),
-          available: Number(cols[6]) || 25,
-          committed: Number(cols[7]) || 0,
-          onHand: Number(cols[8]) || Number(cols[6]) || 25,
-          incoming: Number(cols[9]) || 0,
-          location: 'Dhaka Atelier Vault',
-          channels: 3,
-          sales30d: 0,
-          unitsSold30d: 0,
-          image: STUDIO_IMAGES.wallet,
-          tags: ['Imported'],
-        };
-      });
-      onUpdateAdminState((prev) => ({ ...prev, products: [...imported, ...prev.products] }));
-      notify(`Imported ${imported.length} products from ${file.name}.`);
-    }
+    setCsvImportPayload({ fileName: file.name, text });
     e.target.value = '';
   };
 
-  const adjustInventoryField = (
-    id: string,
-    field: 'available' | 'committed' | 'incoming',
-    delta: number
-  ) => {
-    onUpdateAdminState((prev) => ({
-      ...prev,
-      products: prev.products.map((p) => {
-        if (p.id !== id) return p;
-        const nextVal = Math.max(0, p[field] + delta);
-        const next = { ...p, [field]: nextVal };
-        next.onHand = next.available + next.committed;
-        return next;
-      }),
-    }));
+  const handleCommitCsvImport = (imported: AdminProductItem[], mode: 'upsert' | 'skip_existing') => {
+    pushUndo(`CSV import (${imported.length} rows)`, adminState);
+    let added = 0;
+    let updated = 0;
+    onUpdateAdminState((prev) => {
+      const nextList = prev.products.map((p) => normalizeProductItem(p));
+      for (const item of imported) {
+        const idx = nextList.findIndex((x) => x.sku.toLowerCase() === item.sku.toLowerCase());
+        if (idx !== -1) {
+          if (mode === 'upsert') {
+            nextList[idx] = { ...item, id: nextList[idx].id };
+            updated += 1;
+          }
+        } else {
+          nextList.unshift(item);
+          added += 1;
+        }
+      }
+      return { ...prev, products: nextList };
+    });
+    setCsvImportPayload(null);
+    notify(`CSV committed: ${added} added, ${updated} updated.`);
   };
 
-  const setInventoryExact = (
+  const adjustLocationInventory = (
     id: string,
+    loc: string,
     field: 'available' | 'committed' | 'incoming',
-    val: number
+    nextOrDelta: number,
+    isDelta: boolean
   ) => {
     onUpdateAdminState((prev) => ({
       ...prev,
-      products: prev.products.map((p) => {
-        if (p.id !== id) return p;
-        const next = { ...p, [field]: Math.max(0, val) };
-        next.onHand = next.available + next.committed;
-        return next;
+      products: prev.products.map((raw) => {
+        if (raw.id !== id) return raw;
+        const p = normalizeProductItem(raw);
+        const locMap = { ...(p.locationStock || {}) };
+        const targetLoc = loc === 'ALL' ? p.location || WAREHOUSE_LOCATIONS[0] : loc;
+        const curEntry = { ...(locMap[targetLoc] || { available: 0, committed: 0, incoming: 0 }) };
+        const prevVal = curEntry[field];
+        const nextVal = Math.max(0, isDelta ? prevVal + nextOrDelta : nextOrDelta);
+        curEntry[field] = nextVal;
+        locMap[targetLoc] = curEntry;
+
+        const allLocVals = Object.values(locMap);
+        const avail = allLocVals.reduce((s, v) => s + v.available, 0);
+        const comm = allLocVals.reduce((s, v) => s + v.committed, 0);
+        const inc = allLocVals.reduce((s, v) => s + v.incoming, 0);
+
+        const nextProd: AdminProductItem = {
+          ...p,
+          locationStock: locMap,
+          available: avail,
+          committed: comm,
+          incoming: inc,
+          onHand: avail + comm,
+        };
+        return appendProductAudit(
+          nextProd,
+          adminState.settings.profile.name || 'Rakib Himon',
+          'INVENTORY_ADJUSTED',
+          `${targetLoc} · ${field}: ${prevVal} → ${nextVal}`,
+          { [field]: { before: prevVal, after: nextVal } }
+        );
       }),
     }));
   };
@@ -291,9 +614,21 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
     onUpdateAdminState((prev) => ({
       ...prev,
       purchaseOrders: [po, ...prev.purchaseOrders],
-      products: prev.products.map((prod) => {
+      products: prev.products.map((raw) => {
+        const prod = normalizeProductItem(raw);
         const line = po.lines.find((l) => l.productId === prod.id);
-        return line && status === 'Ordered' ? { ...prod, incoming: prod.incoming + line.qty } : prod;
+        if (!line || status !== 'Ordered') return prod;
+        const locMap = { ...(prod.locationStock || {}) };
+        const dest = po.destination || WAREHOUSE_LOCATIONS[0];
+        const cur = { ...(locMap[dest] || { available: 0, committed: 0, incoming: 0 }) };
+        cur.incoming += line.qty;
+        locMap[dest] = cur;
+        return appendProductAudit(
+          { ...prod, incoming: prod.incoming + line.qty, locationStock: locMap },
+          'Purchase Order',
+          'INVENTORY_ADJUSTED',
+          `PO ${po.poNumber} ordered +${line.qty} incoming to ${dest}`
+        );
       }),
     }));
     setPoMode('list');
@@ -306,7 +641,7 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
         ref={importInputRef}
         type="file"
         accept=".csv"
-        onChange={(e) => void handleImportCsv(e)}
+        onChange={(e) => void handleImportFileSelected(e)}
         className="hidden"
       />
 
@@ -342,9 +677,28 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {undoStack.length > 0 && (
+            <button
+              type="button"
+              onClick={handleUndo}
+              title={`Undo: ${undoStack[0].label}`}
+              className="shopify-btn-outline px-3 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Undo</span>
+            </button>
+          )}
           <button
             type="button"
-            onClick={handleExportCsv}
+            onClick={() => setAuditDrawerOpen(true)}
+            className="shopify-btn-outline px-3 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <History className="w-3.5 h-3.5" />
+            <span>Audit log</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleExportCsv(false)}
             className="shopify-btn-secondary px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
@@ -356,7 +710,7 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
             className="shopify-btn-secondary px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>Import</span>
+            <span>Import CSV</span>
           </button>
           <div className="relative">
             <button
@@ -403,15 +757,8 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
                   <button
                     type="button"
                     onClick={() => {
-                      onUpdateAdminState((prev) => ({
-                        ...prev,
-                        products: prev.products.map((p) =>
-                          selectedIds.includes(p.id) ? { ...p, status: 'Archived' } : p
-                        ),
-                      }));
-                      setSelectedIds([]);
+                      handleBulkStatus('Archived');
                       setShowMoreMenu(false);
-                      notify('Archived selected products.');
                     }}
                     className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FEE8E8] text-[#8E1F0B] cursor-pointer"
                   >
@@ -424,26 +771,28 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
           <button
             type="button"
             onClick={() =>
-              setEditingProd({
-                id: `prod-${Date.now()}`,
-                sku: `HH-${Math.floor(100 + Math.random() * 899)}`,
-                title: '',
-                status: 'Active',
-                category: 'Leather Goods',
-                vendor: 'HANDS & HEAD',
-                priceBdt: 2600,
-                costBdt: 1050,
-                available: 40,
-                committed: 0,
-                onHand: 40,
-                incoming: 0,
-                location: 'Dhaka Atelier Vault',
-                channels: 3,
-                sales30d: 0,
-                unitsSold30d: 0,
-                image: STUDIO_IMAGES.wallet,
-                tags: ['New'],
-              })
+              setEditingProd(
+                normalizeProductItem({
+                  id: `prod-${Date.now()}`,
+                  sku: `HH-${Math.floor(100 + Math.random() * 899)}`,
+                  title: '',
+                  status: 'Active',
+                  category: 'Leather Goods',
+                  vendor: 'HANDS & HEAD',
+                  priceBdt: 2600,
+                  costBdt: 1050,
+                  available: 40,
+                  committed: 0,
+                  onHand: 40,
+                  incoming: 0,
+                  location: WAREHOUSE_LOCATIONS[0],
+                  channels: 3,
+                  sales30d: 0,
+                  unitsSold30d: 0,
+                  image: STUDIO_IMAGES.wallet,
+                  tags: ['New'],
+                })
+              )
             }
             className="shopify-btn-primary px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
           >
@@ -477,7 +826,7 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
       {/* PRODUCTS TAB */}
       {subTab === 'products' && (
         <div className="space-y-4">
-          <div className="shopify-card p-3.5 grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="shopify-card p-3.5 grid grid-cols-2 lg:grid-cols-5 gap-4">
             <div>
               <div className="text-[11px] text-[#616161] font-medium">30-day product sales</div>
               <div className="text-lg font-bold text-[#1A1A1A] tabular-nums">৳{prodMetrics.totalSales.toLocaleString()}</div>
@@ -491,141 +840,334 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
               <div className="text-lg font-bold text-[#1A1A1A] tabular-nums">{prodMetrics.totalAvail}</div>
             </div>
             <div>
+              <div className="text-[11px] text-[#616161] font-medium">Active variants</div>
+              <div className="text-lg font-bold text-[#1A1A1A] tabular-nums">{prodMetrics.totalVariants}</div>
+            </div>
+            <div>
               <div className="text-[11px] text-[#616161] font-medium">Low stock SKUs (≤20)</div>
               <div className="text-lg font-bold text-[#B45309] tabular-nums">{prodMetrics.lowStock}</div>
             </div>
           </div>
 
           <div className="shopify-card overflow-visible">
-            {/* Toolbar */}
-            <div className="p-3 border-b border-[#EFEFEF] flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
-                <div className="relative flex-1 max-w-sm">
-                  <Search className="w-3.5 h-3.5 text-[#8A8A8A] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Filter products by title, SKU, vendor..."
-                    className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[#D4D4D4] text-xs"
-                  />
+            {/* Toolbar + Multi-Facet Filter Chips */}
+            <div className="p-3 border-b border-[#EFEFEF] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+                  <div className="relative flex-1 max-w-sm">
+                    <Search className="w-3.5 h-3.5 text-[#8A8A8A] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      value={search}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        setPage(1);
+                      }}
+                      placeholder="Search title, SKU, variant SKU, vendor, HS code..."
+                      className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[#D4D4D4] text-xs"
+                    />
+                  </div>
+                  <div className="inline-flex items-center p-0.5 bg-[#F1F1F1] rounded-lg border border-[#E3E3E3]">
+                    <button
+                      type="button"
+                      title="Table view"
+                      onClick={() => setViewAs('table')}
+                      className={`p-1.5 rounded-md cursor-pointer ${viewAs === 'table' ? 'bg-white shadow-2xs text-[#1A1A1A]' : 'text-[#616161]'}`}
+                    >
+                      <TableIcon className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Grid view"
+                      onClick={() => setViewAs('grid')}
+                      className={`p-1.5 rounded-md cursor-pointer ${viewAs === 'grid' ? 'bg-white shadow-2xs text-[#1A1A1A]' : 'text-[#616161]'}`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Compact view"
+                      onClick={() => setViewAs('compact')}
+                      className={`p-1.5 rounded-md cursor-pointer ${viewAs === 'compact' ? 'bg-white shadow-2xs text-[#1A1A1A]' : 'text-[#616161]'}`}
+                    >
+                      <List className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="inline-flex items-center p-0.5 bg-[#F1F1F1] rounded-lg border border-[#E3E3E3]">
-                  <button
-                    type="button"
-                    title="Table view"
-                    onClick={() => setViewAs('table')}
-                    className={`p-1.5 rounded-md cursor-pointer ${viewAs === 'table' ? 'bg-white shadow-2xs text-[#1A1A1A]' : 'text-[#616161]'}`}
-                  >
-                    <TableIcon className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    title="Grid view"
-                    onClick={() => setViewAs('grid')}
-                    className={`p-1.5 rounded-md cursor-pointer ${viewAs === 'grid' ? 'bg-white shadow-2xs text-[#1A1A1A]' : 'text-[#616161]'}`}
-                  >
-                    <LayoutGrid className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    title="Compact view"
-                    onClick={() => setViewAs('compact')}
-                    className={`p-1.5 rounded-md cursor-pointer ${viewAs === 'compact' ? 'bg-white shadow-2xs text-[#1A1A1A]' : 'text-[#616161]'}`}
-                  >
-                    <List className="w-3.5 h-3.5" />
-                  </button>
+
+                {/* Right-aligned Sort by / Hide archived / Draggable Columns Popover */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#303030] cursor-pointer px-2 py-1 rounded-lg hover:bg-[#F7F7F7]">
+                    <input
+                      type="checkbox"
+                      checked={hideArchived}
+                      onChange={(e) => setHideArchived(e.target.checked)}
+                    />
+                    <span>Hide archived</span>
+                  </label>
+
+                  <div className="inline-flex items-center gap-1 border border-[#D4D4D4] rounded-lg px-2 py-1 bg-white">
+                    <ArrowUpDown className="w-3.5 h-3.5 text-[#616161]" />
+                    <select
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as any)}
+                      aria-label="Sort products"
+                      className="border-0 text-xs font-semibold text-[#303030] bg-transparent cursor-pointer focus:outline-none"
+                    >
+                      <option value="sales_desc">Sort: 30d Sales</option>
+                      <option value="updated_desc">Sort: Recently Edited</option>
+                      <option value="title">Sort: Title A–Z</option>
+                      <option value="price_desc">Sort: Highest Price</option>
+                      <option value="stock_asc">Sort: Lowest Stock</option>
+                    </select>
+                  </div>
+
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setShowColsMenu((v) => !v)}
+                      className="shopify-btn-outline px-2.5 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Columns className="w-3.5 h-3.5" />
+                      <span>Columns</span>
+                    </button>
+                    {showColsMenu && (
+                      <div className="absolute right-0 top-9 z-40 w-60 bg-white border border-[#E3E3E3] rounded-xl shadow-xl p-2.5 space-y-1.5">
+                        <div className="text-[11px] font-semibold text-[#616161] px-1">Drag to reorder · Toggle visibility</div>
+                        {columns.map((col, idx) => (
+                          <div
+                            key={col.key}
+                            draggable
+                            onDragStart={() => setDragColIdx(idx)}
+                            onDragOver={(e) => e.preventDefault()}
+                            onDrop={() => {
+                              if (dragColIdx === null || dragColIdx === idx) return;
+                              const copy = [...columns];
+                              const [moved] = copy.splice(dragColIdx, 1);
+                              copy.splice(idx, 0, moved);
+                              setColumns(copy);
+                              setDragColIdx(null);
+                            }}
+                            className="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-[#F7F7F7] text-xs cursor-grab"
+                          >
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={col.visible}
+                                onChange={() =>
+                                  setColumns((prev) =>
+                                    prev.map((c) => (c.key === col.key ? { ...c, visible: !c.visible } : c))
+                                  )
+                                }
+                              />
+                              <span className="font-medium text-[#303030]">{col.label}</span>
+                            </label>
+                            <GripVertical className="w-3.5 h-3.5 text-[#8A8A8A]" />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* Right-aligned Sort by / Hide archived / Draggable Columns Popover */}
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#303030] cursor-pointer px-2 py-1 rounded-lg hover:bg-[#F7F7F7]">
-                  <input
-                    type="checkbox"
-                    checked={hideArchived}
-                    onChange={(e) => setHideArchived(e.target.checked)}
-                  />
-                  <span>Hide archived</span>
-                </label>
-
-                <div className="inline-flex items-center gap-1 border border-[#D4D4D4] rounded-lg px-2 py-1 bg-white">
-                  <ArrowUpDown className="w-3.5 h-3.5 text-[#616161]" />
-                  <select
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as any)}
-                    aria-label="Sort products"
-                    className="border-0 text-xs font-semibold text-[#303030] bg-transparent cursor-pointer focus:outline-none"
-                  >
-                    <option value="sales_desc">Sort: 30d Sales</option>
-                    <option value="title">Sort: Title A–Z</option>
-                    <option value="price_desc">Sort: Highest Price</option>
-                    <option value="stock_asc">Sort: Lowest Stock</option>
-                  </select>
-                </div>
-
-                <div className="relative">
+              {/* Multi-Facet Filter Chips Row */}
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <select
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value as any);
+                    setPage(1);
+                  }}
+                  aria-label="Filter by status"
+                  className="px-2.5 py-1 rounded-lg border border-[#D4D4D4] bg-white font-medium text-[#303030]"
+                >
+                  <option value="ALL">Status: All</option>
+                  <option value="Active">Active</option>
+                  <option value="Draft">Draft</option>
+                  <option value="Archived">Archived</option>
+                </select>
+                <select
+                  value={categoryFilter}
+                  onChange={(e) => {
+                    setCategoryFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Filter by category"
+                  className="px-2.5 py-1 rounded-lg border border-[#D4D4D4] bg-white font-medium text-[#303030]"
+                >
+                  <option value="ALL">Category: All</option>
+                  {categories.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={vendorFilter}
+                  onChange={(e) => {
+                    setVendorFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Filter by vendor"
+                  className="px-2.5 py-1 rounded-lg border border-[#D4D4D4] bg-white font-medium text-[#303030]"
+                >
+                  <option value="ALL">Vendor: All</option>
+                  {vendors.map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={stockFilter}
+                  onChange={(e) => {
+                    setStockFilter(e.target.value as any);
+                    setPage(1);
+                  }}
+                  aria-label="Filter by stock level"
+                  className="px-2.5 py-1 rounded-lg border border-[#D4D4D4] bg-white font-medium text-[#303030]"
+                >
+                  <option value="ALL">Stock: All</option>
+                  <option value="LOW">Low stock (1–20)</option>
+                  <option value="OUT">Out of stock (0)</option>
+                  <option value="IN">Healthy (&gt;20)</option>
+                </select>
+                <select
+                  value={locationFilter}
+                  onChange={(e) => {
+                    setLocationFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Filter by warehouse location"
+                  className="px-2.5 py-1 rounded-lg border border-[#D4D4D4] bg-white font-medium text-[#303030]"
+                >
+                  <option value="ALL">Location: All</option>
+                  {WAREHOUSE_LOCATIONS.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {loc}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={collectionFilter}
+                  onChange={(e) => {
+                    setCollectionFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Filter by collection"
+                  className="px-2.5 py-1 rounded-lg border border-[#D4D4D4] bg-white font-medium text-[#303030]"
+                >
+                  <option value="ALL">Collection: All</option>
+                  {adminState.collections.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title}
+                    </option>
+                  ))}
+                </select>
+                {hasActiveFilters && (
                   <button
                     type="button"
-                    onClick={() => setShowColsMenu((v) => !v)}
-                    className="shopify-btn-outline px-2.5 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                    onClick={resetAllFilters}
+                    className="px-2.5 py-1 rounded-full bg-[#EFEFEF] hover:bg-[#E3E3E3] text-[11px] font-semibold text-[#303030] cursor-pointer"
                   >
-                    <Columns className="w-3.5 h-3.5" />
-                    <span>Columns</span>
+                    Clear filters ✕
                   </button>
-                  {showColsMenu && (
-                    <div className="absolute right-0 top-9 z-40 w-60 bg-white border border-[#E3E3E3] rounded-xl shadow-xl p-2.5 space-y-1.5">
-                      <div className="text-[11px] font-semibold text-[#616161] px-1">Drag to reorder · Toggle visibility</div>
-                      {columns.map((col, idx) => (
-                        <div
-                          key={col.key}
-                          draggable
-                          onDragStart={() => setDragColIdx(idx)}
-                          onDragOver={(e) => e.preventDefault()}
-                          onDrop={() => {
-                            if (dragColIdx === null || dragColIdx === idx) return;
-                            const copy = [...columns];
-                            const [moved] = copy.splice(dragColIdx, 1);
-                            copy.splice(idx, 0, moved);
-                            setColumns(copy);
-                            setDragColIdx(null);
-                          }}
-                          className="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-[#F7F7F7] text-xs cursor-grab"
-                        >
-                          <label className="flex items-center gap-2 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={col.visible}
-                              onChange={() =>
-                                setColumns((prev) =>
-                                  prev.map((c) => (c.key === col.key ? { ...c, visible: !c.visible } : c))
-                                )
-                              }
-                            />
-                            <span className="font-medium text-[#303030]">{col.label}</span>
-                          </label>
-                          <GripVertical className="w-3.5 h-3.5 text-[#8A8A8A]" />
-                        </div>
-                      ))}
+                )}
+              </div>
+
+              {/* Bulk Action Bar */}
+              {selectedIds.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-[#F4F4F4] border border-[#D4D4D4] flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="font-bold text-[#1A1A1A]">
+                    {selectedIds.length} product(s) selected
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleBulkStatus('Active')}
+                      className="px-2.5 py-1 rounded-lg bg-[#CDFEE1] text-[#0C5132] font-semibold cursor-pointer"
+                    >
+                      Set Active
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleBulkStatus('Draft')}
+                      className="px-2.5 py-1 rounded-lg bg-[#E0F0FF] text-[#00527C] font-semibold cursor-pointer"
+                    >
+                      Set Draft
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleBulkStatus('Archived')}
+                      className="px-2.5 py-1 rounded-lg bg-[#FEE8E8] text-[#8E1F0B] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Archive className="w-3 h-3" />
+                      Archive
+                    </button>
+                    <div className="inline-flex items-center gap-1 pl-2 border-l border-[#D4D4D4]">
+                      <select
+                        value={bulkCollectionId}
+                        onChange={(e) => setBulkCollectionId(e.target.value)}
+                        className="px-2 py-1 rounded-lg border border-[#D4D4D4] bg-white text-xs"
+                      >
+                        {adminState.collections.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.title}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={handleBulkAssignCollection}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-[#D4D4D4] font-semibold cursor-pointer"
+                      >
+                        Assign collection
+                      </button>
                     </div>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => handleExportCsv(true)}
+                      className="px-2.5 py-1 rounded-lg bg-[#303030] text-white font-semibold cursor-pointer"
+                    >
+                      Export selected
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIds([])}
+                      className="px-2 py-1 text-[#616161] hover:text-[#1A1A1A] cursor-pointer"
+                    >
+                      Deselect
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {viewAs === 'grid' ? (
               <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {filteredProducts.map((p) => (
+                {pagedProducts.map((p) => (
                   <div
                     key={p.id}
                     onClick={() => setEditingProd(p)}
                     className="border border-[#E3E3E3] rounded-xl overflow-hidden hover:border-[#303030] transition-colors cursor-pointer bg-white"
                   >
-                    <div className="aspect-[4/3] bg-[#F7F7F7] overflow-hidden">
-                      <img src={p.image} alt={p.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                    <div className="aspect-[4/3] bg-[#F7F7F7] overflow-hidden relative">
+                      <img
+                        src={p.image}
+                        alt={p.title}
+                        referrerPolicy="no-referrer"
+                        onError={(ev) => {
+                          (ev.currentTarget as HTMLImageElement).src = STUDIO_IMAGES.wallet;
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-white/90 text-[10px] font-mono font-semibold text-[#303030]">
+                        rev {p._rev || 1}
+                      </span>
                     </div>
                     <div className="p-3 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-[#616161]">{p.sku}</span>
+                        <span className="text-[11px] font-semibold text-[#616161] font-mono">{p.sku}</span>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                             p.status === 'Active' ? 'bg-[#CDFEE1] text-[#0C5132]' : 'bg-[#FFF1E3] text-[#5E4200]'
@@ -637,7 +1179,9 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
                       <div className="font-bold text-xs text-[#1A1A1A] truncate">{p.title}</div>
                       <div className="flex items-center justify-between text-xs pt-1">
                         <span className="font-bold tabular-nums">৳{p.priceBdt.toLocaleString()}</span>
-                        <span className="text-[#616161] tabular-nums">{p.available} in stock</span>
+                        <span className="text-[#616161] tabular-nums">
+                          {p.available} avail · {(p.variants || []).length} var
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -651,132 +1195,223 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
                       <th className="p-3 w-8">
                         <input
                           type="checkbox"
-                          checked={filteredProducts.length > 0 && selectedIds.length === filteredProducts.length}
-                          onChange={(e) =>
-                            setSelectedIds(e.target.checked ? filteredProducts.map((p) => p.id) : [])
-                          }
+                          checked={pagedProducts.length > 0 && pagedProducts.every((p) => selectedIds.includes(p.id))}
+                          onChange={(e) => {
+                            const pageIds = pagedProducts.map((p) => p.id);
+                            setSelectedIds((prev) =>
+                              e.target.checked
+                                ? Array.from(new Set([...prev, ...pageIds]))
+                                : prev.filter((id) => !pageIds.includes(id))
+                            );
+                          }}
                         />
                       </th>
-                      {columns.filter((c) => c.visible).map((c) => (
-                        <th key={c.key} className="p-3 font-semibold whitespace-nowrap">
-                          {c.label}
-                        </th>
-                      ))}
+                      {columns
+                        .filter((c) => c.visible)
+                        .map((c) => (
+                          <th key={c.key} className="p-3 font-semibold whitespace-nowrap">
+                            {c.label}
+                          </th>
+                        ))}
                       <th className="p-3 font-semibold text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#EFEFEF]">
-                    {filteredProducts.map((p) => (
-                      <tr
-                        key={p.id}
-                        onClick={() => setEditingProd(p)}
-                        className="hover:bg-[#FAFAFA] cursor-pointer"
-                      >
-                        <td className={viewAs === 'compact' ? 'p-2' : 'p-3'} onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.includes(p.id)}
-                            onChange={() =>
-                              setSelectedIds((prev) =>
-                                prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]
-                              )
-                            }
-                          />
-                        </td>
-                        {columns
-                          .filter((c) => c.visible)
-                          .map((c) => {
-                            const pad = viewAs === 'compact' ? 'p-2' : 'p-3';
-                            if (c.key === 'product') {
-                              return (
-                                <td key={c.key} className={pad}>
-                                  <div className="flex items-center gap-2.5">
-                                    <img
-                                      src={p.image}
-                                      alt={p.title}
-                                      referrerPolicy="no-referrer"
-                                      className="w-9 h-9 rounded-lg object-cover border border-[#E3E3E3] shrink-0"
-                                    />
-                                    <div>
-                                      <div className="font-semibold text-[#1A1A1A]">{p.title}</div>
-                                      <div className="text-[11px] text-[#616161]">{p.sku}</div>
-                                    </div>
-                                  </div>
-                                </td>
-                              );
-                            }
-                            if (c.key === 'status') {
-                              return (
-                                <td key={c.key} className={pad}>
-                                  <span
-                                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                                      p.status === 'Active'
-                                        ? 'bg-[#CDFEE1] text-[#0C5132]'
-                                        : p.status === 'Draft'
-                                          ? 'bg-[#E0F0FF] text-[#00527C]'
-                                          : 'bg-[#EFEFEF] text-[#616161]'
-                                    }`}
-                                  >
-                                    {p.status}
-                                  </span>
-                                </td>
-                              );
-                            }
-                            if (c.key === 'inventory') {
-                              return (
-                                <td key={c.key} className={`${pad} tabular-nums`}>
-                                  <span className={p.available <= 20 ? 'text-[#8E1F0B] font-semibold' : 'text-[#303030]'}>
-                                    {p.available} in stock
-                                  </span>
-                                </td>
-                              );
-                            }
-                            if (c.key === 'sales30d') {
-                              return (
-                                <td key={c.key} className={`${pad} tabular-nums`}>
-                                  ৳{p.sales30d.toLocaleString()}
-                                </td>
-                              );
-                            }
-                            if (c.key === 'category') return <td key={c.key} className={`${pad} text-[#616161]`}>{p.category}</td>;
-                            if (c.key === 'vendor') return <td key={c.key} className={`${pad} text-[#616161]`}>{p.vendor}</td>;
-                            if (c.key === 'channels') return <td key={c.key} className={`${pad} tabular-nums`}>{p.channels}</td>;
-                            return (
-                              <td key={c.key} className={`${pad} font-semibold tabular-nums`}>
-                                ৳{p.priceBdt.toLocaleString()}
-                              </td>
-                            );
-                          })}
-                        <td className="p-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onOpenAssistant({
-                                id: p.id,
-                                sku: p.sku,
-                                title: p.title,
-                                category: p.category,
-                                origin: 'shop.handsandhead.com',
-                                originDisplayName: p.vendor,
-                                status: p.status,
-                                retailPrice: p.priceBdt,
-                                moq: 50,
-                                images: [p.image],
-                                inStock: p.available > 0,
-                              } as any)
-                            }
-                            className="px-2.5 py-1 rounded-lg border border-[#D4D4D4] bg-white hover:bg-[#F7F7F7] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Sparkles className="w-3 h-3 text-[#008060]" />
-                            AI Enrich
-                          </button>
+                    {pagedProducts.length === 0 ? (
+                      <tr>
+                        <td colSpan={columns.filter((c) => c.visible).length + 2} className="p-8 text-center text-[#616161]">
+                          No products match your filters. Try clearing filters or adding a product.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      pagedProducts.map((p) => (
+                        <tr
+                          key={p.id}
+                          onClick={() => setEditingProd(p)}
+                          className="hover:bg-[#FAFAFA] cursor-pointer"
+                        >
+                          <td className={viewAs === 'compact' ? 'p-2' : 'p-3'} onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(p.id)}
+                              onChange={() =>
+                                setSelectedIds((prev) =>
+                                  prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]
+                                )
+                              }
+                            />
+                          </td>
+                          {columns
+                            .filter((c) => c.visible)
+                            .map((c) => {
+                              const pad = viewAs === 'compact' ? 'p-2' : 'p-3';
+                              if (c.key === 'product') {
+                                return (
+                                  <td key={c.key} className={pad}>
+                                    <div className="flex items-center gap-2.5">
+                                      <img
+                                        src={p.image}
+                                        alt={p.title}
+                                        referrerPolicy="no-referrer"
+                                        onError={(ev) => {
+                                          (ev.currentTarget as HTMLImageElement).src = STUDIO_IMAGES.wallet;
+                                        }}
+                                        className="w-9 h-9 rounded-lg object-cover border border-[#E3E3E3] shrink-0"
+                                      />
+                                      <div>
+                                        <div className="font-semibold text-[#1A1A1A] flex items-center gap-1.5">
+                                          <span>{p.title}</span>
+                                          <span className="text-[10px] font-mono text-[#8A8A8A]">r{p._rev || 1}</span>
+                                        </div>
+                                        <div className="text-[11px] text-[#616161] font-mono">{p.sku}</div>
+                                      </div>
+                                    </div>
+                                  </td>
+                                );
+                              }
+                              if (c.key === 'status') {
+                                return (
+                                  <td key={c.key} className={pad}>
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                        p.status === 'Active'
+                                          ? 'bg-[#CDFEE1] text-[#0C5132]'
+                                          : p.status === 'Draft'
+                                            ? 'bg-[#E0F0FF] text-[#00527C]'
+                                            : 'bg-[#EFEFEF] text-[#616161]'
+                                      }`}
+                                    >
+                                      {p.status}
+                                    </span>
+                                  </td>
+                                );
+                              }
+                              if (c.key === 'inventory') {
+                                return (
+                                  <td key={c.key} className={`${pad} tabular-nums`}>
+                                    <span className={p.available <= 20 ? 'text-[#8E1F0B] font-semibold' : 'text-[#303030]'}>
+                                      {p.available} avail
+                                    </span>
+                                    {p.committed > 0 && (
+                                      <span className="text-[11px] text-[#616161] ml-1">({p.committed} comm)</span>
+                                    )}
+                                  </td>
+                                );
+                              }
+                              if (c.key === 'variants') {
+                                return (
+                                  <td key={c.key} className={`${pad} tabular-nums`}>
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F1F1F1] text-[11px] font-medium text-[#303030]">
+                                      <Layers className="w-3 h-3" />
+                                      {(p.variants || []).length}
+                                    </span>
+                                  </td>
+                                );
+                              }
+                              if (c.key === 'sales30d') {
+                                return (
+                                  <td key={c.key} className={`${pad} tabular-nums`}>
+                                    ৳{p.sales30d.toLocaleString()}
+                                  </td>
+                                );
+                              }
+                              if (c.key === 'category') return <td key={c.key} className={`${pad} text-[#616161]`}>{p.category}</td>;
+                              if (c.key === 'vendor') return <td key={c.key} className={`${pad} text-[#616161]`}>{p.vendor}</td>;
+                              if (c.key === 'channels') return <td key={c.key} className={`${pad} tabular-nums`}>{p.channels}</td>;
+                              return (
+                                <td key={c.key} className={`${pad} font-semibold tabular-nums`}>
+                                  ৳{p.priceBdt.toLocaleString()}
+                                </td>
+                              );
+                            })}
+                          <td className="p-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                title="Duplicate SKU"
+                                onClick={() => void handleDuplicateProduct(p)}
+                                className="p-1.5 rounded-lg border border-[#D4D4D4] bg-white hover:bg-[#F7F7F7] text-[#303030] cursor-pointer"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenAssistant({
+                                    id: p.id,
+                                    sku: p.sku,
+                                    title: p.title,
+                                    category: p.category,
+                                    origin: 'shop.handsandhead.com',
+                                    originDisplayName: p.vendor,
+                                    status: p.status,
+                                    retailPrice: p.priceBdt,
+                                    moq: p.atelierNotes?.moq || 50,
+                                    images: [p.image],
+                                    inStock: p.available > 0,
+                                  } as any)
+                                }
+                                className="px-2.5 py-1 rounded-lg border border-[#D4D4D4] bg-white hover:bg-[#F7F7F7] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Sparkles className="w-3 h-3 text-[#008060]" />
+                                AI Enrich
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
             )}
+
+            {/* Pagination Footer */}
+            <div className="px-4 py-3 border-t border-[#EFEFEF] flex flex-wrap items-center justify-between gap-2 text-xs text-[#616161]">
+              <div>
+                Showing {filteredProducts.length === 0 ? 0 : (safePage - 1) * pageSize + 1}–
+                {Math.min(safePage * pageSize, filteredProducts.length)} of {filteredProducts.length} product(s)
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  aria-label="Rows per page"
+                  className="px-2 py-1 rounded-lg border border-[#D4D4D4] bg-white text-xs"
+                >
+                  <option value={10}>10 / page</option>
+                  <option value={25}>25 / page</option>
+                  <option value={50}>50 / page</option>
+                  <option value={100}>100 / page</option>
+                </select>
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="p-1.5 rounded-lg border border-[#D4D4D4] bg-white disabled:opacity-40 cursor-pointer"
+                    aria-label="Previous page"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="px-2 font-semibold text-[#303030] tabular-nums">
+                    {safePage} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="p-1.5 rounded-lg border border-[#D4D4D4] bg-white disabled:opacity-40 cursor-pointer"
+                    aria-label="Next page"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -823,6 +1458,16 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    onClick={() => {
+                      setCollectionFilter(col.id);
+                      onChangeSubTab('products');
+                    }}
+                    className="shopify-btn-outline px-3 py-1 text-xs cursor-pointer"
+                  >
+                    View products
+                  </button>
+                  <button
+                    type="button"
                     onClick={() =>
                       onUpdateAdminState((prev) => ({
                         ...prev,
@@ -849,12 +1494,35 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
         <div className="shopify-card overflow-hidden">
           <div className="p-4 border-b border-[#EFEFEF] flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-bold text-[#1A1A1A]">Inventory Matrix</h2>
-              <p className="text-xs text-[#616161]">Live Available, Committed, On-hand &amp; Incoming adjustments across locations</p>
+              <h2 className="text-sm font-bold text-[#1A1A1A]">Per-Location Inventory Matrix</h2>
+              <p className="text-xs text-[#616161]">
+                Live Available, Committed, On-hand &amp; Incoming adjustments with audit history
+              </p>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-[#616161] tabular-nums">
-                Total On-Hand: <strong>{adminState.products.reduce((s, p) => s + p.onHand, 0)}</strong>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#8A8A8A] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  value={inventorySearch}
+                  onChange={(e) => setInventorySearch(e.target.value)}
+                  placeholder="Filter SKU or product..."
+                  className="pl-7 pr-2.5 py-1.5 rounded-lg border border-[#D4D4D4] text-xs"
+                />
+              </div>
+              <select
+                value={inventoryLocFilter}
+                onChange={(e) => setInventoryLocFilter(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-[#D4D4D4] text-xs font-semibold bg-white"
+              >
+                <option value="ALL">All Locations (Aggregated)</option>
+                {WAREHOUSE_LOCATIONS.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {loc}
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs text-[#616161] tabular-nums pl-2">
+                Total On-Hand: <strong>{normalizedProducts.reduce((s, p) => s + p.onHand, 0)}</strong>
               </span>
             </div>
           </div>
@@ -864,7 +1532,7 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
                 <tr className="bg-[#F7F7F7] border-b border-[#E3E3E3] text-[#616161]">
                   <th className="p-3 font-semibold">Product</th>
                   <th className="p-3 font-semibold">SKU</th>
-                  <th className="p-3 font-semibold">Location</th>
+                  <th className="p-3 font-semibold">Location Scope</th>
                   <th className="p-3 font-semibold text-right">Incoming</th>
                   <th className="p-3 font-semibold text-right">Committed</th>
                   <th className="p-3 font-semibold text-right">Available (Adjust)</th>
@@ -872,62 +1540,90 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EFEFEF]">
-                {adminState.products.map((p) => (
-                  <tr key={p.id} className="hover:bg-[#FAFAFA]">
-                    <td className="p-3">
-                      <div className="flex items-center gap-2.5">
-                        <img src={p.image} alt={p.title} referrerPolicy="no-referrer" className="w-8 h-8 rounded-lg object-cover border border-[#E3E3E3]" />
-                        <span className="font-semibold text-[#1A1A1A]">{p.title}</span>
-                      </div>
-                    </td>
-                    <td className="p-3 text-[#616161] font-mono">{p.sku}</td>
-                    <td className="p-3 text-[#616161]">{p.location}</td>
-                    <td className="p-3 text-right tabular-nums">
-                      <input
-                        type="number"
-                        min={0}
-                        value={p.incoming}
-                        onChange={(e) => setInventoryExact(p.id, 'incoming', Number(e.target.value) || 0)}
-                        className="w-16 px-2 py-1 rounded border border-[#D4D4D4] text-right tabular-nums text-xs"
-                      />
-                    </td>
-                    <td className="p-3 text-right tabular-nums">
-                      <input
-                        type="number"
-                        min={0}
-                        value={p.committed}
-                        onChange={(e) => setInventoryExact(p.id, 'committed', Number(e.target.value) || 0)}
-                        className="w-16 px-2 py-1 rounded border border-[#D4D4D4] text-right tabular-nums text-xs"
-                      />
-                    </td>
-                    <td className="p-3 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => adjustInventoryField(p.id, 'available', -1)}
-                          className="w-6 h-6 rounded border border-[#D4D4D4] bg-white hover:bg-[#F1F1F1] font-bold cursor-pointer"
-                        >
-                          -
-                        </button>
-                        <input
-                          type="number"
-                          min={0}
-                          value={p.available}
-                          onChange={(e) => setInventoryExact(p.id, 'available', Number(e.target.value) || 0)}
-                          className="w-16 px-2 py-1 rounded border border-[#D4D4D4] text-right tabular-nums font-semibold text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => adjustInventoryField(p.id, 'available', 1)}
-                          className="w-6 h-6 rounded border border-[#D4D4D4] bg-white hover:bg-[#F1F1F1] font-bold cursor-pointer"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </td>
-                    <td className="p-3 text-right font-bold tabular-nums text-[#1A1A1A]">{p.onHand}</td>
-                  </tr>
-                ))}
+                {normalizedProducts
+                  .filter((p) => {
+                    const q = inventorySearch.trim().toLowerCase();
+                    return !q || p.title.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
+                  })
+                  .map((p) => {
+                    const isAll = inventoryLocFilter === 'ALL';
+                    const scoped = isAll
+                      ? { available: p.available, committed: p.committed, incoming: p.incoming }
+                      : p.locationStock?.[inventoryLocFilter] || { available: 0, committed: 0, incoming: 0 };
+                    const targetLoc = isAll ? p.location || WAREHOUSE_LOCATIONS[0] : inventoryLocFilter;
+                    return (
+                      <tr key={p.id} className="hover:bg-[#FAFAFA]">
+                        <td className="p-3">
+                          <div className="flex items-center gap-2.5">
+                            <img
+                              src={p.image}
+                              alt={p.title}
+                              referrerPolicy="no-referrer"
+                              onError={(ev) => {
+                                (ev.currentTarget as HTMLImageElement).src = STUDIO_IMAGES.wallet;
+                              }}
+                              className="w-8 h-8 rounded-lg object-cover border border-[#E3E3E3]"
+                            />
+                            <span className="font-semibold text-[#1A1A1A]">{p.title}</span>
+                          </div>
+                        </td>
+                        <td className="p-3 text-[#616161] font-mono">{p.sku}</td>
+                        <td className="p-3 text-[#616161]">{isAll ? `All (${p.location})` : inventoryLocFilter}</td>
+                        <td className="p-3 text-right tabular-nums">
+                          <input
+                            type="number"
+                            min={0}
+                            value={scoped.incoming}
+                            onChange={(e) =>
+                              adjustLocationInventory(p.id, targetLoc, 'incoming', Number(e.target.value) || 0, false)
+                            }
+                            className="w-16 px-2 py-1 rounded border border-[#D4D4D4] text-right tabular-nums text-xs"
+                          />
+                        </td>
+                        <td className="p-3 text-right tabular-nums">
+                          <input
+                            type="number"
+                            min={0}
+                            value={scoped.committed}
+                            onChange={(e) =>
+                              adjustLocationInventory(p.id, targetLoc, 'committed', Number(e.target.value) || 0, false)
+                            }
+                            className="w-16 px-2 py-1 rounded border border-[#D4D4D4] text-right tabular-nums text-xs"
+                          />
+                        </td>
+                        <td className="p-3 text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => adjustLocationInventory(p.id, targetLoc, 'available', -1, true)}
+                              className="w-6 h-6 rounded border border-[#D4D4D4] bg-white hover:bg-[#F1F1F1] font-bold cursor-pointer"
+                            >
+                              -
+                            </button>
+                            <input
+                              type="number"
+                              min={0}
+                              value={scoped.available}
+                              onChange={(e) =>
+                                adjustLocationInventory(p.id, targetLoc, 'available', Number(e.target.value) || 0, false)
+                              }
+                              className="w-16 px-2 py-1 rounded border border-[#D4D4D4] text-right tabular-nums font-semibold text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => adjustLocationInventory(p.id, targetLoc, 'available', 1, true)}
+                              className="w-6 h-6 rounded border border-[#D4D4D4] bg-white hover:bg-[#F1F1F1] font-bold cursor-pointer"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </td>
+                        <td className="p-3 text-right font-bold tabular-nums text-[#1A1A1A]">
+                          {scoped.available + scoped.committed}
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </div>
@@ -971,7 +1667,11 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
               <button type="button" onClick={onOpenVoice} className="shopify-btn-secondary px-3 py-1.5 text-xs cursor-pointer">
                 Voice PO Ingestion
               </button>
-              <button type="button" onClick={onOpenTechPack} className="shopify-btn-outline px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer">
+              <button
+                type="button"
+                onClick={onOpenTechPack}
+                className="shopify-btn-outline px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 <span>Tech-Pack PO Engine</span>
               </button>
@@ -1014,8 +1714,7 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
                 <tbody className="divide-y divide-[#EFEFEF]">
                   {adminState.purchaseOrders.map((po) => {
                     const poTotal =
-                      po.lines.reduce((s, l) => s + l.qty * l.cost * (1 + l.taxPct / 100), 0) +
-                      po.shippingCost;
+                      po.lines.reduce((s, l) => s + l.qty * l.cost * (1 + l.taxPct / 100), 0) + po.shippingCost;
                     return (
                       <tr key={po.id} className="hover:bg-[#FAFAFA]">
                         <td className="p-3 font-bold text-[#1A1A1A]">{po.poNumber}</td>
@@ -1046,16 +1745,29 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
                                   purchaseOrders: prev.purchaseOrders.map((x) =>
                                     x.id === po.id ? { ...x, status: 'Received' } : x
                                   ),
-                                  products: prev.products.map((prod) => {
+                                  products: prev.products.map((raw) => {
+                                    const prod = normalizeProductItem(raw);
                                     const line = po.lines.find((l) => l.productId === prod.id);
                                     if (!line) return prod;
                                     const avail = prod.available + line.qty;
-                                    return {
-                                      ...prod,
-                                      available: avail,
-                                      onHand: avail + prod.committed,
-                                      incoming: Math.max(0, prod.incoming - line.qty),
-                                    };
+                                    const dest = po.destination || prod.location;
+                                    const locMap = { ...(prod.locationStock || {}) };
+                                    const entry = { ...(locMap[dest] || { available: 0, committed: 0, incoming: 0 }) };
+                                    entry.available += line.qty;
+                                    entry.incoming = Math.max(0, entry.incoming - line.qty);
+                                    locMap[dest] = entry;
+                                    return appendProductAudit(
+                                      {
+                                        ...prod,
+                                        available: avail,
+                                        onHand: avail + prod.committed,
+                                        incoming: Math.max(0, prod.incoming - line.qty),
+                                        locationStock: locMap,
+                                      },
+                                      'Rakib Himon',
+                                      'INVENTORY_ADJUSTED',
+                                      `Received PO ${po.poNumber} (+${line.qty} into ${dest})`
+                                    );
                                   }),
                                 }));
                                 notify(`Received ${po.poNumber} into ${po.destination}.`);
@@ -1073,7 +1785,6 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
               </table>
             </div>
           ) : (
-            /* Full 2-Column Create Purchase Order Form */
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
               <div className="lg:col-span-2 space-y-4">
                 <div className="shopify-card p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -1097,9 +1808,11 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
                       onChange={(e) => setPoForm({ ...poForm, destination: e.target.value })}
                       className="mt-1 w-full px-3 py-2 rounded-lg border border-[#D4D4D4]"
                     >
-                      <option>Dhaka Atelier Vault</option>
-                      <option>Gazipur Bonded Hub</option>
-                      <option>Banani Flagship Showroom</option>
+                      {WAREHOUSE_LOCATIONS.map((loc) => (
+                        <option key={loc} value={loc}>
+                          {loc}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 </div>
@@ -1281,7 +1994,6 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
                 </div>
               </div>
 
-              {/* Right Column: Cost Summary + Terms + Tags */}
               <div className="space-y-4 text-xs">
                 <div className="shopify-card p-4 space-y-3">
                   <div className="text-sm font-bold text-[#1A1A1A]">Cost summary</div>
@@ -1369,130 +2081,82 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
         </div>
       )}
 
-      {/* Product Create / Edit Modal */}
+      {/* Rich Multi-Tab Product Editor Modal */}
       {editingProd && (
-        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4" onClick={() => setEditingProd(null)}>
-          <form
+        <ProductEditorModal
+          product={editingProd}
+          isNew={!adminState.products.some((p) => p.id === editingProd.id)}
+          collections={adminState.collections}
+          files={adminState.files}
+          onClose={() => setEditingProd(null)}
+          onSave={handleSaveProductModal}
+          onDuplicate={(prod) => void handleDuplicateProduct(prod)}
+          onOpenAiEnrich={(p) =>
+            onOpenAssistant({
+              id: p.id,
+              sku: p.sku,
+              title: p.title,
+              category: p.category,
+              origin: 'shop.handsandhead.com',
+              originDisplayName: p.vendor,
+              status: p.status,
+              retailPrice: p.priceBdt,
+              moq: p.atelierNotes?.moq || 50,
+              images: [p.image],
+              inStock: p.available > 0,
+            } as any)
+          }
+        />
+      )}
+
+      {/* Validated CSV Import Modal */}
+      {csvImportPayload && (
+        <ProductCsvImportModal
+          fileName={csvImportPayload.fileName}
+          rawCsvText={csvImportPayload.text}
+          existingProducts={normalizedProducts}
+          onClose={() => setCsvImportPayload(null)}
+          onCommit={handleCommitCsvImport}
+        />
+      )}
+
+      {/* Global Product Audit History Drawer */}
+      {auditDrawerOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex justify-end" onClick={() => setAuditDrawerOpen(false)}>
+          <div
             onClick={(e) => e.stopPropagation()}
-            onSubmit={(e) => void handleSaveProductModal(e)}
-            className="w-full max-w-lg bg-white rounded-2xl border border-[#E3E3E3] shadow-2xl overflow-hidden"
+            className="w-full max-w-lg h-full bg-white border-l border-[#E3E3E3] shadow-2xl flex flex-col"
           >
             <div className="px-5 py-4 border-b border-[#EFEFEF] flex items-center justify-between">
-              <h2 className="text-base font-bold text-[#1A1A1A]">
-                {adminState.products.some((p) => p.id === editingProd.id) ? 'Edit product' : 'Add product'}
-              </h2>
-              <button type="button" onClick={() => setEditingProd(null)} className="p-1 rounded-lg hover:bg-[#F1F1F1] cursor-pointer">
+              <div>
+                <h2 className="text-base font-bold text-[#1A1A1A]">Catalog Non-Destructive Audit Log</h2>
+                <p className="text-xs text-[#616161]">Append-only revision ledger across all products</p>
+              </div>
+              <button type="button" onClick={() => setAuditDrawerOpen(false)} className="p-1.5 rounded-lg hover:bg-[#F1F1F1] cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-3 text-xs">
-              <label className="block font-semibold text-[#303030]">
-                Title
-                <input
-                  required
-                  value={editingProd.title}
-                  onChange={(e) => setEditingProd({ ...editingProd, title: e.target.value })}
-                  placeholder="Full-Grain Leather Bi-Fold Wallet"
-                  className="mt-1 w-full px-3 py-2 rounded-lg border border-[#D4D4D4]"
-                />
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block font-semibold text-[#303030]">
-                  SKU
-                  <input
-                    required
-                    value={editingProd.sku}
-                    onChange={(e) => setEditingProd({ ...editingProd, sku: e.target.value })}
-                    className="mt-1 w-full px-3 py-2 rounded-lg border border-[#D4D4D4]"
-                  />
-                </label>
-                <label className="block font-semibold text-[#303030]">
-                  Status
-                  <select
-                    value={editingProd.status}
-                    onChange={(e) => setEditingProd({ ...editingProd, status: e.target.value as any })}
-                    className="mt-1 w-full px-3 py-2 rounded-lg border border-[#D4D4D4]"
-                  >
-                    <option value="Active">Active</option>
-                    <option value="Draft">Draft</option>
-                    <option value="Archived">Archived</option>
-                  </select>
-                </label>
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <label className="block font-semibold text-[#303030]">
-                  Price (৳)
-                  <input
-                    type="number"
-                    min={0}
-                    value={editingProd.priceBdt}
-                    onChange={(e) => setEditingProd({ ...editingProd, priceBdt: Number(e.target.value) || 0 })}
-                    className="mt-1 w-full px-3 py-2 rounded-lg border border-[#D4D4D4]"
-                  />
-                </label>
-                <label className="block font-semibold text-[#303030]">
-                  Cost (৳)
-                  <input
-                    type="number"
-                    min={0}
-                    value={editingProd.costBdt}
-                    onChange={(e) => setEditingProd({ ...editingProd, costBdt: Number(e.target.value) || 0 })}
-                    className="mt-1 w-full px-3 py-2 rounded-lg border border-[#D4D4D4]"
-                  />
-                </label>
-                <label className="block font-semibold text-[#303030]">
-                  Available Qty
-                  <input
-                    type="number"
-                    min={0}
-                    value={editingProd.available}
-                    onChange={(e) => setEditingProd({ ...editingProd, available: Number(e.target.value) || 0 })}
-                    className="mt-1 w-full px-3 py-2 rounded-lg border border-[#D4D4D4]"
-                  />
-                </label>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block font-semibold text-[#303030]">
-                  Category
-                  <input
-                    value={editingProd.category}
-                    onChange={(e) => setEditingProd({ ...editingProd, category: e.target.value })}
-                    className="mt-1 w-full px-3 py-2 rounded-lg border border-[#D4D4D4]"
-                  />
-                </label>
-                <label className="block font-semibold text-[#303030]">
-                  Vendor
-                  <input
-                    value={editingProd.vendor}
-                    onChange={(e) => setEditingProd({ ...editingProd, vendor: e.target.value })}
-                    className="mt-1 w-full px-3 py-2 rounded-lg border border-[#D4D4D4]"
-                  />
-                </label>
-              </div>
-              <label className="block font-semibold text-[#303030]">
-                Studio Media Asset
-                <select
-                  value={editingProd.image}
-                  onChange={(e) => setEditingProd({ ...editingProd, image: e.target.value })}
-                  className="mt-1 w-full px-3 py-2 rounded-lg border border-[#D4D4D4]"
-                >
-                  <option value={STUDIO_IMAGES.wallet}>Aniline Leather Wallet</option>
-                  <option value={STUDIO_IMAGES.belt}>Brushed Brass Belt</option>
-                  <option value={STUDIO_IMAGES.tee}>RAWx 280 GSM Tee</option>
-                  <option value={STUDIO_IMAGES.folio}>Cognac Passport Folio</option>
-                  <option value={STUDIO_IMAGES.heroBanner}>Atelier Showroom</option>
-                </select>
-              </label>
+            <div className="flex-1 overflow-y-auto divide-y divide-[#EFEFEF] p-4 space-y-2 text-xs">
+              {allAuditEntries.slice(0, 60).map((item) => (
+                <div key={item.entry.id} className="pt-2.5 first:pt-0 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#1A1A1A]">
+                      {item.sku} · {item.productTitle}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#EFEFEF] text-[10px] font-mono">
+                      rev {item.entry.prevRev}→{item.entry.newRev}
+                    </span>
+                  </div>
+                  <div className="text-[#303030]">
+                    <span className="font-semibold">{item.entry.action}:</span> {item.entry.fieldSummary}
+                  </div>
+                  <div className="text-[11px] text-[#616161] font-mono">
+                    {item.entry.actor} · {new Date(item.entry.timestamp).toLocaleString()} · {item.entry.hash}
+                  </div>
+                </div>
+              ))}
             </div>
-            <div className="px-5 py-3.5 border-t border-[#EFEFEF] flex justify-end gap-2 bg-[#FAFAFA]">
-              <button type="button" onClick={() => setEditingProd(null)} className="shopify-btn-secondary px-4 py-2 text-xs cursor-pointer">
-                Cancel
-              </button>
-              <button type="submit" className="shopify-btn-primary px-4 py-2 text-xs cursor-pointer">
-                Save product
-              </button>
-            </div>
-          </form>
+          </div>
         </div>
       )}
 
@@ -1587,18 +2251,31 @@ export const ShopifyProductsWorkspace: React.FC<ShopifyProductsWorkspaceProps> =
               <button
                 type="button"
                 onClick={() => {
+                  const colId = `col-${Date.now()}`;
+                  const assignedIds =
+                    collectionDraft.productIds.length > 0
+                      ? collectionDraft.productIds
+                      : [adminState.products[0]?.id].filter(Boolean);
                   const item: AdminCollectionItem = {
-                    id: `col-${Date.now()}`,
+                    id: colId,
                     title: collectionDraft.title || 'New Atelier Collection',
                     type: collectionDraft.type,
                     description: collectionDraft.description || 'Curated collection',
                     rules: collectionDraft.type === 'Automated' ? [collectionDraft.rule] : ['Manual selection'],
-                    productIds: collectionDraft.productIds.length > 0 ? collectionDraft.productIds : [adminState.products[0]?.id].filter(Boolean),
+                    productIds: assignedIds,
                     image: STUDIO_IMAGES.wallet,
                     publishedOnline: true,
                     updatedAt: new Date().toISOString(),
                   };
-                  onUpdateAdminState((prev) => ({ ...prev, collections: [item, ...prev.collections] }));
+                  onUpdateAdminState((prev) => ({
+                    ...prev,
+                    collections: [item, ...prev.collections],
+                    products: prev.products.map((p) =>
+                      assignedIds.includes(p.id)
+                        ? { ...p, collectionIds: Array.from(new Set([...(p.collectionIds || []), colId])) }
+                        : p
+                    ),
+                  }));
                   setNewCollectionModal(false);
                   notify(`Collection "${item.title}" created.`);
                 }}

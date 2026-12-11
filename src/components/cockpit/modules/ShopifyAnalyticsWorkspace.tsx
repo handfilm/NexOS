@@ -100,21 +100,97 @@ export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps>
 
   const kpiSeries = useMemo(() => {
     const mult = dateRange === 'Last 7 days' ? 0.31 : dateRange === 'Last 90 days' ? 2.75 : 1;
-    const baseOrders = orders.reduce((s, o: any) => s + (Number(o.total || o.amount) || 0), 0);
-    const grossSales = Math.round((714300 + baseOrders) * mult);
-    const totalOrders = Math.round((299 + orders.length) * mult);
+    const activeOrders = orders.filter((o) => String(o.status || '').toLowerCase() !== 'cancelled');
+    const liveGross = activeOrders.reduce((s, o: any) => s + (Number(o.total || o.amount) || 0), 0);
+    const liveRefunds = activeOrders.reduce((s, o: any) => s + (Number(o.refundedBdt) || 0), 0);
+    const liveNet = Math.max(0, liveGross - liveRefunds);
+    const catalogSales30d = adminState.products
+      .filter((p) => p.status !== 'Archived')
+      .reduce((s, p) => s + (Number(p.sales30d) || 0), 0);
+    const grossSales = Math.round(catalogSales30d * mult + liveNet);
+    const fulfilledOrdersCount = activeOrders.filter(
+      (o) => String(o.fulfillmentStatus || '').toLowerCase() === 'fulfilled'
+    ).length;
+    const totalOrders = Math.round(299 * mult) + activeOrders.length;
     const sessions = Math.round(28420 * mult);
     const aov = Math.round(grossSales / Math.max(totalOrders, 1));
     const points = Array.from({ length: 12 }, (_, i) => {
       const wave = Math.sin(i * 0.65) * 14000 + i * 3200;
+      const liveBump = i === 11 ? liveNet * 0.25 : 0;
       return {
         label: `D${i + 1}`,
-        current: Math.round((48000 + wave) * (mult > 1 ? 1.4 : 1)),
+        current: Math.round((48000 + wave) * (mult > 1 ? 1.4 : 1) + liveBump),
         prior: Math.round((41000 + wave * 0.85) * (mult > 1 ? 1.3 : 1)),
       };
     });
-    return { grossSales, totalOrders, sessions, aov, points };
-  }, [dateRange, orders]);
+
+    // Live channel shares blended smoothly with baseline
+    const channelTotals = {
+      online: catalogSales30d * 0.48 * mult,
+      b2b: catalogSales30d * 0.34 * mult,
+      arutemika: catalogSales30d * 0.12 * mult,
+      pos: catalogSales30d * 0.06 * mult,
+    };
+    for (const o of activeOrders as any[]) {
+      const val = Math.max(0, (Number(o.total || o.amount) || 0) - (Number(o.refundedBdt) || 0));
+      const ch = String(o.channel || 'Online Store').toLowerCase();
+      if (ch.includes('b2b')) channelTotals.b2b += val;
+      else if (ch.includes('arutemika')) channelTotals.arutemika += val;
+      else if (ch.includes('pos') || ch.includes('whatsapp')) channelTotals.pos += val;
+      else channelTotals.online += val;
+    }
+    const chSum = Math.max(
+      channelTotals.online + channelTotals.b2b + channelTotals.arutemika + channelTotals.pos,
+      1
+    );
+    const channels = [
+      {
+        name: 'Online Store (shop.handsandhead.com)',
+        val: Math.round(channelTotals.online),
+        share: `${Math.round((channelTotals.online / chSum) * 100)}%`,
+      },
+      {
+        name: 'B2B Export (b2b.handsandhead.com)',
+        val: Math.round(channelTotals.b2b),
+        share: `${Math.round((channelTotals.b2b / chSum) * 100)}%`,
+      },
+      {
+        name: 'Arutemika Wholesale (arutemika.com)',
+        val: Math.round(channelTotals.arutemika),
+        share: `${Math.round((channelTotals.arutemika / chSum) * 100)}%`,
+      },
+      {
+        name: 'POS & WhatsApp Sidekick Flow',
+        val: Math.round(channelTotals.pos),
+        share: `${Math.max(0, 100 - Math.round((channelTotals.online / chSum) * 100) - Math.round((channelTotals.b2b / chSum) * 100) - Math.round((channelTotals.arutemika / chSum) * 100))}%`,
+      },
+    ];
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayLiveSales = activeOrders
+      .filter((o: any) => String(o.createdAt || '').startsWith(todayStr))
+      .reduce((s, o: any) => s + Math.max(0, (Number(o.total || o.amount) || 0) - (Number(o.refundedBdt) || 0)), 0);
+    const unfulfilledLive = activeOrders.filter(
+      (o) => String(o.fulfillmentStatus || 'unfulfilled').toLowerCase() !== 'fulfilled'
+    ).length;
+    const paidLive = activeOrders.filter(
+      (o) => String(o.paymentStatus || '').toLowerCase() === 'paid'
+    ).length;
+
+    return {
+      grossSales,
+      liveRefunds,
+      totalOrders,
+      fulfilledOrdersCount,
+      sessions,
+      aov,
+      points,
+      channels,
+      todayLiveSales: 58400 + todayLiveSales,
+      unfulfilledLive,
+      paidLive,
+    };
+  }, [dateRange, orders, adminState.products]);
 
   // Dotted Globe Renderer
   useEffect(() => {
@@ -378,16 +454,11 @@ export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="shopify-card overflow-hidden">
               <div className="px-4 py-3 border-b border-[#EBEBEB] text-xs font-bold text-[#303030]">
-                Total sales by sales channel
+                Net sales by sales channel
               </div>
               <table className="w-full text-xs">
                 <tbody className="divide-y divide-[#F0F0F0]">
-                  {[
-                    { name: 'Online Store (shop.handsandhead.com)', share: '48%', val: kpiSeries.grossSales * 0.48 },
-                    { name: 'B2B Export (b2b.handsandhead.com)', share: '34%', val: kpiSeries.grossSales * 0.34 },
-                    { name: 'Arutemika Wholesale (arutemika.com)', share: '12%', val: kpiSeries.grossSales * 0.12 },
-                    { name: 'WhatsApp Sidekick Flow', share: '6%', val: kpiSeries.grossSales * 0.06 },
-                  ].map((ch) => (
+                  {kpiSeries.channels.map((ch) => (
                     <tr key={ch.name}>
                       <td className="py-2.5 px-4 font-medium text-[#303030]">{ch.name}</td>
                       <td className="py-2.5 px-3 text-right text-[#616161] tabular-nums">{ch.share}</td>
@@ -406,15 +477,19 @@ export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps>
               </div>
               <table className="w-full text-xs">
                 <tbody className="divide-y divide-[#F0F0F0]">
-                  {adminState.products.slice(0, 4).map((p) => (
-                    <tr key={p.id}>
-                      <td className="py-2.5 px-4 font-medium text-[#303030] truncate max-w-[220px]">{p.title}</td>
-                      <td className="py-2.5 px-3 text-right text-[#616161] tabular-nums">{p.unitsSold30d} sold</td>
-                      <td className="py-2.5 px-4 text-right font-semibold text-[#303030] tabular-nums">
-                        {formatMoney(p.sales30d)}
-                      </td>
-                    </tr>
-                  ))}
+                  {[...adminState.products]
+                    .filter((p) => p.status !== 'Archived')
+                    .sort((a, b) => (b.sales30d || 0) - (a.sales30d || 0))
+                    .slice(0, 5)
+                    .map((p) => (
+                      <tr key={p.id}>
+                        <td className="py-2.5 px-4 font-medium text-[#303030] truncate max-w-[220px]">{p.title}</td>
+                        <td className="py-2.5 px-3 text-right text-[#616161] tabular-nums">{p.unitsSold30d} sold</td>
+                        <td className="py-2.5 px-4 text-right font-semibold text-[#303030] tabular-nums">
+                          {formatMoney(p.sales30d)}
+                        </td>
+                      </tr>
+                    ))}
                 </tbody>
               </table>
             </div>
@@ -559,19 +634,25 @@ export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps>
                 <div className="text-[11px] text-[#616161] flex items-center gap-1">
                   <CreditCard className="w-3.5 h-3.5 text-[#008060]" /> Total sales today
                 </div>
-                <div className="text-2xl font-bold text-[#303030] tabular-nums mt-1">৳58,400</div>
+                <div className="text-2xl font-bold text-[#303030] tabular-nums mt-1">
+                  {formatMoney(kpiSeries.todayLiveSales)}
+                </div>
               </div>
               <div className="shopify-card p-3.5">
                 <div className="text-[11px] text-[#616161] flex items-center gap-1">
                   <ShoppingCart className="w-3.5 h-3.5 text-[#616161]" /> Active carts
                 </div>
-                <div className="text-lg font-bold text-[#303030] tabular-nums mt-1">11 carts</div>
+                <div className="text-lg font-bold text-[#303030] tabular-nums mt-1">
+                  {11 + adminState.draftOrders.filter((d) => d.status !== 'Completed').length} carts
+                </div>
               </div>
               <div className="shopify-card p-3.5">
                 <div className="text-[11px] text-[#616161] flex items-center gap-1">
-                  <Globe className="w-3.5 h-3.5 text-[#616161]" /> Checking out / Paid
+                  <Globe className="w-3.5 h-3.5 text-[#616161]" /> Unfulfilled / Paid
                 </div>
-                <div className="text-lg font-bold text-[#303030] tabular-nums mt-1">4 / 19</div>
+                <div className="text-lg font-bold text-[#303030] tabular-nums mt-1">
+                  {kpiSeries.unfulfilledLive} / {kpiSeries.paidLive}
+                </div>
               </div>
             </div>
 

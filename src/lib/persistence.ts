@@ -23,10 +23,24 @@ export interface ProductRecord {
   [key: string]: unknown;
 }
 
+export interface OrderTimelineEvent {
+  id: string;
+  seq: number;
+  type: 'created' | 'payment' | 'fulfillment' | 'refund' | 'note' | 'edit';
+  event: string;
+  at: string;
+  by: string;
+  hash: string;
+  meta?: Record<string, unknown>;
+}
+
 export interface OrderRecord {
   id: string;
   orderNumber?: string;
   createdAt?: string;
+  updatedAt?: string;
+  _rev?: number;
+  timeline?: OrderTimelineEvent[];
   [key: string]: unknown;
 }
 
@@ -34,6 +48,62 @@ export interface CustomerRecord {
   id: string;
   name?: string;
   [key: string]: unknown;
+}
+
+export function computeOrderEventHash(input: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `evt-${(h >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+export function createOrderTimelineEvent(
+  existing: any[] | undefined,
+  type: OrderTimelineEvent['type'],
+  event: string,
+  by = 'Rakib Himon',
+  meta?: Record<string, unknown>
+): OrderTimelineEvent {
+  const arr = Array.isArray(existing) ? existing : [];
+  const seq = arr.length + 1;
+  const at = new Date().toISOString();
+  const prevHash = arr.length > 0 ? String(arr[arr.length - 1]?.hash || 'genesis') : 'genesis';
+  const id = `tl-${Date.now()}-${seq}-${Math.random().toString(36).slice(2, 5)}`;
+  const hash = computeOrderEventHash(`${prevHash}|${seq}|${type}|${event}|${by}|${at}`);
+  return { id, seq, type, event, at, by, hash, ...(meta ? { meta } : {}) };
+}
+
+export function mergeOrderTimelines(a?: any[], b?: any[]): OrderTimelineEvent[] {
+  const listA = Array.isArray(a) ? a : [];
+  const listB = Array.isArray(b) ? b : [];
+  const map = new Map<string, OrderTimelineEvent>();
+  const ingest = (raw: any, fallbackIdx: number) => {
+    if (!raw) return;
+    const text = String(raw.event || raw.message || '').trim();
+    const at = String(raw.at || raw.timestamp || new Date().toISOString());
+    const by = String(raw.by || raw.actor || 'Operator');
+    if (!text) return;
+    const key = String(raw.id || `${at}::${text}`);
+    if (!map.has(key)) {
+      map.set(key, {
+        id: String(raw.id || `tl-mig-${fallbackIdx}-${computeOrderEventHash(key)}`),
+        seq: Number(raw.seq) || fallbackIdx + 1,
+        type: (raw.type as OrderTimelineEvent['type']) || 'edit',
+        event: text,
+        at,
+        by,
+        hash: String(raw.hash || computeOrderEventHash(`${key}|${by}`)),
+        ...(raw.meta ? { meta: raw.meta } : {}),
+      });
+    }
+  };
+  listA.forEach((ev, idx) => ingest(ev, idx));
+  listB.forEach((ev, idx) => ingest(ev, listA.length + idx));
+  return Array.from(map.values())
+    .sort((x, y) => new Date(x.at).getTime() - new Date(y.at).getTime())
+    .map((ev, idx) => ({ ...ev, seq: idx + 1 }));
 }
 
 export const DEFAULT_OPERATOR_IDENTITY = {
