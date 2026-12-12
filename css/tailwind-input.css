@@ -113,13 +113,71 @@ blockquote {
   animation: hhMotionSweep 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
+@keyframes hhKenBurns {
+  0% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.1) translate3d(-1.5%, -1.8%, 0);
+  }
+  100% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+}
+
+.hh-ken-burns {
+  animation: hhKenBurns 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+.group:hover .hh-ken-burns {
+  animation-duration: 7s;
+}
+
+@keyframes hhHudScan {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  80% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateY(400%);
+    opacity: 0;
+  }
+}
+
+.hh-hud-scan {
+  position: relative;
+  overflow: hidden;
+}
+
+.hh-hud-scan::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(225, 29, 72, 0.65), rgba(250, 204, 21, 0.55), transparent);
+  animation: hhHudScan 4.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hh-card-box,
   .hh-card-box:hover {
     transition: background-color 150ms ease, border-color 150ms ease;
     transform: none;
   }
-  .hh-motion-indicator::after {
+  .hh-motion-indicator::after,
+  .hh-ken-burns,
+  .hh-hud-scan::before {
     animation: none;
   }
 }

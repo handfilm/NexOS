@@ -23,19 +23,20 @@ export const LiveWebsiteDomainDock: React.FC = () => {
   };
 
   return (
-    <section aria-label="Live Website and Domain Dock" className="max-w-5xl mx-auto space-y-3">
+    <section aria-label="Live Website and Domain Dock" className="max-w-5xl mx-auto space-y-3.5">
       <div className="flex items-center justify-between px-0.5">
         <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-zinc-200">
           <Globe className="w-3.5 h-3.5 text-zinc-400" />
           <span>Live Website &amp; Domain Dock</span>
         </div>
         <span className="text-[11px] font-mono text-zinc-500 tabular-nums">
-          6 Connected Domains
+          6 Domains
         </span>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        {LIVE_DOMAIN_DOCK_SITES.map((site) => {
+      {/* 2x3 Vertical Animated Real Web Photo Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-5">
+        {LIVE_DOMAIN_DOCK_SITES.map((site, idx) => {
           const isActive = state.liveBrowserOpen && state.liveBrowserSiteId === site.id;
           const media = resolveMedia(DOMAIN_PREVIEW_MEDIA[site.id] || 'media-atelier-hero');
           const accent = site.accentHex || '#e11d48';
@@ -45,37 +46,50 @@ export const LiveWebsiteDomainDock: React.FC = () => {
               key={site.id}
               type="button"
               onClick={() => openSiteInStage(site)}
-              className={`group text-left rounded-xl overflow-hidden cursor-pointer flex flex-col justify-between min-h-[124px] hh-card-box ${
+              className={`group relative aspect-[3/4] w-full text-left rounded-2xl overflow-hidden cursor-pointer flex flex-col justify-between hh-card-box ${
                 isActive ? 'hh-card-box-active' : ''
               }`}
             >
-              {/* Subtle Live Domain Media Accent Strip */}
-              <div className="relative h-12 w-full bg-black overflow-hidden">
+              {/* Animated Full-Bleed Real Photography with Smooth Ken Burns Zoom/Pan */}
+              <div className="absolute inset-0 bg-black overflow-hidden">
                 <img
                   src={media.url}
                   alt={site.label}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover opacity-65 group-hover:opacity-95 group-hover:scale-105 transition-all duration-300"
+                  style={{ animationDelay: `${idx * -2.1}s` }}
+                  className="w-full h-full object-cover opacity-80 group-hover:opacity-100 hh-ken-burns transition-opacity duration-300"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#090910] via-[#090910]/40 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#07070c] via-[#07070c]/35 to-black/25" />
+              </div>
+
+              {/* Top Indicator */}
+              <div className="relative z-10 p-4 flex items-center justify-between">
+                <span className="text-[10px] font-mono tracking-wider text-zinc-300/90">
+                  {site.badge}
+                </span>
                 <span
                   aria-hidden="true"
                   style={{ backgroundColor: accent }}
-                  className="absolute top-2.5 right-2.5 w-4 h-1 rounded-full opacity-75 group-hover:w-7 group-hover:opacity-100 transition-all duration-200 hh-motion-indicator"
+                  className="w-6 h-1 rounded-full opacity-80 group-hover:w-10 group-hover:opacity-100 transition-all duration-200 hh-motion-indicator"
                 />
               </div>
 
-              {/* Crisp Domain Name + URL */}
-              <div className="p-3 pt-2 flex flex-col justify-between flex-1 gap-1.5">
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-xs font-bold tracking-tight text-zinc-100 truncate">
+              {/* Bottom Crisp Domain Identity */}
+              <div className="relative z-10 p-4 sm:p-5 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-base sm:text-lg font-display font-bold tracking-tight text-white truncate">
                     {site.label}
                   </span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 group-hover:text-zinc-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0" />
+                  <ArrowUpRight className="w-4 h-4 text-zinc-300 group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0" />
                 </div>
-                <div className="text-[10px] font-mono text-zinc-500 group-hover:text-zinc-300 truncate transition-colors">
+                <div className="text-[11px] font-mono text-zinc-300/90 truncate">
                   {site.domain}
                 </div>
+                {site.id === 'arutemika_jp' && (
+                  <div className="text-[10px] font-mono text-[#facc15] truncate pt-0.5">
+                    Independent Real Leather Exporter
+                  </div>
+                )}
               </div>
             </button>
           );

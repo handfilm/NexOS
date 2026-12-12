@@ -3,7 +3,7 @@ import {
   ArrowRight,
   ArrowUp,
   AudioLines,
-  BarChart3,
+  BookOpen,
   Brain,
   Check,
   Cloud,
@@ -11,7 +11,6 @@ import {
   Cpu,
   Eye,
   Factory,
-  Globe,
   History,
   ImagePlus,
   Layers,
@@ -23,6 +22,7 @@ import {
   Shuffle,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Store,
   Terminal,
   Upload,
@@ -42,9 +42,14 @@ import { SwarmDirectiveId } from '../../types/swarm';
 import { ClassicWorkspace } from '../classic/ClassicWorkspace';
 import { LiveWebsiteDomainDock } from '../rawx/LiveWebsiteDomainDock';
 import { RawxLiveActivityWidget } from '../rawx/RawxLiveActivityWidget';
+import {
+  CatalogueHudTab,
+  SuperMassiveCatalogueDrawer,
+} from '../rawx/SuperMassiveCatalogueDrawer';
 import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
 import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
 import { HoverDetailCardButton } from '../ui/HoverDetailCardButton';
+import { LiveLoopVideoLayer } from '../ui/LiveLoopVideoLayer';
 
 type ContextScopeId = 'customers' | 'suppliers' | 'orders' | 'rawx' | 'vision';
 
@@ -61,8 +66,7 @@ interface MainPanelCard {
   title: string;
   metric: string;
   accentLabel?: string;
-  mediaUrl?: string;
-  bars?: number[];
+  mediaUrl: string;
   accentHex: string;
   icon: React.ReactNode;
   active?: boolean;
@@ -72,9 +76,11 @@ interface MainPanelCard {
 interface MinimalistHoverCard {
   id: string;
   title: string;
+  badge: string;
   metric: string;
   hoverDetail: string;
   hoverSub: string;
+  actionLabel: string;
   accentHex: string;
   icon: React.ReactNode;
   onClick: () => void;
@@ -105,6 +111,8 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
   const [importOpen, setImportOpen] = useState(false);
   const [importEntity, setImportEntity] = useState<BulkImportEntity>('customers');
   const [importPipeline, setImportPipeline] = useState<IngestionPipelineTab>('dropzone');
+  const [catalogueOpen, setCatalogueOpen] = useState(false);
+  const [catalogueTab, setCatalogueTab] = useState<CatalogueHudTab>('wings');
 
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const isLocal = state.swarm.brainMode === 'local';
@@ -211,15 +219,15 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
     e.target.value = '';
   };
 
-  // 8 Main Panels rendered as bigger vertical animated cards (min-height: 248px, portrait proportion, zero text clutter)
+  // 8 Main Panels rendered with Animated Hover + Live Video Playback layered inside every card
   const mainVerticalPanels: MainPanelCard[] = useMemo(
     () => [
       {
         id: 'Orders',
         title: bn ? 'অর্ডার' : 'Orders',
         metric: `${scale.stats.ordersCount}+`,
-        accentLabel: `৳${Math.round(scale.stats.totalGmvBdt / 1000).toLocaleString()}K`,
-        bars: [42, 68, 54, 86, 72, 95],
+        accentLabel: `৳${Math.round(scale.stats.totalGmvBdt / 1000).toLocaleString()}K GMV`,
+        mediaUrl: resolveMedia('media-rawx-duffel').url,
         accentHex: '#e11d48',
         icon: <ShoppingBag className="w-4 h-4" />,
         active: state.activeNav === 'Orders',
@@ -229,7 +237,8 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
         id: 'Products',
         title: bn ? 'প্রোডাক্ট' : 'Products',
         metric: `${scale.stats.productsCount}+`,
-        mediaUrl: resolveMedia('media-rawx-duffel').url,
+        accentLabel: 'Hide & Steel · 420 GSM',
+        mediaUrl: resolveMedia('media-rawx-hoodie').url,
         accentHex: '#facc15',
         icon: <Package className="w-4 h-4" />,
         active: state.activeNav === 'Products',
@@ -240,7 +249,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
         title: bn ? 'কাস্টমার' : 'Customers',
         metric: `${scale.stats.customersCount.toLocaleString()}+`,
         accentLabel: 'BD · EU · JP',
-        bars: [92, 64, 78, 50, 88, 74],
+        mediaUrl: resolveMedia('media-hh-wallet').url,
         accentHex: '#10b981',
         icon: <Users className="w-4 h-4" />,
         active: state.activeNav === 'Customers',
@@ -250,6 +259,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
         id: 'Suppliers',
         title: bn ? 'সাপ্লায়ার' : 'Suppliers',
         metric: `${scale.stats.suppliersCount.toLocaleString()}+`,
+        accentLabel: 'LWG Gold · Arutemika',
         mediaUrl: resolveMedia('media-handfilm-bench').url,
         accentHex: '#38bdf8',
         icon: <Factory className="w-4 h-4" />,
@@ -260,6 +270,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
         id: 'Online Store',
         title: bn ? 'স্টোরফ্রন্ট' : 'Storefront Studio',
         metric: '18 Stages',
+        accentLabel: 'RAWx Theme Studio',
         mediaUrl: resolveMedia('media-atelier-hero').url,
         accentHex: '#e11d48',
         icon: <Store className="w-4 h-4" />,
@@ -270,6 +281,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
         id: 'Eye',
         title: 'Eye of AI',
         metric: `${state.visualMemories.length} Nodes`,
+        accentLabel: 'READ-IQ Vision HUD',
         mediaUrl: resolveMedia('media-handfilm-portrait').url,
         accentHex: '#facc15',
         icon: <Eye className="w-4 h-4" />,
@@ -280,10 +292,10 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
         id: 'Analytics',
         title: bn ? 'অ্যানালিটিক্স' : 'Analytics',
         metric: `${state.analytics.conversionRatePct}%`,
-        accentLabel: `${state.analytics.sessions30d.toLocaleString()}`,
-        bars: [38, 56, 61, 79, 84, 96],
+        accentLabel: `${state.analytics.sessions30d.toLocaleString()} Sessions`,
+        mediaUrl: resolveMedia('media-rawx-hardware').url,
         accentHex: '#10b981',
-        icon: <BarChart3 className="w-4 h-4" />,
+        icon: <Sparkles className="w-4 h-4" />,
         active: state.activeNav === 'Analytics',
         onClick: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Analytics' } }),
       },
@@ -291,8 +303,8 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
         id: 'Agentic',
         title: bn ? 'এজেন্টিক সোয়ার্ম' : 'Agentic Swarm',
         metric: '6 Agents',
-        accentLabel: `${state.swarm.lastExecutionMs}ms`,
-        bars: [65, 90, 74, 88, 95, 82],
+        accentLabel: `${state.swarm.lastExecutionMs}ms Local Brain`,
+        mediaUrl: resolveMedia('media-hh-belt').url,
         accentHex: '#fb923c',
         icon: <Cpu className="w-4 h-4" />,
         active: state.osVisualMode === 'Swarm Focus',
@@ -317,15 +329,17 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
     ]
   );
 
-  // Last 4 Panels in a Minimalist Card Grid (clean/minimal at rest, smooth hover reveal)
-  const lastFourPanels: MinimalistHoverCard[] = useMemo(
+  // Last 3 Panels: Ultra-minimal text at rest, expanding smoothly on mouse hover
+  const lastThreePanels: MinimalistHoverCard[] = useMemo(
     () => [
       {
         id: 'SaaS',
         title: bn ? 'SaaS ও ওয়েবহুক' : 'SaaS & Webhooks',
+        badge: 'PLAN',
         metric: `৳${activePlan.priceBdt.toLocaleString()}/mo`,
         hoverDetail: `${activePlan.name} · Nagad BDT & PayPal USD`,
         hoverSub: 'Live Order Webhook Provisioning',
+        actionLabel: 'Open Billing',
         accentHex: '#10b981',
         icon: <Webhook className="w-4 h-4" />,
         onClick: () => dispatch({ type: 'SET_NAV', payload: { nav: 'SaaS Sales' } }),
@@ -333,30 +347,23 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
       {
         id: 'Android',
         title: bn ? 'অ্যান্ড্রয়েড স্টেজ' : 'Android Stage',
-        metric: '390px',
+        badge: '390PX',
+        metric: 'Mobile OS',
         hoverDetail: 'Thumb Dispatch & Mobile Commerce OS',
-        hoverSub: 'Swipe Fulfillment · Live Pulse',
+        hoverSub: 'Swipe Fulfillment · Voice PO Engine',
+        actionLabel: 'Launch Mobile',
         accentHex: '#38bdf8',
         icon: <Smartphone className="w-4 h-4" />,
         onClick: () => dispatch({ type: 'SET_ANDROID_MODE', payload: true }),
       },
       {
-        id: 'Live',
-        title: bn ? 'লাইভ ডোমেইন' : 'Live Domains',
-        metric: '6 Sites',
-        hoverDetail: 'RAWx · Arutemika · Storyboard',
-        hoverSub: 'HANDS & HEAD · B2B · Shop',
-        accentHex: '#e11d48',
-        icon: <Globe className="w-4 h-4" />,
-        onClick: () =>
-          dispatch({ type: 'OPEN_LIVE_BROWSER', payload: { open: true, siteId: 'rawx_storefront' } }),
-      },
-      {
         id: 'Classic',
         title: bn ? 'ক্লাসিক মোড' : 'Classic Mode',
-        metric: 'Nexus v1',
-        hoverDetail: 'Classic Terminal & Legacy Shell',
-        hoverSub: 'Zero-loss IndexedDB Vault Bridge',
+        badge: 'NEXUS',
+        metric: 'Legacy Shell',
+        hoverDetail: 'Classic Terminal & IndexedDB Vault',
+        hoverSub: '15,265+ Customers · Zero-Loss Bridge',
+        actionLabel: 'Switch Shell',
         accentHex: '#facc15',
         icon: <Terminal className="w-4 h-4" />,
         onClick: () => {
@@ -373,8 +380,17 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
 
   return (
     <div className="space-y-8 pb-10">
-      {/* ZERO-TEXT COMMAND INPUT AREA — Only clean ⌕ icon inside input control */}
+      {/* SHORT DREAM TITLE + ZERO-TEXT COMMAND INPUT */}
       <section className="max-w-3xl mx-auto pt-2 sm:pt-4 space-y-4">
+        <div className="flex items-baseline justify-between gap-3 px-1">
+          <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-zinc-100 leading-none">
+            {bn ? 'আপনার স্বপ্ন কমান্ড করুন' : 'Prompt your Dream'}
+          </h1>
+          <span className="text-[11px] font-mono text-zinc-500 whitespace-nowrap shrink-0">
+            HANDS &amp; HEAD × RAWx
+          </span>
+        </div>
+
         <form
           onSubmit={handleSubmit}
           className="relative rounded-2xl hh-card-box focus-within:border-white/[0.28] shadow-[0_20px_60px_-24px_rgba(0,0,0,0.85)] p-3.5 sm:p-4"
@@ -824,120 +840,167 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
         </div>
       )}
 
-      {/* DYNAMIC LIVE WEBSITE & DOMAIN DOCK (RAWx, ARUTEMIKA, STORYBOARD, HANDS & HEAD, B2B, SHOP) */}
+      {/* ANIMATED HUD LAUNCH BAR — SUPER MASSIVE CATALOGUE */}
+      <section aria-label="Super Massive Catalogue HUD" className="max-w-5xl mx-auto">
+        <div className="rounded-2xl hh-card-box hh-hud-scan p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-[#101019] border border-white/[0.12] text-[#facc15] flex items-center justify-center shrink-0">
+              <BookOpen className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2.5">
+                <span className="font-display text-base sm:text-lg font-bold tracking-tight text-white truncate">
+                  Super Massive Catalogue
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="w-6 h-1 rounded-full bg-[#e11d48] hh-motion-indicator shrink-0"
+                />
+              </div>
+              <div className="text-[11px] font-mono text-zinc-400 tabular-nums truncate">
+                5 Wings · 6 Stories · 18 Chapters · {scale.stats.productsCount}+ SKUs · Step +1/+200/+30
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {(['wings', 'stories', 'chapters', 'skus'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => {
+                  setCatalogueTab(tab);
+                  setCatalogueOpen(true);
+                }}
+                className="h-8 px-3 rounded-lg bg-[#101019] hover:bg-white/[0.08] border border-white/[0.09] text-[11px] font-mono text-zinc-300 hover:text-white uppercase cursor-pointer transition-colors"
+              >
+                {tab}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                setCatalogueTab('wings');
+                setCatalogueOpen(true);
+              }}
+              className="h-8 px-3.5 rounded-lg bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <span>Open HUD</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 2x3 VERTICAL ANIMATED REAL WEB PHOTO GRID (RAWx, ARUTEMIKA, STORYBOARD, HANDS & HEAD, B2B, SHOP) */}
       <LiveWebsiteDomainDock />
 
-      {/* MAIN PANELS — BIGGER VERTICAL ANIMATED CARDS (min-height: 248px, portrait proportion, zero text clutter) */}
+      {/* ALL NEXT PANELS — ANIMATED HOVER + LIVE LOOPING VIDEO PLAYBACK */}
       <section aria-label="Main Panels" className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {mainVerticalPanels.map((panel) => (
           <button
             key={panel.id}
             type="button"
             onClick={panel.onClick}
-            className={`group text-left rounded-2xl overflow-hidden cursor-pointer min-h-[248px] flex flex-col justify-between hh-card-box ${
+            className={`group relative text-left rounded-2xl overflow-hidden cursor-pointer min-h-[264px] flex flex-col justify-between hh-card-box ${
               panel.active ? 'hh-card-box-active' : ''
             }`}
           >
-            {/* Top Bar: Bold Icon + Active Motion Indicator */}
-            <div className="relative z-10 p-5 pb-0 flex items-center justify-between">
-              <span className="w-10 h-10 rounded-xl bg-[#101019] border border-white/[0.10] text-zinc-200 group-hover:text-white group-hover:border-white/[0.22] flex items-center justify-center transition-colors">
+            {/* Full-Bleed Live Looping Video Layer */}
+            <div className="absolute inset-0">
+              <LiveLoopVideoLayer
+                posterUrl={panel.mediaUrl}
+                alt={panel.title}
+                accentHex={panel.accentHex}
+                opacityClassName="opacity-70 group-hover:opacity-95"
+              />
+            </div>
+
+            {/* Top Bar: Icon + Active Motion Indicator */}
+            <div className="relative z-10 p-5 flex items-center justify-between">
+              <span className="w-9 h-9 rounded-xl bg-[#090910]/85 border border-white/[0.12] text-zinc-100 flex items-center justify-center">
                 {panel.icon}
               </span>
               <span
                 aria-hidden="true"
                 style={{ backgroundColor: panel.accentHex }}
-                className="w-6 h-1 rounded-full opacity-70 group-hover:w-10 group-hover:opacity-100 transition-all duration-200 hh-motion-indicator"
+                className="w-6 h-1 rounded-full opacity-80 group-hover:w-10 group-hover:opacity-100 transition-all duration-200 hh-motion-indicator"
               />
             </div>
 
-            {/* Middle Live Media or Telemetry Bar Accent */}
-            {panel.mediaUrl ? (
-              <div className="relative mx-4 my-3 flex-1 min-h-[96px] rounded-xl overflow-hidden bg-black border border-white/[0.08]">
-                <img
-                  src={panel.mediaUrl}
-                  alt={panel.title}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover opacity-80 group-hover:opacity-100 group-hover:scale-105 transition-all duration-300"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#090910] via-transparent to-transparent" />
-              </div>
-            ) : (
-              <div className="mx-5 my-4 flex-1 flex flex-col justify-end gap-2">
+            {/* Bottom Title + Metric */}
+            <div className="relative z-10 p-5 pt-2 flex items-end justify-between gap-2">
+              <div className="min-w-0">
                 {panel.accentLabel && (
-                  <div className="text-xs font-mono text-zinc-400 tabular-nums">
+                  <div className="text-[10px] font-mono text-zinc-300/90 truncate mb-0.5">
                     {panel.accentLabel}
                   </div>
                 )}
-                <div className="h-16 flex items-end gap-1.5">
-                  {(panel.bars || [45, 70, 60, 88, 72, 94]).map((val, idx) => (
-                    <span
-                      key={idx}
-                      style={{
-                        height: `${val}%`,
-                        backgroundColor: idx === 5 ? panel.accentHex : 'rgba(255,255,255,0.14)',
-                      }}
-                      className="flex-1 rounded-sm transition-transform duration-200 group-hover:scale-y-105 origin-bottom"
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Bottom Title + Metric (Zero Text Clutter) */}
-            <div className="relative z-10 p-5 pt-1 flex items-end justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-base font-bold tracking-tight text-zinc-100 truncate">
+                <div className="text-base font-bold tracking-tight text-white truncate">
                   {panel.title}
                 </div>
-                <div className="text-xl font-display font-bold text-zinc-200 tabular-nums leading-tight mt-0.5">
+                <div className="text-xl font-display font-bold text-zinc-100 tabular-nums leading-tight mt-0.5">
                   {panel.metric}
                 </div>
               </div>
-              <ArrowRight className="w-4 h-4 text-zinc-500 group-hover:text-zinc-100 group-hover:translate-x-1 transition-all shrink-0 mb-1" />
+              <ArrowRight className="w-4 h-4 text-zinc-300 group-hover:text-white group-hover:translate-x-1 transition-all shrink-0 mb-1" />
             </div>
           </button>
         ))}
       </section>
 
-      {/* LAST 4 PANELS — MINIMALIST CARD GRID WITH HOVER TELEMETRY REVEAL */}
+      {/* LAST 3 CARDS — ULTRA-MINIMAL TEXT AT REST WITH MOUSE-HOVER DETAIL REVEAL */}
       <section aria-label="Additional Panels" className="max-w-5xl mx-auto">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-5">
-          {lastFourPanels.map((card) => (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+          {lastThreePanels.map((card) => (
             <button
               key={card.id}
               type="button"
               onClick={card.onClick}
-              className="group text-left rounded-2xl p-5 min-h-[144px] flex flex-col justify-between cursor-pointer overflow-hidden hh-card-box"
+              className="group text-left rounded-2xl p-5 flex flex-col justify-between cursor-pointer overflow-hidden hh-card-box"
             >
-              {/* Top Row: Icon + Motion Indicator */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="w-8 h-8 rounded-lg bg-[#101019] border border-white/[0.09] text-zinc-300 group-hover:text-white flex items-center justify-center transition-colors">
-                  {card.icon}
-                </span>
-                <span
-                  aria-hidden="true"
-                  style={{ backgroundColor: card.accentHex }}
-                  className="w-4 h-1 rounded-full opacity-55 group-hover:w-8 group-hover:opacity-100 transition-all duration-200 hh-motion-indicator"
-                />
+              {/* Ultra-Minimal Resting Header: Icon + Short Title + Short Tag */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-[#101019] border border-white/[0.10] text-zinc-200 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                    {card.icon}
+                  </span>
+                  <span className="text-sm font-semibold text-zinc-100 truncate">
+                    {card.title}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[10px] font-mono text-zinc-500 group-hover:text-zinc-300 transition-colors">
+                    {card.badge}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    style={{ backgroundColor: card.accentHex }}
+                    className="w-4 h-1 rounded-full opacity-60 group-hover:w-7 group-hover:opacity-100 transition-all duration-200 hh-motion-indicator"
+                  />
+                </div>
               </div>
 
-              {/* Clean Minimal Title + Number at Rest */}
-              <div className="mt-4">
-                <div className="text-sm font-semibold text-zinc-100 truncate">
-                  {card.title}
-                </div>
-                <div className="text-lg font-display font-bold text-zinc-300 tabular-nums mt-0.5">
-                  {card.metric}
-                </div>
-              </div>
-
-              {/* Extra Telemetry Smoothly Revealed on Mouse Hover */}
-              <div className="mt-2 pt-2 border-t border-white/[0.06] opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200">
-                <div className="text-[11px] font-medium text-zinc-200 truncate">
-                  {card.hoverDetail}
-                </div>
-                <div className="text-[10px] font-mono text-zinc-500 truncate mt-0.5">
-                  {card.hoverSub}
+              {/* Smooth Hover / Focus Expansion Reveal */}
+              <div className="grid grid-rows-[0fr] group-hover:grid-rows-[1fr] group-focus-visible:grid-rows-[1fr] transition-[grid-template-rows] duration-200 ease-out">
+                <div className="overflow-hidden">
+                  <div className="pt-4 mt-4 border-t border-white/[0.07] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200 space-y-2">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-base font-display font-bold text-white tabular-nums">
+                        {card.metric}
+                      </span>
+                      <span className="text-[11px] font-mono text-[#facc15] inline-flex items-center gap-1">
+                        <span>{card.actionLabel}</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </span>
+                    </div>
+                    <div className="text-xs font-medium text-zinc-200 truncate">
+                      {card.hoverDetail}
+                    </div>
+                    <div className="text-[11px] font-mono text-zinc-400 truncate">
+                      {card.hoverSub}
+                    </div>
+                  </div>
                 </div>
               </div>
             </button>
@@ -1063,6 +1126,12 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
         defaultEntity={importEntity}
         defaultPipeline={importPipeline}
         onClose={() => setImportOpen(false)}
+      />
+
+      <SuperMassiveCatalogueDrawer
+        open={catalogueOpen}
+        initialTab={catalogueTab}
+        onClose={() => setCatalogueOpen(false)}
       />
     </div>
   );
