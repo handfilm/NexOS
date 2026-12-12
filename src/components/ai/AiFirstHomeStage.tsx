@@ -12,15 +12,40 @@ import {
   RefreshCw,
   ShoppingBag,
   Type,
+  X,
   Zap,
 } from 'lucide-react';
-import { tr, trOrderStatus, trSectionName } from '../../i18n/translations';
+import { queryScaleBrain, useScaleEnterprise } from '../../engine/scaleDataStore';
+import { tr, trSectionName } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
+import { ScaleQueryIntentResult } from '../../types/scaleEnterprise';
 import { SwarmDirectiveId } from '../../types/swarm';
 
-const PROMPT_CHIPS: { id: SwarmDirectiveId; en: string; bn: string }[] = [
+const PROMPT_CHIPS: {
+  id: SwarmDirectiveId | 'scale_query';
+  en: string;
+  bn: string;
+  queryText?: string;
+}[] = [
+  {
+    id: 'scale_query',
+    en: 'Find top B2B customers in Japan',
+    bn: 'জাপানের সেরা B2B বায়ার',
+    queryText: 'Find top 50 B2B customers in Japan',
+  },
+  {
+    id: 'scale_query',
+    en: 'Gazipur LWG Gold under 500 MOQ',
+    bn: 'গাজীপুর LWG Gold সাপ্লায়ার',
+    queryText: 'Show Gazipur LWG Gold suppliers under 500 MOQ',
+  },
+  {
+    id: 'scale_query',
+    en: 'List all LC Opened orders',
+    bn: 'LC Opened অর্ডার তালিকা',
+    queryText: 'List all LC Opened orders',
+  },
   { id: 'full_storefront_build', en: 'Generate Storefront Sections', bn: 'স্টোরফ্রন্ট সেকশন তৈরি' },
-  { id: 'bind_regional_markets', en: 'Sync BDT/USD Markets', bn: 'BDT/USD মার্কেট সিঙ্ক' },
   { id: 'spawn_vertical_drop', en: 'Create 15-SKU Drop', bn: '১৫-SKU ড্রপ তৈরি' },
   { id: 'run_qa_and_fix', en: 'Audit & Fix Schema', bn: 'অডিট ও স্কিমা ফিক্স' },
 ];
@@ -28,17 +53,36 @@ const PROMPT_CHIPS: { id: SwarmDirectiveId; en: string; bn: string }[] = [
 export const AiFirstHomeStage: React.FC = () => {
   const { state, dispatch, executeSwarmDirective, activeTenant, activePlan, resolveMedia } =
     useBuilderStore();
+  const scale = useScaleEnterprise();
   const locale = state.locale;
+  const bn = locale === 'bn';
   const [recentsOpen, setRecentsOpen] = useState(false);
+  const [scaleQueryResult, setScaleQueryResult] = useState<ScaleQueryIntentResult | null>(null);
 
   const isLocal = state.swarm.brainMode === 'local';
   const homeSections = state.templates.Home || [];
-  const grossRevenue = state.orders.reduce((sum, o) => sum + o.totalBdt, 0);
-  const unfulfilledCount = state.orders.filter((o) => o.fulfillmentStatus !== 'Fulfilled').length;
+
+  const runPromptOrScaleQuery = (rawPrompt: string, directive: SwarmDirectiveId = 'custom') => {
+    const trimmed = rawPrompt.trim();
+    if (directive === 'custom' && trimmed) {
+      const qr = queryScaleBrain(trimmed);
+      if (qr.matched) {
+        setScaleQueryResult(qr);
+        dispatch({ type: 'SET_SWARM_PROMPT', payload: trimmed });
+        dispatch({
+          type: 'SET_TOAST',
+          payload: `${qr.titleEn} · ${qr.latencyMs}ms`,
+        });
+        return;
+      }
+    }
+    setScaleQueryResult(null);
+    executeSwarmDirective(directive, trimmed);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    executeSwarmDirective('custom', state.swarm.customPrompt);
+    runPromptOrScaleQuery(state.swarm.customPrompt, 'custom');
   };
 
   return (
@@ -52,7 +96,7 @@ export const AiFirstHomeStage: React.FC = () => {
             <span className="font-mono text-[#facc15] font-bold">RAWx</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums">
-              {homeSections.length} {locale === 'bn' ? 'সেকশন' : 'sections'}
+              {scale.stats.customersCount.toLocaleString()} CUST · {scale.stats.suppliersCount.toLocaleString()} SUP · {scale.stats.ordersCount} ORD
             </span>
           </div>
 
@@ -64,7 +108,7 @@ export const AiFirstHomeStage: React.FC = () => {
               onClick={() => dispatch({ type: 'SET_PRO_SYNC_DRAWER_OPEN', payload: true })}
               className="text-[#10b981] hover:underline cursor-pointer"
             >
-              ↻ {state.lastSyncAt}
+              ↻ IDB SYNCED
             </button>
           </div>
         </div>
@@ -80,9 +124,9 @@ export const AiFirstHomeStage: React.FC = () => {
               value={state.swarm.customPrompt}
               onChange={(e) => dispatch({ type: 'SET_SWARM_PROMPT', payload: e.target.value })}
               placeholder={
-                locale === 'bn'
-                  ? 'Eye of AI বা সোয়ার্মকে নির্দেশ দিন...'
-                  : 'Ask Eye of AI or Swarm...'
+                bn
+                  ? '১৫K গ্রাহক, ৩K সাপ্লায়ার, অর্ডার বা সোয়ার্মকে নির্দেশ দিন...'
+                  : 'Query 15K customers, 3K suppliers, orders, or command Swarm...'
               }
               className="flex-1 h-11 px-2 bg-transparent text-sm text-white placeholder:text-zinc-500 outline-none"
             />
@@ -94,24 +138,24 @@ export const AiFirstHomeStage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setRecentsOpen((v) => !v)}
-                title={locale === 'bn' ? 'সাম্প্রতিক প্রম্পট' : 'Recent prompts'}
+                title={bn ? 'সাম্প্রতিক প্রম্পট' : 'Recent prompts'}
                 aria-label="Recents"
                 className="h-8 px-2.5 rounded-md bg-[#101018] hover:bg-white/10 border border-white/10 text-xs text-zinc-300 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5 text-zinc-400" />
-                <span className="hidden sm:inline">{locale === 'bn' ? 'সাম্প্রতিক' : 'Recents'}</span>
+                <span className="hidden sm:inline">{bn ? 'সাম্প্রতিক' : 'Recents'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'SET_OS_VISUAL_MODE', payload: 'Eye of AI' })}
-                title={locale === 'bn' ? 'Eye of AI ক্যামেরা স্ক্যান' : 'Scan via Eye of AI Camera'}
+                title={bn ? 'Eye of AI ক্যামেরা স্ক্যান' : 'Scan via Eye of AI Camera'}
                 aria-label="Eye of AI Camera"
                 className="h-8 px-2.5 rounded-md bg-[#e11d48]/15 hover:bg-[#e11d48]/25 border border-[#e11d48]/40 text-xs text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Camera className="w-3.5 h-3.5 text-[#e11d48]" />
                 <span className="hidden sm:inline font-semibold">
-                  {locale === 'bn' ? 'ক্যামেরা' : 'Eye'}
+                  {bn ? 'ক্যামেরা' : 'Eye'}
                 </span>
               </button>
 
@@ -123,24 +167,21 @@ export const AiFirstHomeStage: React.FC = () => {
                     payload: { nav: 'Online Store', subView: 'Section Library' },
                   })
                 }
-                title={locale === 'bn' ? 'সেকশন যুক্ত করুন' : 'Attach section preset'}
+                title={bn ? 'সেকশন যুক্ত করুন' : 'Attach section preset'}
                 aria-label="Attach section"
                 className="h-8 px-2.5 rounded-md bg-[#101018] hover:bg-white/10 border border-white/10 text-xs text-zinc-300 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5 text-zinc-400" />
-                <span className="hidden sm:inline">{locale === 'bn' ? 'যুক্ত' : 'Attach'}</span>
+                <span className="hidden sm:inline">{bn ? 'যুক্ত' : 'Attach'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() =>
-                  dispatch({
-                    type: 'SET_SWARM_PROMPT',
-                    payload: 'Create 15-SKU Drop + Sync BDT/USD Markets',
-                  })
+                  runPromptOrScaleQuery('Show Gazipur LWG Gold suppliers under 500 MOQ', 'custom')
                 }
-                title={locale === 'bn' ? 'ভয়েস টেমপ্লেট প্রম্পট' : 'Dictate quick drop prompt'}
-                aria-label="Voice prompt"
+                title={bn ? 'সাপ্লায়ার কুয়েরি' : 'Quick Supplier Query'}
+                aria-label="Quick query"
                 className="w-8 h-8 rounded-md bg-[#101018] hover:bg-white/10 border border-white/10 text-zinc-300 hover:text-[#facc15] flex items-center justify-center cursor-pointer"
               >
                 <Mic className="w-3.5 h-3.5" />
@@ -166,7 +207,6 @@ export const AiFirstHomeStage: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2">
-              {/* Dual Mode Brain Toggle: Local Brain vs Cloud Gemini */}
               <div className="inline-flex p-0.5 rounded-md bg-[#050507] border border-white/10">
                 <button
                   type="button"
@@ -201,39 +241,83 @@ export const AiFirstHomeStage: React.FC = () => {
           </div>
         </form>
 
-        {/* Cloud Gemini Honest Error Alert + 1-Click Local Brain Fallback */}
-        {state.swarm.cloudError && (
-          <div className="rounded-lg bg-[#101018] border border-[#e11d48]/50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-zinc-200">{state.swarm.cloudError}</span>
-            <button
-              type="button"
-              onClick={() => {
-                dispatch({ type: 'SET_SWARM_BRAIN_MODE', payload: 'local' });
-                executeSwarmDirective(state.swarm.activeDirective || 'custom', state.swarm.customPrompt);
-              }}
-              className="px-3 py-1 rounded bg-[#facc15] text-[#050507] font-bold cursor-pointer whitespace-nowrap"
-            >
-              Run via Local Brain
-            </button>
+        {/* Natural-Language Scale Query Result Box (executes directly against 15K/60/3K/36 IndexedDB) */}
+        {scaleQueryResult && scaleQueryResult.matched && (
+          <div className="rounded-lg bg-[#09090e] border border-[#facc15]/50 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-bold text-white">
+                  {bn ? scaleQueryResult.titleBn : scaleQueryResult.titleEn}
+                </div>
+                <div className="text-[11px] font-mono text-[#facc15] tabular-nums">
+                  LOCAL BRAIN {scaleQueryResult.latencyMs}ms · {scaleQueryResult.summaryTokens.join(' · ')}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    dispatch({ type: 'SET_NAV', payload: { nav: scaleQueryResult.targetNav } })
+                  }
+                  className="h-7 px-3 rounded bg-[#e11d48] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Open {scaleQueryResult.targetNav}</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScaleQueryResult(null)}
+                  aria-label="Clear query result"
+                  className="w-7 h-7 rounded bg-[#101018] border border-white/10 text-zinc-400 hover:text-white flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="divide-y divide-white/5 rounded bg-[#050507] border border-white/10">
+              {scaleQueryResult.previewRows.map((row) => (
+                <div
+                  key={row.id}
+                  onClick={() =>
+                    dispatch({ type: 'SET_NAV', payload: { nav: scaleQueryResult.targetNav } })
+                  }
+                  className="px-3 py-2 flex items-center justify-between gap-3 hover:bg-[#101018] cursor-pointer text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-white truncate">{row.primary}</div>
+                    <div className="text-[11px] font-mono text-zinc-400 truncate">{row.secondary}</div>
+                  </div>
+                  <div className="text-right shrink-0 font-mono">
+                    <div className="font-bold text-[#facc15] tabular-nums">{row.metric}</div>
+                    <div className="text-[10px] text-[#10b981]">{row.badge}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
         {/* Instant Prompt Chips */}
         <div className="flex flex-wrap items-center justify-center gap-2">
-          {PROMPT_CHIPS.map((chip) => (
+          {PROMPT_CHIPS.map((chip, i) => (
             <button
-              key={chip.id}
+              key={`${chip.id}-${i}`}
               type="button"
-              onClick={() => executeSwarmDirective(chip.id)}
+              onClick={() =>
+                chip.id === 'scale_query' && chip.queryText
+                  ? runPromptOrScaleQuery(chip.queryText, 'custom')
+                  : runPromptOrScaleQuery(chip.en, chip.id as SwarmDirectiveId)
+              }
               className="px-3 py-1.5 rounded-md bg-[#09090e] hover:bg-[#101018] border border-white/10 hover:border-[#facc15]/50 text-xs font-medium text-zinc-200 hover:text-[#facc15] cursor-pointer whitespace-nowrap transition-colors"
             >
-              {locale === 'bn' ? chip.bn : chip.en}
+              {bn ? chip.bn : chip.en}
             </button>
           ))}
         </div>
       </div>
 
-      {/* 3 Clean Interactive Setup / Action Cards Beneath Prompt Bar */}
+      {/* 3 Action Cards Beneath Prompt Bar */}
       <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-4">
         <button
           type="button"
@@ -245,12 +329,10 @@ export const AiFirstHomeStage: React.FC = () => {
               {state.visualMemories.length} MEMORIES · READ-IQ
             </div>
             <div className="text-sm font-bold text-white">
-              {locale === 'bn' ? 'Eye of AI দিয়ে স্ক্যান করুন' : 'Scan with Eye of AI'}
+              {bn ? 'Eye of AI দিয়ে স্ক্যান করুন' : 'Scan with Eye of AI'}
             </div>
             <div className="text-xs text-zinc-400">
-              {locale === 'bn'
-                ? 'লাইভ ক্যামেরা, SKU, ম্যাটেরিয়াল ও QA'
-                : 'Live Camera, Material SKU & QA'}
+              {bn ? 'লাইভ ক্যামেরা, SKU, ম্যাটেরিয়াল ও QA' : 'Live Camera, Material SKU & QA'}
             </div>
           </div>
           <span className="w-8 h-8 rounded-md bg-[#101018] border border-[#e11d48]/40 text-[#e11d48] group-hover:text-white group-hover:bg-[#e11d48] flex items-center justify-center shrink-0 transition-colors">
@@ -265,13 +347,13 @@ export const AiFirstHomeStage: React.FC = () => {
         >
           <div className="space-y-1">
             <div className="text-xs font-mono text-[#e11d48] tabular-nums">
-              19+ BLOCKS
+              19+ BLOCKS · {scale.stats.productsCount} SKUs
             </div>
             <div className="text-sm font-bold text-white">
-              {locale === 'bn' ? 'স্টোর থিম নির্বাচন করুন' : 'Choose Store Theme'}
+              {bn ? 'স্টোর থিম নির্বাচন করুন' : 'Choose Store Theme'}
             </div>
             <div className="text-xs text-zinc-400">
-              {locale === 'bn' ? 'সেকশন কাস্টমাইজার ও JSON প্যাক' : 'Live Customizer & JSON Theme Pack'}
+              {bn ? 'সেকশন কাস্টমাইজার ও JSON প্যাক' : 'Live Customizer & JSON Theme Pack'}
             </div>
           </div>
           <span className="w-8 h-8 rounded-md bg-[#101018] border border-white/10 text-zinc-300 group-hover:text-white flex items-center justify-center shrink-0">
@@ -289,10 +371,10 @@ export const AiFirstHomeStage: React.FC = () => {
               ৳{activePlan.priceBdt.toLocaleString()} / MO
             </div>
             <div className="text-sm font-bold text-white">
-              {locale === 'bn' ? 'নগদ ও PayPal সক্রিয় করুন' : 'Activate Nagad & PayPal'}
+              {bn ? 'নগদ ও PayPal সক্রিয় করুন' : 'Activate Nagad & PayPal'}
             </div>
             <div className="text-xs text-zinc-400">
-              {locale === 'bn' ? 'BDT ও USD তাৎক্ষণিক সাবস্ক্রিপশন' : 'BDT mobile & USD checkout flow'}
+              {bn ? 'BDT ও USD তাৎক্ষণিক সাবস্ক্রিপশন' : 'BDT mobile & USD checkout flow'}
             </div>
           </div>
           <span className="w-8 h-8 rounded-md bg-[#101018] border border-white/10 text-[#facc15] flex items-center justify-center shrink-0">
@@ -301,47 +383,51 @@ export const AiFirstHomeStage: React.FC = () => {
         </button>
       </div>
 
-      {/* Live Synced Telemetry & Active Section Strip */}
+      {/* Live Synced Scale Telemetry & Active Section Strip */}
       <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-5 rounded-lg bg-[#09090e] border border-white/10 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-white flex items-center gap-2">
               <ShoppingBag className="w-3.5 h-3.5 text-[#e11d48]" />
-              {locale === 'bn' ? 'সিঙ্কড অর্ডার ও রাজস্ব' : 'Synced Store Telemetry'}
+              {bn ? 'লাইভ স্কেল অর্ডার ও GMV' : 'Live Ledger Telemetry'}
             </span>
             <button
               type="button"
               onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Orders' } })}
               className="text-[11px] font-mono text-zinc-400 hover:text-white inline-flex items-center gap-1 cursor-pointer"
             >
-              <span>{state.orders.length}</span>
+              <span>{scale.stats.ordersCount} ORD</span>
               <ArrowRight className="w-3 h-3" />
             </button>
           </div>
 
           <div className="grid grid-cols-2 gap-3 pt-1">
             <div className="p-3 rounded bg-[#101018] border border-white/10">
-              <div className="text-[11px] font-mono text-zinc-500">{tr(locale, 'grossPipeline')}</div>
+              <div className="text-[11px] font-mono text-zinc-500">LIVE ORDER GMV</div>
               <div className="text-lg font-bold text-white tabular-nums mt-0.5">
-                ৳{grossRevenue.toLocaleString()}
+                ৳{scale.stats.totalGmvBdt.toLocaleString()}
               </div>
             </div>
             <div className="p-3 rounded bg-[#101018] border border-white/10">
-              <div className="text-[11px] font-mono text-zinc-500">{tr(locale, 'fulfillmentQueue')}</div>
+              <div className="text-[11px] font-mono text-zinc-500">OPEN PO / AOV</div>
               <div className="text-lg font-bold text-[#facc15] tabular-nums mt-0.5">
-                {unfulfilledCount}
+                {scale.stats.openProductionOrders} · ৳{Math.round(scale.stats.avgOrderValueBdt / 1000)}K
               </div>
             </div>
           </div>
 
           <div className="divide-y divide-white/5 text-xs">
-            {state.orders.slice(0, 3).map((ord) => (
-              <div key={ord.id} className="py-2 flex items-center justify-between gap-2">
+            {scale.orders.slice(0, 3).map((ord) => (
+              <div
+                key={ord.id}
+                onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Orders' } })}
+                className="py-2 flex items-center justify-between gap-2 hover:bg-white/5 px-1 rounded cursor-pointer"
+              >
                 <span className="font-mono text-zinc-200 truncate">
-                  {ord.orderNumber} · {ord.customerName}
+                  {ord.orderNumber} · {ord.company || ord.customerName}
                 </span>
-                <span className="font-mono text-zinc-400 shrink-0 tabular-nums">
-                  {trOrderStatus(locale, ord.fulfillmentStatus)}
+                <span className="font-mono text-[#facc15] shrink-0 tabular-nums">
+                  {ord.status}
                 </span>
               </div>
             ))}
@@ -352,7 +438,7 @@ export const AiFirstHomeStage: React.FC = () => {
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-white flex items-center gap-2">
               <Layers className="w-3.5 h-3.5 text-[#facc15]" />
-              {locale === 'bn' ? 'সক্রিয় স্টোরফ্রন্ট সেকশন' : 'Live Template Nodes'} · {state.activeTemplateKey}
+              {bn ? 'সক্রিয় স্টোরফ্রন্ট সেকশন' : 'Live Template Nodes'} · {state.activeTemplateKey}
             </span>
             <button
               type="button"

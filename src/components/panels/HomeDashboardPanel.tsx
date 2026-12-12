@@ -11,32 +11,34 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react';
-import { tr, trCategory, trDensity, trOrderStatus, trSectionName } from '../../i18n/translations';
+import { updateScaleOrdersStatus, useScaleEnterprise } from '../../engine/scaleDataStore';
+import { tr, trCategory, trDensity, trSectionName } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { getShellTokens } from '../layout/themeTokens';
 
 export const HomeDashboardPanel: React.FC = () => {
   const { state, dispatch, catalog, resolveMedia } = useBuilderStore();
+  const scale = useScaleEnterprise();
   const locale = state.locale;
   const t = getShellTokens(state.osVisualMode);
 
   const scopedOrders = useMemo(
     () =>
       state.activeBranch === 'ALL'
-        ? state.orders
-        : state.orders.filter((o) => o.branchId === state.activeBranch),
-    [state.orders, state.activeBranch]
+        ? scale.orders
+        : scale.orders.filter((o) => o.branchId === state.activeBranch),
+    [scale.orders, state.activeBranch]
   );
 
   const scopedProducts = useMemo(
     () =>
       state.activeBranch === 'ALL'
-        ? state.products
-        : state.products.filter((p) => p.branchId === state.activeBranch),
-    [state.products, state.activeBranch]
+        ? scale.products
+        : scale.products.filter((p) => p.branchId === state.activeBranch),
+    [scale.products, state.activeBranch]
   );
 
-  const unfulfilled = scopedOrders.filter((o) => o.fulfillmentStatus !== 'Fulfilled');
+  const unfulfilled = scopedOrders.filter((o) => o.status !== 'Delivered');
   const lowStock = scopedProducts.filter((p) => p.stock <= 20);
   const grossRevenue = scopedOrders.reduce((acc, o) => acc + o.totalBdt, 0);
   const homeSections = state.templates.Home;
@@ -226,49 +228,44 @@ export const HomeDashboardPanel: React.FC = () => {
           </div>
 
           <div className="divide-y divide-white/5">
-            {scopedOrders.slice(0, 5).map((ord) => (
-              <div
-                key={ord.id}
-                className={`group px-4 py-3 flex items-center justify-between gap-3 ${t.rowHover} transition-colors`}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className={`text-xs font-bold font-mono ${t.textPrimary}`}>
-                      {ord.orderNumber}
-                    </span>
-                    <span className={`text-xs ${t.textSecondary} truncate`}>
-                      {ord.company || ord.customerName}
-                    </span>
+            {scopedOrders.slice(0, 5).map((ord) => {
+              const nextStatus = ord.status === 'Delivered' ? 'Shipped' : 'Delivered';
+              return (
+                <div
+                  key={ord.id}
+                  className={`group px-4 py-3 flex items-center justify-between gap-3 ${t.rowHover} transition-colors`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className={`text-xs font-bold font-mono ${t.textPrimary}`}>
+                        {ord.orderNumber}
+                      </span>
+                      <span className={`text-xs ${t.textSecondary} truncate`}>
+                        {ord.company || ord.customerName}
+                      </span>
+                    </div>
+                    <div className={`text-[11px] font-mono mt-0.5 ${t.textMuted} truncate`}>
+                      {ord.channel} · {ord.destination} · {ord.status}
+                    </div>
                   </div>
-                  <div className={`text-[11px] font-mono mt-0.5 ${t.textMuted} truncate`}>
-                    {ord.channel} · {ord.destination} · {trOrderStatus(locale, ord.fulfillmentStatus)}
-                  </div>
-                </div>
 
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className={`text-xs font-mono font-bold tabular-nums ${t.textPrimary}`}>
-                    {ord.totalDisplay}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      dispatch({
-                        type: 'UPDATE_ORDER_STATUS',
-                        payload: {
-                          id: ord.id,
-                          status: ord.fulfillmentStatus === 'Fulfilled' ? 'In Transit' : 'Fulfilled',
-                        },
-                      })
-                    }
-                    title={trOrderStatus(locale, ord.fulfillmentStatus === 'Fulfilled' ? 'In Transit' : 'Fulfilled')}
-                    aria-label="Toggle fulfillment"
-                    className="opacity-70 group-hover:opacity-100 w-7 h-7 rounded border border-white/15 flex items-center justify-center text-[#facc15] hover:bg-[#e11d48] hover:text-white hover:border-[#e11d48] cursor-pointer transition-all"
-                  >
-                    <Play className="w-3 h-3" />
-                  </button>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className={`text-xs font-mono font-bold tabular-nums ${t.textPrimary}`}>
+                      {ord.totalDisplay}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateScaleOrdersStatus([ord.id], nextStatus)}
+                      title={nextStatus}
+                      aria-label={`Set ${ord.orderNumber} to ${nextStatus}`}
+                      className="opacity-70 group-hover:opacity-100 w-7 h-7 rounded border border-white/15 flex items-center justify-center text-[#facc15] hover:bg-[#e11d48] hover:text-white hover:border-[#e11d48] cursor-pointer transition-all"
+                    >
+                      <Play className="w-3 h-3" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -365,37 +362,34 @@ export const HomeDashboardPanel: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {scopedProducts.slice(0, 4).map((prod) => {
-            const media = resolveMedia(prod.mediaId);
-            return (
-              <div
-                key={prod.id}
-                className={`group rounded-md border ${t.border} ${t.surfaceElevatedBg} overflow-hidden transition-transform duration-150 hover:-translate-y-0.5`}
-              >
-                <div className="relative h-28 bg-black overflow-hidden">
-                  <img
-                    src={media.url}
-                    alt={prod.title}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-                  <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[11px] font-mono text-white">
-                    <span>{prod.sku}</span>
-                    <span>{prod.gsmOrMm}</span>
-                  </div>
+          {scopedProducts.slice(0, 4).map((prod) => (
+            <div
+              key={prod.id}
+              className={`group rounded-md border ${t.border} ${t.surfaceElevatedBg} overflow-hidden transition-transform duration-150 hover:-translate-y-0.5`}
+            >
+              <div className="relative h-28 bg-black overflow-hidden">
+                <img
+                  src={prod.mediaUrl}
+                  alt={prod.title}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[11px] font-mono text-white">
+                  <span>{prod.sku}</span>
+                  <span>{prod.gsmOrMm}</span>
                 </div>
-                <div className="p-2.5 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className={`text-xs font-semibold truncate ${t.textPrimary}`}>{prod.title}</div>
-                    <div className={`text-[11px] font-mono tabular-nums ${t.textMuted}`}>
-                      ৳{prod.priceBdt.toLocaleString()} · {prod.stock} {tr(locale, 'unitsLabel')}
-                    </div>
+              </div>
+              <div className="p-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className={`text-xs font-semibold truncate ${t.textPrimary}`}>{prod.title}</div>
+                  <div className={`text-[11px] font-mono tabular-nums ${t.textMuted}`}>
+                    ৳{prod.priceBdt.toLocaleString()} · {prod.stock} {tr(locale, 'unitsLabel')}
                   </div>
                 </div>
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
       </div>
     </div>

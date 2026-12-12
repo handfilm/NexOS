@@ -4,6 +4,7 @@ import {
   Check,
   Database,
   Download,
+  FileSpreadsheet,
   History,
   RefreshCw,
   RotateCcw,
@@ -11,7 +12,9 @@ import {
   X,
 } from 'lucide-react';
 import { downloadJsonArtifact } from '../../engine/proSync';
+import { useScaleEnterprise } from '../../engine/scaleDataStore';
 import { useBuilderStore } from '../../store/builderStore';
+import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
 
 export const ProSyncDrawer: React.FC = () => {
   const {
@@ -24,9 +27,11 @@ export const ProSyncDrawer: React.FC = () => {
   } = useBuilderStore();
 
   const bn = state.locale === 'bn';
+  const scale = useScaleEnterprise();
   const [snapshotLabel, setSnapshotLabel] = useState('');
   const [bundleInput, setBundleInput] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
 
   if (!state.proSyncDrawerOpen) return null;
 
@@ -101,7 +106,21 @@ export const ProSyncDrawer: React.FC = () => {
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {/* Quick Sync + Portable Pack Actions */}
+          {/* Quick Sync + Portable Pack + Bulk CSV Actions */}
+          <div className="p-3 rounded-lg bg-[#050507] border border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+            <span className="text-zinc-300 tabular-nums">
+              IDB SCALE: {scale.stats.customersCount.toLocaleString()} CUST · {scale.stats.suppliersCount.toLocaleString()} SUP · {scale.stats.ordersCount} ORD · {scale.stats.productsCount} SKUs
+            </span>
+            <button
+              type="button"
+              onClick={() => setCsvImportOpen(true)}
+              className="h-7 px-2.5 rounded bg-[#e11d48] text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3 h-3" />
+              <span>Bulk CSV / JSON</span>
+            </button>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button
               type="button"
@@ -248,6 +267,12 @@ export const ProSyncDrawer: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <BulkCsvImportModal
+        open={csvImportOpen}
+        defaultEntity="customers"
+        onClose={() => setCsvImportOpen(false)}
+      />
     </div>
   );
 };

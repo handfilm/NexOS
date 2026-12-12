@@ -540,6 +540,7 @@ const NAV_BN: Record<PrimaryNavId, string> = {
   Orders: 'অর্ডার',
   Products: 'পণ্য',
   Customers: 'গ্রাহক',
+  Suppliers: 'সাপ্লায়ার',
   Growth: 'গ্রোথ',
   Discounts: 'ডিসকাউন্ট',
   Content: 'কনটেন্ট',

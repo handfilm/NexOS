@@ -35,6 +35,7 @@ export type PrimaryNavId =
   | 'Orders'
   | 'Products'
   | 'Customers'
+  | 'Suppliers'
   | 'Growth'
   | 'Discounts'
   | 'Content'

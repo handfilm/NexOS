@@ -24,6 +24,7 @@ import { BillingNagadPaypalModal, BillingStudioPanel } from './saas/BillingNagad
 import { GoogleAuthModal } from './saas/GoogleAuthModal';
 import { ProSyncDrawer } from './saas/ProSyncDrawer';
 import { ShopifyBridgeDrawer } from './saas/ShopifyBridgeDrawer';
+import { SuppliersScaleView } from './suppliers/SuppliersScaleView';
 import { EyeOfAiStudio } from './vision/EyeOfAiStudio';
 
 interface HandsAndHeadPlatformProps {
@@ -56,6 +57,8 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
         return <ProductsPanel />;
       case 'Customers':
         return <CustomersPanel />;
+      case 'Suppliers':
+        return <SuppliersScaleView />;
       case 'Growth':
         return <GrowthPanel />;
       case 'Content':

@@ -5,6 +5,7 @@ import {
   ChevronsUpDown,
   Cpu,
   CreditCard,
+  Factory,
   Film,
   Globe,
   Home,
@@ -18,6 +19,7 @@ import {
   Users,
 } from 'lucide-react';
 import { SAAS_PLANS } from '../../data/seedPlatform';
+import { useScaleEnterprise } from '../../engine/scaleDataStore';
 import { trNav, trSubView } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { OnlineStoreSubView, PrimaryNavId } from '../../types/builder';
@@ -33,6 +35,7 @@ const PRIMARY_ITEMS: { id: PrimaryNavId; icon: React.ReactNode }[] = [
   { id: 'Orders', icon: <ShoppingBag className="w-4 h-4" /> },
   { id: 'Products', icon: <Package className="w-4 h-4" /> },
   { id: 'Customers', icon: <Users className="w-4 h-4" /> },
+  { id: 'Suppliers', icon: <Factory className="w-4 h-4" /> },
   { id: 'Growth', icon: <TrendingUp className="w-4 h-4" /> },
   { id: 'Discounts', icon: <Percent className="w-4 h-4" /> },
   { id: 'Content', icon: <Film className="w-4 h-4" /> },
@@ -55,6 +58,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   onCloseMobile,
 }) => {
   const { state, dispatch, activeTenant, activePlan } = useBuilderStore();
+  const scale = useScaleEnterprise();
   const t = getShellTokens(state.osVisualMode);
   const [tenantMenuOpen, setTenantMenuOpen] = useState(false);
   const tenantMenuRef = useRef<HTMLDivElement | null>(null);
@@ -70,18 +74,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     return () => window.removeEventListener('mousedown', onDown);
   }, [tenantMenuOpen]);
 
-  const scopedOrders =
-    state.activeBranch === 'ALL'
-      ? state.orders
-      : state.orders.filter((o) => o.branchId === state.activeBranch);
-  const scopedProducts =
-    state.activeBranch === 'ALL'
-      ? state.products
-      : state.products.filter((p) => p.branchId === state.activeBranch);
-
   const badgeFor = (id: PrimaryNavId): string | null => {
-    if (id === 'Orders') return String(scopedOrders.filter((o) => o.fulfillmentStatus !== 'Fulfilled').length);
-    if (id === 'Products') return String(scopedProducts.length);
+    if (id === 'Orders') return String(scale.stats.ordersCount);
+    if (id === 'Products') return String(scale.stats.productsCount);
+    if (id === 'Customers') return scale.stats.customersCount.toLocaleString();
+    if (id === 'Suppliers') return scale.stats.suppliersCount.toLocaleString();
     if (id === 'Discounts') return String(state.discounts.filter((d) => d.active).length);
     return null;
   };
