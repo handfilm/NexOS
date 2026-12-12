@@ -565,7 +565,7 @@ export const INITIAL_THEMES: ThemePresetItem[] = [
     updatedAt: 'Published 14m ago',
     previewImageId: 'media-atelier-hero',
     accentHex: '#e11d48',
-    osMode: 'Cinematic OS',
+    osMode: 'AI Command Stage',
   },
   {
     id: 'thm-atelier-minimal',

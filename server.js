@@ -997,6 +997,162 @@ Synthesize this result into a crisp, authoritative, professional 2-3 sentence su
   }
 });
 
+/* ── 4B. Cloud Gemini Multi-Agent Swarm Orchestrator Endpoint ── */
+app.post('/api/gemini/swarm', async (req, res) => {
+  try {
+    const {
+      prompt = '',
+      directiveId = 'custom',
+      activeTemplateKey = 'Home',
+      activeBranch = 'ALL',
+      sectionsCount = 0,
+    } = req.body || {};
+
+    const ai = getGeminiAI();
+    if (!ai) {
+      return res.status(503).json({
+        error: 'GEMINI_API_KEY is not configured in server secrets. Switch to Local Brain mode for zero-latency offline synthesis.',
+        code: 'API_KEY_MISSING',
+      });
+    }
+
+    const systemInstruction = `You are the 6-agent Swarm Orchestrator for HANDS & HEAD (${activeTemplateKey}, branch ${activeBranch}, ${sectionsCount} existing sections).
+Available agents: ORCHESTRATOR, SECTION-ARCHITECT, CMS-METAOBJECT, COMMERCE-SYNC, RHYTHM-SHUFFLER, QA-SENTINEL.
+Available section types: full_bleed_reel_hero, brutalist_typographic_stage, vertical_scroll_reel_strip, featured_drop_grid, spec_gsm_comparison_matrix, b2b_moq_lead_time_table, sellable_theme_pack_card.
+Keep copy crisp, bold, zero-italics, low text density. Return valid JSON matching the schema.`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: `Directive: ${directiveId}\nUser Prompt: ${prompt || 'Optimize storefront sections, metaobjects, and market sync'}\nReturn structured swarm execution directives.`,
+      config: {
+        systemInstruction,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING },
+            recommendedSectionTypes: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            metaobjectTitle: { type: Type.STRING },
+            heroEyebrow: { type: Type.STRING },
+            heroHeading: { type: Type.STRING },
+            heroSubheading: { type: Type.STRING },
+            agentNotes: {
+              type: Type.OBJECT,
+              properties: {
+                ORCHESTRATOR: { type: Type.STRING },
+                SECTION_ARCHITECT: { type: Type.STRING },
+                CMS_METAOBJECT: { type: Type.STRING },
+                COMMERCE_SYNC: { type: Type.STRING },
+                RHYTHM_SHUFFLER: { type: Type.STRING },
+                QA_SENTINEL: { type: Type.STRING },
+              },
+            },
+          },
+          required: ['summary', 'recommendedSectionTypes'],
+        },
+      },
+    });
+
+    const rawText = (response.text ?? '{}').trim();
+    const parsed = JSON.parse(rawText);
+    return res.json({
+      ok: true,
+      model: 'gemini-4-hydrogen',
+      plan: parsed,
+    });
+  } catch (err) {
+    console.error('Gemini Swarm Error:', err);
+    return res.status(502).json({
+      error: err?.message || 'Cloud Gemini request failed',
+      code: 'GEMINI_UPSTREAM_ERROR',
+    });
+  }
+});
+
+/* ── 4C. Cloud Gemini Eye of AI Multimodal Vision & READ-IQ Endpoint ── */
+app.post('/api/gemini/vision', async (req, res) => {
+  try {
+    const {
+      imageDataUrl = '',
+      ocrText = '',
+      scanMode = 'material_sku',
+      sourceLabel = 'Eye of AI Frame',
+    } = req.body || {};
+
+    const ai = getGeminiAI();
+    if (!ai) {
+      return res.status(503).json({
+        error: 'GEMINI_API_KEY is not configured in server secrets. Local Eye Vision remains active offline.',
+        code: 'API_KEY_MISSING',
+      });
+    }
+
+    const parts = [];
+    if (typeof imageDataUrl === 'string' && imageDataUrl.startsWith('data:image/')) {
+      const commaIdx = imageDataUrl.indexOf(',');
+      if (commaIdx > 0) {
+        const meta = imageDataUrl.slice(5, commaIdx);
+        const mimeType = meta.split(';')[0] || 'image/jpeg';
+        const data = imageDataUrl.slice(commaIdx + 1);
+        parts.push({ inlineData: { mimeType, data } });
+      }
+    }
+
+    parts.push({
+      text: `Analyze this apparel/leather atelier item or document (${sourceLabel}, mode: ${scanMode}). ${
+        ocrText ? `OCR / Document Text:\n${ocrText}\n` : ''
+      }Identify material spec (e.g., Full-Grain Veg-Tan 2.4mm, 280 GSM Combed Cotton, 316L Stainless Steel), cost estimate in BDT & FOB USD, MOQ, SKU suggestion, READ-IQ summary & EN/BN/HI/JA translations, and QA stitch/cut tolerance notes.`,
+    });
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: { parts },
+      config: {
+        systemInstruction:
+          'You are EYE OF AI for HANDS & HEAD atelier & apparel commerce. Return crisp technical telemetry in JSON matching the schema. Zero italics.',
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            title: { type: Type.STRING },
+            materialSpec: { type: Type.STRING },
+            gsmOrMm: { type: Type.STRING },
+            hardwareGrade: { type: Type.STRING },
+            estimatedCostBdt: { type: Type.NUMBER },
+            fobUsd: { type: Type.NUMBER },
+            moq: { type: Type.NUMBER },
+            suggestedSku: { type: Type.STRING },
+            extractedText: { type: Type.STRING },
+            summaryEn: { type: Type.STRING },
+            summaryBn: { type: Type.STRING },
+            summaryHi: { type: Type.STRING },
+            summaryJa: { type: Type.STRING },
+            qaNotesEn: { type: Type.STRING },
+            cutToleranceMm: { type: Type.NUMBER },
+          },
+          required: ['title', 'materialSpec', 'suggestedSku'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse((response.text ?? '{}').trim());
+    return res.json({
+      ok: true,
+      model: 'gemini-4-hydrogen',
+      vision: parsed,
+    });
+  } catch (err) {
+    console.error('Gemini Vision Error:', err);
+    return res.status(502).json({
+      error: err?.message || 'Cloud Gemini Vision request failed',
+      code: 'GEMINI_UPSTREAM_ERROR',
+    });
+  }
+});
+
 /* ── 3B. VOICE PO AUDIO INGESTION & GEMINI FLASH EXTRACTION ── */
 function parseApparelSpecFallback(text) {
   const lower = (text || '').toLowerCase();

@@ -248,7 +248,7 @@ const EN_DICT = {
   swarmRunningLabel: 'Executing',
   swarmPipelineLabel: 'Swarm Pipeline',
   swarmDirectivesLabel: 'One-Click Directives',
-  swarmQaAuditTitle: 'QA-GUARD Audit',
+  swarmQaAuditTitle: 'QA-SENTINEL Audit',
   swarmAutoFixTitle: 'Auto-fix flagged density or repeat frames',
   swarmWorkflowHistoryTitle: 'Workflow Pack History',
   swarmTraceLogTitle: 'Swarm Execution & Handoff Log',
@@ -265,8 +265,8 @@ const EN_DICT = {
   // Order Detail Drawer, SKU Bind & Swarm Settings
   orderDrawerTitle: 'Order Dossier',
   bindSkuTitle: 'Bind SKU to Active Section',
-  swarmConfigTitle: 'Swarm Router Config',
-  autoQaFixLabel: 'Auto-run QA-GUARD violations fix',
+  swarmConfigTitle: 'Swarm Orchestrator Config',
+  autoQaFixLabel: 'Auto-run QA-SENTINEL violations fix',
   strideSeedLabel: 'Distant Offset Seed (+1, +200, +30, +137)',
   packAuthorLabel: 'Pack Signature',
   packLicenseLabel: 'Pack License Tier',
@@ -507,7 +507,7 @@ const BN_DICT: Record<DictKeys, string> = {
   swarmRunningLabel: 'চলমান',
   swarmPipelineLabel: 'সোয়ার্ম পাইপলাইন',
   swarmDirectivesLabel: 'এক-ক্লিক নির্দেশনা',
-  swarmQaAuditTitle: 'QA-GUARD অডিট',
+  swarmQaAuditTitle: 'QA-SENTINEL অডিট',
   swarmAutoFixTitle: 'ঘনত্ব বা পুনরাবৃত্ত ফ্রেম স্বয়ংক্রিয় ঠিক করুন',
   swarmWorkflowHistoryTitle: 'ওয়ার্কফ্লো প্যাক ইতিহাস',
   swarmTraceLogTitle: 'সোয়ার্ম এক্সিকিউশন ও হ্যান্ডঅফ লগ',
@@ -524,8 +524,8 @@ const BN_DICT: Record<DictKeys, string> = {
   // Order Detail Drawer, SKU Bind & Swarm Settings
   orderDrawerTitle: 'অর্ডার বিবরণী',
   bindSkuTitle: 'সক্রিয় সেকশনে SKU যুক্ত করুন',
-  swarmConfigTitle: 'সোয়ার্ম রাউটার কনফিগ',
-  autoQaFixLabel: 'স্বয়ংক্রিয় QA-GUARD সংশোধন চালু রাখুন',
+  swarmConfigTitle: 'সোয়ার্ম অর্কেস্ট্রেটর কনফিগ',
+  autoQaFixLabel: 'স্বয়ংক্রিয় QA-SENTINEL সংশোধন চালু রাখুন',
   strideSeedLabel: 'দূরবর্তী অফসেট সিড (+১, +২০০, +৩০, +১৩৭)',
   packAuthorLabel: 'প্যাক স্বাক্ষর',
   packLicenseLabel: 'প্যাক লাইসেন্স',
@@ -540,11 +540,13 @@ const NAV_BN: Record<PrimaryNavId, string> = {
   Orders: 'অর্ডার',
   Products: 'পণ্য',
   Customers: 'গ্রাহক',
+  Growth: 'গ্রোথ',
+  Discounts: 'ডিসকাউন্ট',
   Content: 'কনটেন্ট',
   Markets: 'মার্কেট',
   Analytics: 'অ্যানালিটিক্স',
   'Online Store': 'অনলাইন স্টোর',
-  Discounts: 'ডিসকাউন্ট',
+  Agentic: 'এজেন্টিক',
   Settings: 'সেটিংস',
 };
 
@@ -588,10 +590,12 @@ export function trBranchLabel(locale: LocaleCode, id: BranchId, fallback: string
 }
 
 const OS_MODE_BN: Record<OsVisualMode, string> = {
-  'Classic OS': 'ক্লাসিক ডার্ক অ্যাডমিন',
-  'Cinematic OS': 'সিনেম্যাটিক ভিজ্যুয়াল ম্যাট্রিক্স',
-  'Builder Studio': 'বিল্ডার স্টুডিও',
-  'Swarm Focus': 'AI সোয়ার্ম ফোকাস',
+  'Classic OS': 'ক্লাসিক OS',
+  'AI Command Stage': 'AI কমান্ড স্টেজ',
+  'Eye of AI': 'EYE OF AI (ক্যামেরা ও ভিশন কোর)',
+  'Builder Studio': 'সেকশন ও CMS বিল্ডার',
+  'Swarm Focus': 'এজেন্টিক সোয়ার্ম + লোকাল ব্রেন',
+  'Billing Studio': 'SaaS প্ল্যান ও বিলিং',
 };
 
 export function trOsMode(locale: LocaleCode, m: OsVisualMode): string {

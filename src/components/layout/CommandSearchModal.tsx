@@ -46,6 +46,20 @@ export const CommandSearchModal: React.FC = () => {
       action: () => void;
     }[] = [];
 
+    if (
+      !q ||
+      'eye of ai camera vision read-iq ocr memory'.includes(q) ||
+      'ক্যামেরা ভিশন রিড-আইকিউ'.includes(q)
+    ) {
+      list.push({
+        id: 'mode-eye-of-ai',
+        group: tr(locale, 'grpNavigation'),
+        title: locale === 'bn' ? 'EYE OF AI (ক্যামেরা ও ভিশন কোর)' : 'EYE OF AI · Camera & Vision Core',
+        meta: 'READ-IQ · OCR · VISUAL MEMORY',
+        action: () => dispatch({ type: 'SET_OS_VISUAL_MODE', payload: 'Eye of AI' }),
+      });
+    }
+
     NAV_COMMANDS.forEach((nav) => {
       const navLabel = trNav(locale, nav);
       if (!q || nav.toLowerCase().includes(q) || navLabel.toLowerCase().includes(q)) {

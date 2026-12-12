@@ -4,7 +4,7 @@ import { tr, trSubView, trTemplateKey } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { OnlineStoreSubView } from '../../types/builder';
 import { getShellTokens } from '../layout/themeTokens';
-import { AiSwarmDeck } from './AiSwarmDeck';
+import { AgenticSwarmDeck } from '../ai/AgenticSwarmDeck';
 import { LiveTemplateCustomizer } from './LiveTemplateCustomizer';
 import { SectionMarketplaceView } from './SectionMarketplaceView';
 
@@ -219,7 +219,7 @@ export const OnlineStoreHub: React.FC = () => {
       {sub === 'Live Customizer' && <LiveTemplateCustomizer />}
 
       {/* 6. AI Swarm Control Deck */}
-      {sub === 'AI Swarm' && <AiSwarmDeck variant="panel" />}
+      {sub === 'AI Swarm' && <AgenticSwarmDeck variant="panel" />}
     </div>
   );
 };

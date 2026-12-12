@@ -1,14 +1,16 @@
 import { BranchId, SectionInstance, TemplatePageKey } from './builder';
 
 export type SwarmAgentId =
-  | 'ROUTER'
-  | 'SECTION-FORGE'
+  | 'ORCHESTRATOR'
+  | 'EYE-VISION'
+  | 'SECTION-ARCHITECT'
+  | 'CMS-METAOBJECT'
   | 'COMMERCE-SYNC'
-  | 'SCHEMA-PACK'
-  | 'RHYTHM-STEP'
-  | 'QA-GUARD';
+  | 'QA-SENTINEL';
 
 export type AgentExecutionStatus = 'Idle' | 'Running' | 'Done' | 'Patched';
+
+export type SwarmBrainMode = 'local' | 'cloud';
 
 export type SwarmDirectiveId =
   | 'full_storefront_build'
@@ -42,6 +44,7 @@ export interface SwarmTraceEvent {
   messageEn: string;
   messageBn: string;
   patchTag?: string;
+  brainMode?: SwarmBrainMode;
 }
 
 export interface QaAuditFinding {
@@ -72,6 +75,8 @@ export interface SwarmWorkflowRecord {
   targetTemplate: TemplatePageKey;
   branchId: BranchId;
   agentsExecuted: SwarmAgentId[];
+  brainMode: SwarmBrainMode;
+  executionMs: number;
   timestamp: string;
   summaryEn: string;
   summaryBn: string;
@@ -86,8 +91,12 @@ export interface SwarmConfigState {
 
 export interface SwarmExecutionState {
   running: boolean;
+  brainMode: SwarmBrainMode;
   activeDirective: SwarmDirectiveId | null;
   customPrompt: string;
+  recentPrompts: string[];
+  lastExecutionMs: number;
+  cloudError: string | null;
   agentStatuses: Record<SwarmAgentId, AgentExecutionStatus>;
   agentOutputs: Record<SwarmAgentId, string>;
   pipelineSteps: SwarmPipelineStep[];

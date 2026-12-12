@@ -29,6 +29,19 @@ import {
   ViewportMode,
 } from '../types/builder';
 import {
+  BillingInvoice,
+  CmsMetaobjectRecord,
+  EdgeSyncEndpoint,
+  GoogleAccountProfile,
+  GrowthCampaignMetric,
+  PaymentGateway,
+  ProSyncSnapshotPayload,
+  SaaSPlanId,
+  StoreSnapshotVaultItem,
+  StoreTenant,
+  VisualMemoryRecord,
+} from '../types/platform';
+import {
   INITIAL_ANALYTICS,
   INITIAL_CUSTOMERS,
   INITIAL_DISCOUNTS,
@@ -41,6 +54,15 @@ import {
   MEDIA_POOL,
 } from '../data/mockStoreData';
 import {
+  INITIAL_ACCOUNT,
+  INITIAL_EDGE_ENDPOINTS,
+  INITIAL_GROWTH_METRICS,
+  INITIAL_INVOICES,
+  INITIAL_METAOBJECTS,
+  INITIAL_TENANTS,
+  SAAS_PLANS,
+} from '../data/seedPlatform';
+import {
   SECTIONS_CATALOG,
   createInitialTemplates,
   createSectionInstance,
@@ -50,6 +72,18 @@ import {
   shuffleSingleSectionMedia,
   shuffleTemplateSectionsDramatic,
 } from '../engine/shuffler';
+import { runLocalBrainSynthesis } from '../engine/localBrain';
+import {
+  buildMetaobjectFromVisualMemory,
+  buildProductFromVisualMemory,
+  seedInitialVisualMemories,
+} from '../engine/eyeVisionEngine';
+import {
+  PRO_SYNC_CHANNEL_NAME,
+  PRO_SYNC_STORAGE_KEY,
+  broadcastProSyncPing,
+  writeProSyncSnapshotToIdb,
+} from '../engine/proSync';
 import {
   SWARM_DIRECTIVE_PRESETS,
   auditTemplateQa,
@@ -61,6 +95,7 @@ import {
   AgentExecutionStatus,
   QaAuditReport,
   SwarmAgentId,
+  SwarmBrainMode,
   SwarmConfigState,
   SwarmDirectiveId,
   SwarmExecutionState,
@@ -69,28 +104,38 @@ import {
   SwarmWorkflowRecord,
 } from '../types/swarm';
 
-const STORAGE_KEY = 'hh_nexus_builder_platform_v1';
+const STORAGE_KEY = PRO_SYNC_STORAGE_KEY;
+const LEGACY_STORAGE_KEY = 'hh_nexus_builder_platform_v1';
 
 function createInitialSwarmState(initialSections: SectionInstance[]): SwarmExecutionState {
   return {
     running: false,
+    brainMode: 'local',
     activeDirective: null,
     customPrompt: '',
+    recentPrompts: [
+      'Generate Storefront Sections',
+      'Sync BDT/USD Markets',
+      'Create 15-SKU Drop',
+      'Audit & Fix Schema',
+    ],
+    lastExecutionMs: 8,
+    cloudError: null,
     agentStatuses: {
-      ROUTER: 'Idle',
-      'SECTION-FORGE': 'Idle',
+      ORCHESTRATOR: 'Idle',
+      'EYE-VISION': 'Idle',
+      'SECTION-ARCHITECT': 'Idle',
+      'CMS-METAOBJECT': 'Idle',
       'COMMERCE-SYNC': 'Idle',
-      'SCHEMA-PACK': 'Idle',
-      'RHYTHM-STEP': 'Idle',
-      'QA-GUARD': 'Idle',
+      'QA-SENTINEL': 'Idle',
     },
     agentOutputs: {
-      ROUTER: 'Ready to parse prompts & dispatch tasks',
-      'SECTION-FORGE': '19 modular JSON blocks standby',
-      'COMMERCE-SYNC': '4 branches · USD/BDT/EUR/JPY synced',
-      'SCHEMA-PACK': 'JSON schema export validator armed',
-      'RHYTHM-STEP': 'Offsets +1, +200, +30, +137, +89, +241 ready',
-      'QA-GUARD': 'Zero-italics & low-density gate armed',
+      ORCHESTRATOR: 'Ready to split tasks & merge AST patches',
+      'EYE-VISION': 'Camera HUD, READ-IQ & Visual Memory armed (+1/+200/+30)',
+      'SECTION-ARCHITECT': '19 modular JSON packs ready',
+      'CMS-METAOBJECT': 'Size Charts, Specs & Lookbooks online',
+      'COMMERCE-SYNC': 'BDT / USD / EUR / JPY price books synced',
+      'QA-SENTINEL': 'Zero italics & Nagad/PayPal billing gate armed',
     },
     pipelineSteps: [],
     executionLog: [],
@@ -100,7 +145,7 @@ function createInitialSwarmState(initialSections: SectionInstance[]): SwarmExecu
       autoQaFix: true,
       distantStrideSeed: 1,
       packAuthor: 'HANDS & HEAD // RAKIB HIMON',
-      packLicense: 'Commercial Builder Pack v2.2',
+      packLicense: 'Commercial Builder Pack v3.0',
     },
   };
 }
@@ -130,6 +175,22 @@ export interface PlatformState {
   themes: ThemePresetItem[];
   pages: StorePageRecord[];
   settings: StoreSettingsState;
+  // Multi-Tenant SaaS, Auth, Billing, Metaobjects CMS & Pro Data Sync
+  account: GoogleAccountProfile;
+  tenants: StoreTenant[];
+  activeTenantId: string;
+  invoices: BillingInvoice[];
+  metaobjects: CmsMetaobjectRecord[];
+  visualMemories: VisualMemoryRecord[];
+  growthMetrics: GrowthCampaignMetric[];
+  edgeEndpoints: EdgeSyncEndpoint[];
+  snapshots: StoreSnapshotVaultItem[];
+  syncStatus: 'Synced' | 'Syncing';
+  lastSyncAt: string;
+  authModalOpen: boolean;
+  billingModalOpen: boolean;
+  billingPreselectPlanId: SaaSPlanId;
+  proSyncDrawerOpen: boolean;
   toastMessage: string | null;
   commandOpen: boolean;
   jsonDrawerOpen: boolean;
@@ -168,6 +229,7 @@ type Action =
   | { type: 'IMPORT_TEMPLATES_JSON'; payload: Record<TemplatePageKey, SectionInstance[]> }
   | { type: 'UPDATE_ORDER_STATUS'; payload: { id: string; status: OrderFulfillmentStatus } }
   | { type: 'ADJUST_PRODUCT_STOCK'; payload: { id: string; delta: number } }
+  | { type: 'ADD_PRODUCT'; payload: AdminProduct }
   | { type: 'TOGGLE_DISCOUNT'; payload: string }
   | { type: 'ADD_DISCOUNT'; payload: DiscountRule }
   | { type: 'UPDATE_MARKET'; payload: { id: string; markupPct?: number; enabled?: boolean } }
@@ -178,12 +240,33 @@ type Action =
   | { type: 'SET_SWARM_DOCK_OPEN'; payload: boolean }
   | { type: 'TOGGLE_SWARM_DOCK' }
   | { type: 'SET_SWARM_PROMPT'; payload: string }
+  | { type: 'SET_SWARM_BRAIN_MODE'; payload: SwarmBrainMode }
+  | { type: 'SET_SWARM_CLOUD_ERROR'; payload: string | null }
+  | {
+      type: 'SWARM_LOCAL_INSTANT_RUN';
+      payload: {
+        directiveId: SwarmDirectiveId;
+        promptText: string;
+        nextSections: SectionInstance[];
+        newMetaobject?: CmsMetaobjectRecord;
+        newProducts?: AdminProduct[];
+        selectedSectionId?: string;
+        nextIterationDelta: number;
+        executionMs: number;
+        summaryEn: string;
+        summaryBn: string;
+        tags: string[];
+      };
+    }
   | {
       type: 'SWARM_START_RUN';
       payload: { directiveId: SwarmDirectiveId; steps: SwarmPipelineStep[]; customPrompt: string };
     }
   | { type: 'SWARM_MARK_AGENT_ACTIVE'; payload: { stepIndex: number; agentId: SwarmAgentId } }
-  | { type: 'SWARM_EXECUTE_AGENT'; payload: { stepIndex: number; agentId: SwarmAgentId; directiveId: SwarmDirectiveId; customPrompt: string } }
+  | {
+      type: 'SWARM_EXECUTE_AGENT';
+      payload: { stepIndex: number; agentId: SwarmAgentId; directiveId: SwarmDirectiveId; customPrompt: string };
+    }
   | { type: 'SWARM_FINISH_RUN'; payload: { workflow: SwarmWorkflowRecord } }
   | { type: 'RUN_QA_AUTO_FIX' }
   | { type: 'UPDATE_SWARM_CONFIG'; payload: Partial<SwarmConfigState> }
@@ -191,14 +274,58 @@ type Action =
   | { type: 'CLEAR_SWARM_LOG' }
   | { type: 'RESET_WORKSPACE_UI' }
   | { type: 'IMPORT_SWARM_WORKFLOWS'; payload: SwarmWorkflowRecord[] }
+  // Multi-Tenant, Auth, Billing, Metaobjects & Pro Data Sync
+  | { type: 'SET_AUTH_MODAL_OPEN'; payload: boolean }
+  | { type: 'SIGN_IN_ACCOUNT'; payload: GoogleAccountProfile }
+  | { type: 'SIGN_OUT_TO_WORKSPACE' }
+  | { type: 'SWITCH_TENANT'; payload: string }
+  | { type: 'CREATE_TENANT'; payload: { name: string; branchId: BranchId; planId?: SaaSPlanId } }
+  | { type: 'SET_BILLING_MODAL'; payload: { open: boolean; planId?: SaaSPlanId } }
+  | {
+      type: 'COMPLETE_PLAN_CHECKOUT';
+      payload: { planId: SaaSPlanId; gateway: PaymentGateway; trxId: string; payerAccount: string };
+    }
+  | { type: 'SET_PRO_SYNC_DRAWER_OPEN'; payload: boolean }
+  | { type: 'TRIGGER_EDGE_SYNC'; payload?: string }
+  | { type: 'SAVE_SNAPSHOT'; payload?: string }
+  | { type: 'RESTORE_SNAPSHOT'; payload: string }
+  | { type: 'ADD_METAOBJECT'; payload: CmsMetaobjectRecord }
+  | { type: 'DELETE_METAOBJECT'; payload: string }
+  | { type: 'TOGGLE_GROWTH_CAMPAIGN'; payload: string }
+  | { type: 'IMPORT_FULL_BUNDLE'; payload: ProSyncSnapshotPayload }
+  | { type: 'APPLY_CROSS_TAB_STATE'; payload: Partial<PlatformState> }
+  | { type: 'ADD_VISUAL_MEMORY'; payload: VisualMemoryRecord }
+  | { type: 'DELETE_VISUAL_MEMORY'; payload: string }
+  | { type: 'TOGGLE_VISUAL_MEMORY_TRAINING'; payload: string }
+  | { type: 'SPAWN_PRODUCT_FROM_VISION'; payload: VisualMemoryRecord }
   | { type: 'SET_TOAST'; payload: string | null };
+
+function normalizeOsMode(raw: unknown): OsVisualMode {
+  if (raw === 'Classic OS') return 'Classic OS';
+  if (raw === 'Eye of AI') return 'Eye of AI';
+  if (raw === 'Builder Studio') return 'Builder Studio';
+  if (raw === 'Swarm Focus') return 'Swarm Focus';
+  if (raw === 'Billing Studio') return 'Billing Studio';
+  return 'AI Command Stage';
+}
 
 function getInitialState(): PlatformState {
   const defaultTemplates = createInitialTemplates();
+  const initialSnapshot: StoreSnapshotVaultItem = {
+    id: 'snap-base-01',
+    label: 'HANDS & HEAD Baseline v3.0',
+    createdAt: 'Initial',
+    tenantId: INITIAL_TENANTS[0].id,
+    sectionCount: defaultTemplates.Home.length,
+    brainMode: 'local',
+    agentsTouched: ['ORCHESTRATOR', 'SECTION-ARCHITECT', 'QA-SENTINEL'],
+    templates: defaultTemplates,
+  };
+
   const base: PlatformState = {
     locale: 'en',
     shellMode: 'Admin Overview',
-    osVisualMode: 'Classic OS',
+    osVisualMode: 'AI Command Stage',
     activeBranch: 'ALL',
     activeNav: 'Home',
     onlineStoreSubView: 'Section Library',
@@ -220,6 +347,21 @@ function getInitialState(): PlatformState {
     themes: INITIAL_THEMES,
     pages: INITIAL_PAGES,
     settings: INITIAL_SETTINGS,
+    account: INITIAL_ACCOUNT,
+    tenants: INITIAL_TENANTS,
+    activeTenantId: INITIAL_TENANTS[0].id,
+    invoices: INITIAL_INVOICES,
+    metaobjects: INITIAL_METAOBJECTS,
+    visualMemories: seedInitialVisualMemories(),
+    growthMetrics: INITIAL_GROWTH_METRICS,
+    edgeEndpoints: INITIAL_EDGE_ENDPOINTS,
+    snapshots: [initialSnapshot],
+    syncStatus: 'Synced',
+    lastSyncAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    authModalOpen: false,
+    billingModalOpen: false,
+    billingPreselectPlanId: 'growth',
+    proSyncDrawerOpen: false,
     toastMessage: null,
     commandOpen: false,
     jsonDrawerOpen: false,
@@ -229,22 +371,40 @@ function getInitialState(): PlatformState {
 
   if (typeof window === 'undefined') return base;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(STORAGE_KEY) ||
+      window.localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return base;
     const parsed = JSON.parse(raw);
     if (parsed && parsed.templates && parsed.templates.Home) {
       const loadedTemplates: Record<TemplatePageKey, SectionInstance[]> = parsed.templates;
+      const tenants: StoreTenant[] =
+        Array.isArray(parsed.tenants) && parsed.tenants.length > 0 ? parsed.tenants : base.tenants;
+      const activeTenantId =
+        parsed.activeTenantId && tenants.some((t) => t.id === parsed.activeTenantId)
+          ? parsed.activeTenantId
+          : tenants[0].id;
       return {
         ...base,
         locale: parsed.locale === 'bn' ? 'bn' : 'en',
-        osVisualMode: parsed.osVisualMode || base.osVisualMode,
+        osVisualMode: parsed.osVisualMode ? normalizeOsMode(parsed.osVisualMode) : base.osVisualMode,
         activeBranch: parsed.activeBranch || base.activeBranch,
         templates: loadedTemplates,
+        orders: Array.isArray(parsed.orders) ? parsed.orders : base.orders,
+        products: Array.isArray(parsed.products) ? parsed.products : base.products,
         settings: parsed.settings ? { ...base.settings, ...parsed.settings } : base.settings,
         discounts: Array.isArray(parsed.discounts) ? parsed.discounts : base.discounts,
         markets: Array.isArray(parsed.markets) ? parsed.markets : base.markets,
+        account: parsed.account ? { ...base.account, ...parsed.account } : base.account,
+        tenants,
+        activeTenantId,
+        invoices: Array.isArray(parsed.invoices) ? parsed.invoices : base.invoices,
+        metaobjects: Array.isArray(parsed.metaobjects) ? parsed.metaobjects : base.metaobjects,
+        visualMemories: Array.isArray(parsed.visualMemories) && parsed.visualMemories.length > 0 ? parsed.visualMemories : base.visualMemories,
+        snapshots: Array.isArray(parsed.snapshots) && parsed.snapshots.length > 0 ? parsed.snapshots : base.snapshots,
         swarm: {
           ...createInitialSwarmState(loadedTemplates.Home),
+          brainMode: parsed.brainMode === 'cloud' ? 'cloud' : 'local',
           workflowHistory: Array.isArray(parsed.swarmWorkflows) ? parsed.swarmWorkflows : [],
           config: parsed.swarmConfig
             ? { ...createInitialSwarmState(loadedTemplates.Home).config, ...parsed.swarmConfig }
@@ -276,9 +436,7 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         ...state,
         locale: action.payload,
         toastMessage:
-          action.payload === 'bn'
-            ? 'বাংলা ভাষা সক্রিয় করা হয়েছে'
-            : 'English language active',
+          action.payload === 'bn' ? 'বাংলা ভাষা সক্রিয় করা হয়েছে' : 'English language active',
       };
 
     case 'TOGGLE_LOCALE': {
@@ -286,10 +444,7 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
       return {
         ...state,
         locale: next,
-        toastMessage:
-          next === 'bn'
-            ? 'বাংলা ভাষা সক্রিয় করা হয়েছে'
-            : 'English language active',
+        toastMessage: next === 'bn' ? 'বাংলা ভাষা সক্রিয় করা হয়েছে' : 'English language active',
       };
     }
 
@@ -307,6 +462,7 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         return {
           ...state,
           shellMode: mode,
+          osVisualMode: 'Builder Studio',
           activeNav: 'Online Store',
           onlineStoreSubView: 'Live Customizer',
         };
@@ -327,8 +483,7 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
           shellMode: 'Theme & Section Customizer',
           activeNav: 'Online Store',
           onlineStoreSubView: 'Live Customizer',
-          toastMessage:
-            state.locale === 'bn' ? 'বিল্ডার স্টুডিও সক্রিয়' : 'Builder Studio active',
+          toastMessage: state.locale === 'bn' ? 'বিল্ডার স্টুডিও সক্রিয়' : 'Section & CMS Builder active',
         };
       }
       if (nextOs === 'Swarm Focus') {
@@ -336,11 +491,29 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
           ...state,
           osVisualMode: nextOs,
           shellMode: 'Admin Overview',
-          activeNav: 'Online Store',
-          onlineStoreSubView: 'AI Swarm',
+          activeNav: 'Agentic',
           swarmDockOpen: false,
-          toastMessage:
-            state.locale === 'bn' ? 'AI সোয়ার্ম ফোকাস সক্রিয়' : 'Swarm Focus active',
+          toastMessage: state.locale === 'bn' ? 'এজেন্টিক সোয়ার্ম সক্রিয়' : 'Agentic Swarm + Local Brain active',
+        };
+      }
+      if (nextOs === 'Billing Studio') {
+        return {
+          ...state,
+          osVisualMode: nextOs,
+          shellMode: 'Admin Overview',
+          activeNav: 'Home',
+          swarmDockOpen: false,
+          toastMessage: state.locale === 'bn' ? 'SaaS বিলিং ও প্ল্যান' : 'SaaS Plans & Billing active',
+        };
+      }
+      if (nextOs === 'Eye of AI') {
+        return {
+          ...state,
+          osVisualMode: nextOs,
+          shellMode: 'Admin Overview',
+          activeNav: 'Home',
+          swarmDockOpen: false,
+          toastMessage: state.locale === 'bn' ? 'EYE OF AI ভিশন কোর সক্রিয়' : 'EYE OF AI Vision Core active',
         };
       }
       if (nextOs === 'Classic OS') {
@@ -348,27 +521,22 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
           ...state,
           osVisualMode: nextOs,
           shellMode: 'Admin Overview',
-          activeNav: state.activeNav === 'Online Store' ? 'Home' : state.activeNav,
+          activeNav: state.activeNav === 'Agentic' ? 'Home' : state.activeNav,
           swarmDockOpen: false,
-          toastMessage:
-            state.locale === 'bn' ? 'ক্লাসিক ডার্ক অ্যাডমিন সক্রিয়' : 'Classic Dark Admin active',
+          toastMessage: state.locale === 'bn' ? 'ক্লাসিক OS সক্রিয়' : 'Classic OS active',
         };
       }
       return {
         ...state,
         osVisualMode: nextOs,
         shellMode: 'Admin Overview',
-        activeNav: state.activeNav === 'Online Store' ? 'Home' : state.activeNav,
-        toastMessage:
-          state.locale === 'bn' ? 'সিনেম্যাটিক ম্যাট্রিক্স সক্রিয়' : 'Cinematic Matrix active',
+        activeNav: 'Home',
+        toastMessage: state.locale === 'bn' ? 'AI কমান্ড স্টেজ সক্রিয়' : 'AI Command Stage active',
       };
     }
 
     case 'SET_BRANCH':
-      return {
-        ...state,
-        activeBranch: action.payload,
-      };
+      return { ...state, activeBranch: action.payload };
 
     case 'SET_NAV': {
       const { nav, subView } = action.payload;
@@ -385,12 +553,31 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
           activeNav: nav,
           onlineStoreSubView: nextSub,
           shellMode: nextShell,
+          osVisualMode:
+            state.osVisualMode === 'Billing Studio' || state.osVisualMode === 'Eye of AI'
+              ? 'Builder Studio'
+              : state.osVisualMode,
+        };
+      }
+      if (nav === 'Agentic') {
+        return {
+          ...state,
+          activeNav: 'Agentic',
+          shellMode: 'Admin Overview',
+          osVisualMode:
+            state.osVisualMode === 'Billing Studio' || state.osVisualMode === 'Eye of AI'
+              ? 'Swarm Focus'
+              : state.osVisualMode,
         };
       }
       return {
         ...state,
         activeNav: nav,
         shellMode: 'Admin Overview',
+        osVisualMode:
+          state.osVisualMode === 'Billing Studio' || state.osVisualMode === 'Eye of AI'
+            ? 'AI Command Stage'
+            : state.osVisualMode,
       };
     }
 
@@ -490,9 +677,7 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         ...pushTemplateHistory(state, nextTemplates),
         selectedSectionId: copy.id,
         toastMessage:
-          state.locale === 'bn'
-            ? `${orig.name} অনুলিপি করা হয়েছে`
-            : `Duplicated ${orig.name}`,
+          state.locale === 'bn' ? `${orig.name} অনুলিপি করা হয়েছে` : `Duplicated ${orig.name}`,
       };
     }
 
@@ -558,9 +743,7 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
 
     case 'UPDATE_SECTION_PROPS': {
       const list = state.templates[state.activeTemplateKey].map((s) =>
-        s.id === action.payload.id
-          ? { ...s, props: { ...s.props, ...action.payload.patch } }
-          : s
+        s.id === action.payload.id ? { ...s, props: { ...s.props, ...action.payload.patch } } : s
       );
       return {
         ...state,
@@ -594,10 +777,7 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
       const list = state.templates[state.activeTemplateKey];
       const nextList = list.map((s) =>
         s.id === action.payload.id
-          ? {
-              ...s,
-              media: cycleSectionGallerySlot(s, action.payload.slotIndex, state.mediaPool),
-            }
+          ? { ...s, media: cycleSectionGallerySlot(s, action.payload.slotIndex, state.mediaPool) }
           : s
       );
       return {
@@ -616,14 +796,11 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
       return {
         ...state,
         shuffleIteration: nextIter,
-        ...pushTemplateHistory(state, {
-          ...state.templates,
-          [state.activeTemplateKey]: shuffled,
-        }),
+        ...pushTemplateHistory(state, { ...state.templates, [state.activeTemplateKey]: shuffled }),
         toastMessage:
           state.locale === 'bn'
             ? `ড্রামাটিক মিডিয়া শাফল সম্পন্ন (${state.activeTemplateKey})`
-            : `Dramatic media shuffle applied (${state.activeTemplateKey})`,
+            : `Distant media shuffle applied (${state.activeTemplateKey})`,
       };
     }
 
@@ -656,9 +833,7 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         ...pushTemplateHistory(state, action.payload),
         selectedSectionId: nextFirst,
         toastMessage:
-          state.locale === 'bn'
-            ? 'লেআউট JSON সফলভাবে ইম্পোর্ট হয়েছে'
-            : 'Layout JSON imported cleanly',
+          state.locale === 'bn' ? 'লেআউট JSON সফলভাবে ইম্পোর্ট হয়েছে' : 'Layout JSON imported cleanly',
       };
     }
 
@@ -686,6 +861,16 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
             status: nextStock <= 20 ? 'Low Stock' : 'Active',
           };
         }),
+      };
+
+    case 'ADD_PRODUCT':
+      return {
+        ...state,
+        products: [action.payload, ...state.products],
+        toastMessage:
+          state.locale === 'bn'
+            ? `পণ্য যুক্ত হয়েছে: ${action.payload.sku}`
+            : `Added product ${action.payload.sku}`,
       };
 
     case 'TOGGLE_DISCOUNT':
@@ -753,19 +938,149 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
       return { ...state, swarmDockOpen: !state.swarmDockOpen };
 
     case 'SET_SWARM_PROMPT':
+      return { ...state, swarm: { ...state.swarm, customPrompt: action.payload } };
+
+    case 'SET_SWARM_BRAIN_MODE':
       return {
         ...state,
-        swarm: { ...state.swarm, customPrompt: action.payload },
+        swarm: { ...state.swarm, brainMode: action.payload, cloudError: null },
+        toastMessage:
+          action.payload === 'local'
+            ? state.locale === 'bn'
+              ? 'Local Brain (অফলাইন <15ms) সক্রিয়'
+              : 'Local Brain (<15ms offline) active'
+            : state.locale === 'bn'
+              ? 'Cloud Gemini মোড সক্রিয়'
+              : 'Cloud Gemini mode active',
       };
+
+    case 'SET_SWARM_CLOUD_ERROR':
+      return {
+        ...state,
+        swarm: { ...state.swarm, running: false, cloudError: action.payload },
+      };
+
+    case 'SWARM_LOCAL_INSTANT_RUN': {
+      const {
+        directiveId,
+        promptText,
+        nextSections,
+        newMetaobject,
+        newProducts,
+        selectedSectionId,
+        nextIterationDelta,
+        executionMs,
+        summaryEn,
+        summaryBn,
+        tags,
+      } = action.payload;
+
+      const qaReport = auditTemplateQa(nextSections);
+      const nextTemplates = { ...state.templates, [state.activeTemplateKey]: nextSections };
+      const nowTime = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+
+      const allAgents: SwarmAgentId[] = [
+        'ORCHESTRATOR',
+        'EYE-VISION',
+        'SECTION-ARCHITECT',
+        'CMS-METAOBJECT',
+        'COMMERCE-SYNC',
+        'QA-SENTINEL',
+      ];
+
+      const agentStatuses: Record<SwarmAgentId, AgentExecutionStatus> = {
+        ORCHESTRATOR: 'Done',
+        'EYE-VISION': 'Patched',
+        'SECTION-ARCHITECT': 'Patched',
+        'CMS-METAOBJECT': newMetaobject ? 'Patched' : 'Done',
+        'COMMERCE-SYNC': newProducts ? 'Patched' : 'Done',
+        'QA-SENTINEL': 'Done',
+      };
+
+      const pipelineSteps: SwarmPipelineStep[] = allAgents.map((id, i) => ({
+        agentId: id,
+        status: agentStatuses[id],
+        handoffTo: allAgents[i + 1],
+        summaryEn: `${id} · ${executionMs}ms · ${tags[i % tags.length] || 'VERIFIED'}`,
+        summaryBn: `${id} · ${executionMs}ms · সম্পন্ন`,
+      }));
+
+      const traceEvent: SwarmTraceEvent = {
+        id: `evt-lb-${Date.now()}`,
+        timestamp: nowTime,
+        agentId: 'ORCHESTRATOR',
+        status: 'Patched',
+        messageEn: summaryEn,
+        messageBn: summaryBn,
+        patchTag: `LOCAL:${executionMs}ms`,
+        brainMode: 'local',
+      };
+
+      const workflow: SwarmWorkflowRecord = {
+        id: `wf-lb-${Date.now().toString(36)}`,
+        directiveId,
+        labelEn: promptText || 'Local Brain Synthesis',
+        labelBn: promptText || 'লোকাল ব্রেন সিন্থেসিস',
+        targetTemplate: state.activeTemplateKey,
+        branchId: state.activeBranch,
+        agentsExecuted: allAgents,
+        brainMode: 'local',
+        executionMs,
+        timestamp: nowTime,
+        summaryEn,
+        summaryBn,
+      };
+
+      return {
+        ...state,
+        ...pushTemplateHistory(state, nextTemplates),
+        selectedSectionId: selectedSectionId ?? state.selectedSectionId,
+        shuffleIteration: state.shuffleIteration + nextIterationDelta,
+        metaobjects: newMetaobject ? [newMetaobject, ...state.metaobjects] : state.metaobjects,
+        products: newProducts ? [...newProducts, ...state.products] : state.products,
+        swarm: {
+          ...state.swarm,
+          running: false,
+          cloudError: null,
+          activeDirective: directiveId,
+          lastExecutionMs: executionMs,
+          recentPrompts: promptText
+            ? [promptText, ...state.swarm.recentPrompts.filter((p) => p !== promptText)].slice(0, 6)
+            : state.swarm.recentPrompts,
+          agentStatuses,
+          agentOutputs: {
+            ORCHESTRATOR: `Split & merged in ${executionMs}ms`,
+            'EYE-VISION': `${state.visualMemories.length} Eye nodes · stride #${state.shuffleIteration + nextIterationDelta}`,
+            'SECTION-ARCHITECT': `${nextSections.length} sections on ${state.activeTemplateKey}`,
+            'CMS-METAOBJECT': newMetaobject
+              ? `Added ${newMetaobject.handle}`
+              : `${state.metaobjects.length} metaobjects verified`,
+            'COMMERCE-SYNC': newProducts
+              ? `Spawned +${newProducts.length} SKUs`
+              : `${state.products.length} SKUs synced`,
+            'QA-SENTINEL': `${qaReport.passedCount}/${qaReport.totalChecks} verified · Zero italics`,
+          },
+          pipelineSteps,
+          lastQaReport: qaReport,
+          executionLog: [traceEvent, ...state.swarm.executionLog].slice(0, 30),
+          workflowHistory: [workflow, ...state.swarm.workflowHistory].slice(0, 12),
+        },
+        toastMessage: state.locale === 'bn' ? summaryBn : summaryEn,
+      };
+    }
 
     case 'SWARM_START_RUN': {
       const nextStatuses: Record<SwarmAgentId, AgentExecutionStatus> = {
-        ROUTER: 'Idle',
-        'SECTION-FORGE': 'Idle',
+        ORCHESTRATOR: 'Idle',
+        'EYE-VISION': 'Idle',
+        'SECTION-ARCHITECT': 'Idle',
+        'CMS-METAOBJECT': 'Idle',
         'COMMERCE-SYNC': 'Idle',
-        'SCHEMA-PACK': 'Idle',
-        'RHYTHM-STEP': 'Idle',
-        'QA-GUARD': 'Idle',
+        'QA-SENTINEL': 'Idle',
       };
       const startEvent: SwarmTraceEvent = {
         id: `evt-start-${Date.now()}`,
@@ -774,19 +1089,27 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
           minute: '2-digit',
           second: '2-digit',
         }),
-        agentId: 'ROUTER',
+        agentId: 'ORCHESTRATOR',
         status: 'Running',
-        messageEn: `Initialized ${action.payload.steps.length}-agent pipeline for ${state.activeTemplateKey}`,
+        messageEn: `Initialized ${action.payload.steps.length}-agent pipeline (${state.swarm.brainMode.toUpperCase()})`,
         messageBn: `${state.activeTemplateKey}-এর জন্য ${action.payload.steps.length}-এজেন্ট পাইপলাইন শুরু`,
         patchTag: action.payload.directiveId.toUpperCase(),
+        brainMode: state.swarm.brainMode,
       };
       return {
         ...state,
         swarm: {
           ...state.swarm,
           running: true,
+          cloudError: null,
           activeDirective: action.payload.directiveId,
           customPrompt: action.payload.customPrompt,
+          recentPrompts: action.payload.customPrompt.trim()
+            ? [
+                action.payload.customPrompt.trim(),
+                ...state.swarm.recentPrompts.filter((p) => p !== action.payload.customPrompt.trim()),
+              ].slice(0, 6)
+            : state.swarm.recentPrompts,
           agentStatuses: nextStatuses,
           pipelineSteps: action.payload.steps,
           executionLog: [startEvent, ...state.swarm.executionLog].slice(0, 30),
@@ -800,10 +1123,7 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         ...state,
         swarm: {
           ...state.swarm,
-          agentStatuses: {
-            ...state.swarm.agentStatuses,
-            [agentId]: 'Running',
-          },
+          agentStatuses: { ...state.swarm.agentStatuses, [agentId]: 'Running' },
           pipelineSteps: state.swarm.pipelineSteps.map((s, idx) =>
             idx === stepIndex ? { ...s, status: 'Running' } : s
           ),
@@ -822,6 +1142,8 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         mediaPool: state.mediaPool,
         products: state.products,
         markets: state.markets,
+        metaobjects: state.metaobjects,
+        visualMemories: state.visualMemories,
         activeBranch: state.activeBranch,
         iteration: state.shuffleIteration + state.swarm.config.distantStrideSeed,
         autoQaFix: state.swarm.config.autoQaFix,
@@ -844,6 +1166,7 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         messageEn: res.outputEn,
         messageBn: res.outputBn,
         patchTag: res.patchTag,
+        brainMode: state.swarm.brainMode,
       };
 
       return {
@@ -851,17 +1174,13 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         ...(changed ? pushTemplateHistory(state, nextTemplates) : {}),
         selectedSectionId: res.selectedSectionId ?? state.selectedSectionId,
         shuffleIteration: res.nextIteration ?? state.shuffleIteration,
+        metaobjects: res.newMetaobject ? [res.newMetaobject, ...state.metaobjects] : state.metaobjects,
+        products: res.newProducts ? [...res.newProducts, ...state.products] : state.products,
         swarm: {
           ...state.swarm,
           lastQaReport: res.qaReport,
-          agentStatuses: {
-            ...state.swarm.agentStatuses,
-            [agentId]: res.finalStatus,
-          },
-          agentOutputs: {
-            ...state.swarm.agentOutputs,
-            [agentId]: outputMsg,
-          },
+          agentStatuses: { ...state.swarm.agentStatuses, [agentId]: res.finalStatus },
+          agentOutputs: { ...state.swarm.agentOutputs, [agentId]: outputMsg },
           pipelineSteps: state.swarm.pipelineSteps.map((s, idx) =>
             idx === stepIndex
               ? { ...s, status: res.finalStatus, summaryEn: res.outputEn, summaryBn: res.outputBn }
@@ -878,6 +1197,7 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         swarm: {
           ...state.swarm,
           running: false,
+          lastExecutionMs: action.payload.workflow.executionMs,
           workflowHistory: [action.payload.workflow, ...state.swarm.workflowHistory].slice(0, 12),
         },
         toastMessage:
@@ -898,11 +1218,11 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
           minute: '2-digit',
           second: '2-digit',
         }),
-        agentId: 'QA-GUARD',
+        agentId: 'QA-SENTINEL',
         status: 'Patched',
         messageEn: `Auto-fixed violations · ${report.passedCount}/${report.totalChecks} checks valid`,
         messageBn: `স্বয়ংক্রিয় সংশোধন সম্পন্ন · ${report.passedCount}/${report.totalChecks}`,
-        patchTag: 'QA:AUTO-FIX',
+        patchTag: 'QA:SENTINEL',
       };
       return {
         ...state,
@@ -911,30 +1231,27 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         swarm: {
           ...state.swarm,
           lastQaReport: report,
-          agentStatuses: { ...state.swarm.agentStatuses, 'QA-GUARD': 'Patched' },
+          agentStatuses: { ...state.swarm.agentStatuses, 'QA-SENTINEL': 'Patched' },
           agentOutputs: {
             ...state.swarm.agentOutputs,
-            'QA-GUARD':
+            'QA-SENTINEL':
               state.locale === 'bn'
                 ? `স্বয়ংক্রিয় ঠিক সম্পন্ন · ${report.passedCount}/${report.totalChecks}`
-                : `Auto-fix complete · ${report.passedCount}/${report.totalChecks} verified`,
+                : `Sentinel patched · ${report.passedCount}/${report.totalChecks} verified`,
           },
           executionLog: [fixEvent, ...state.swarm.executionLog].slice(0, 30),
         },
         toastMessage:
           state.locale === 'bn'
-            ? `QA-GUARD স্বয়ংক্রিয় সমাধান সম্পন্ন (${report.passedCount}/${report.totalChecks})`
-            : `QA-GUARD auto-fix applied (${report.passedCount}/${report.totalChecks})`,
+            ? `QA-SENTINEL সংশোধন সম্পন্ন (${report.passedCount}/${report.totalChecks})`
+            : `QA-SENTINEL auto-fix applied (${report.passedCount}/${report.totalChecks})`,
       };
     }
 
     case 'UPDATE_SWARM_CONFIG':
       return {
         ...state,
-        swarm: {
-          ...state.swarm,
-          config: { ...state.swarm.config, ...action.payload },
-        },
+        swarm: { ...state.swarm, config: { ...state.swarm.config, ...action.payload } },
         toastMessage:
           state.locale === 'bn' ? 'সোয়ার্ম কনফিগ সংরক্ষিত হয়েছে' : 'Swarm config updated',
       };
@@ -970,15 +1287,12 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         toastMessage:
           state.locale === 'bn'
             ? `${action.payload.sku} সক্রিয় সেকশনে যুক্ত হয়েছে`
-            : `Bound ${action.payload.sku} to ${state.activeTemplateKey} sections`,
+            : `Bound ${action.payload.sku} to ${state.activeTemplateKey}`,
       };
     }
 
     case 'CLEAR_SWARM_LOG':
-      return {
-        ...state,
-        swarm: { ...state.swarm, executionLog: [] },
-      };
+      return { ...state, swarm: { ...state.swarm, executionLog: [] } };
 
     case 'RESET_WORKSPACE_UI':
       return {
@@ -986,26 +1300,275 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         commandOpen: false,
         jsonDrawerOpen: false,
         swarmDockOpen: false,
-        osVisualMode: 'Classic OS',
+        authModalOpen: false,
+        billingModalOpen: false,
+        proSyncDrawerOpen: false,
+        osVisualMode: 'AI Command Stage',
         shellMode: 'Admin Overview',
         activeNav: 'Home',
-        swarm: {
-          ...state.swarm,
-          customPrompt: '',
-          executionLog: [],
-        },
-        toastMessage:
-          state.locale === 'bn' ? 'ওয়ার্কস্পেস রিসেট হয়েছে' : 'Workspace reset',
+        swarm: { ...state.swarm, customPrompt: '', cloudError: null },
+        toastMessage: state.locale === 'bn' ? 'ওয়ার্কস্পেস রিসেট হয়েছে' : 'Workspace reset',
       };
 
     case 'IMPORT_SWARM_WORKFLOWS':
+      return { ...state, swarm: { ...state.swarm, workflowHistory: action.payload.slice(0, 12) } };
+
+    case 'SET_AUTH_MODAL_OPEN':
+      return { ...state, authModalOpen: action.payload };
+
+    case 'SIGN_IN_ACCOUNT':
       return {
         ...state,
-        swarm: {
-          ...state.swarm,
-          workflowHistory: action.payload.slice(0, 12),
-        },
+        account: action.payload,
+        authModalOpen: false,
+        toastMessage:
+          state.locale === 'bn'
+            ? `স্বাগতম, ${action.payload.displayName}`
+            : `Signed in as ${action.payload.displayName}`,
       };
+
+    case 'SIGN_OUT_TO_WORKSPACE':
+      return {
+        ...state,
+        account: INITIAL_ACCOUNT,
+        toastMessage: state.locale === 'bn' ? 'ওয়ার্কস্পেস প্রোফাইলে ফেরত' : 'Switched to workspace account',
+      };
+
+    case 'SWITCH_TENANT': {
+      const target = state.tenants.find((t) => t.id === action.payload);
+      if (!target) return state;
+      return {
+        ...state,
+        activeTenantId: target.id,
+        activeBranch: target.branchId,
+        settings: {
+          ...state.settings,
+          storeName: target.name,
+          primaryDomain: target.domain,
+        },
+        toastMessage:
+          state.locale === 'bn' ? `স্টোর পরিবর্তন: ${target.name}` : `Active store: ${target.name}`,
+      };
+    }
+
+    case 'CREATE_TENANT': {
+      const cleanName = action.payload.name.trim() || `Store #${state.tenants.length + 1}`;
+      const handle = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'new-store';
+      const created: StoreTenant = {
+        id: `tenant-${Date.now().toString(36)}`,
+        name: cleanName,
+        handle,
+        domain: `${handle}.handsandhead.com`,
+        branchId: action.payload.branchId,
+        currency: action.payload.branchId === 'EU_WHOLESALE' ? 'EUR' : action.payload.branchId === 'JP_EXPORT' ? 'JPY' : 'BDT',
+        planId: action.payload.planId || 'starter',
+        ownerEmail: state.account.email,
+        badgeCode: cleanName.slice(0, 4).toUpperCase(),
+        createdAt: new Date().toISOString().slice(0, 10),
+      };
+      return {
+        ...state,
+        tenants: [...state.tenants, created],
+        activeTenantId: created.id,
+        activeBranch: created.branchId,
+        settings: {
+          ...state.settings,
+          storeName: created.name,
+          primaryDomain: created.domain,
+        },
+        authModalOpen: false,
+        toastMessage:
+          state.locale === 'bn' ? `নতুন স্টোর তৈরি হয়েছে: ${created.name}` : `Created store ${created.name}`,
+      };
+    }
+
+    case 'SET_BILLING_MODAL':
+      return {
+        ...state,
+        billingModalOpen: action.payload.open,
+        billingPreselectPlanId: action.payload.planId ?? state.billingPreselectPlanId,
+      };
+
+    case 'COMPLETE_PLAN_CHECKOUT': {
+      const plan = SAAS_PLANS.find((p) => p.id === action.payload.planId) || SAAS_PLANS[1];
+      const invoice: BillingInvoice = {
+        id: `inv-${Date.now().toString(36)}`,
+        invoiceNumber: `INV-HH-${Math.floor(1000 + Math.random() * 8999)}`,
+        planId: plan.id,
+        planName: plan.name,
+        gateway: action.payload.gateway,
+        amountBdt: plan.priceBdt,
+        amountUsd: plan.priceUsd,
+        trxId: action.payload.trxId,
+        payerAccount: action.payload.payerAccount,
+        status: 'Verified',
+        paidAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        tenantId: state.activeTenantId,
+      };
+      return {
+        ...state,
+        tenants: state.tenants.map((t) =>
+          t.id === state.activeTenantId ? { ...t, planId: plan.id } : t
+        ),
+        invoices: [invoice, ...state.invoices],
+        billingModalOpen: false,
+        toastMessage:
+          state.locale === 'bn'
+            ? `${plan.nameBn} প্ল্যান সক্রিয় হয়েছে (${action.payload.trxId})`
+            : `${plan.name} plan activated (${action.payload.trxId})`,
+      };
+    }
+
+    case 'SET_PRO_SYNC_DRAWER_OPEN':
+      return { ...state, proSyncDrawerOpen: action.payload };
+
+    case 'TRIGGER_EDGE_SYNC': {
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const totalRecords =
+        state.orders.length + state.products.length + state.metaobjects.length + state.templates.Home.length;
+      return {
+        ...state,
+        syncStatus: 'Synced',
+        lastSyncAt: nowTime,
+        edgeEndpoints: state.edgeEndpoints.map((ep) =>
+          !action.payload || ep.id === action.payload
+            ? { ...ep, status: 'Synced', lastSyncAt: 'Just now', recordsCount: totalRecords }
+            : ep
+        ),
+        toastMessage:
+          state.locale === 'bn'
+            ? `প্রো ডেটা সিঙ্ক সম্পন্ন (${totalRecords} রেকর্ড)`
+            : `Pro Data Sync complete (${totalRecords} records)`,
+      };
+    }
+
+    case 'SAVE_SNAPSHOT': {
+      const label =
+        action.payload?.trim() ||
+        `Snapshot #${state.snapshots.length + 1} (${state.activeTemplateKey})`;
+      const snap: StoreSnapshotVaultItem = {
+        id: `snap-${Date.now().toString(36)}`,
+        label,
+        createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        tenantId: state.activeTenantId,
+        sectionCount: state.templates[state.activeTemplateKey].length,
+        brainMode: state.swarm.brainMode,
+        agentsTouched: ['ORCHESTRATOR', 'SECTION-ARCHITECT', 'QA-SENTINEL'],
+        templates: state.templates,
+      };
+      return {
+        ...state,
+        snapshots: [snap, ...state.snapshots].slice(0, 12),
+        toastMessage: state.locale === 'bn' ? `স্ন্যাপশট সংরক্ষিত: ${label}` : `Saved ${label}`,
+      };
+    }
+
+    case 'RESTORE_SNAPSHOT': {
+      const snap = state.snapshots.find((s) => s.id === action.payload);
+      if (!snap) return state;
+      return {
+        ...state,
+        ...pushTemplateHistory(state, snap.templates),
+        toastMessage:
+          state.locale === 'bn' ? `স্ন্যাপশট পুনরুদ্ধার: ${snap.label}` : `Restored ${snap.label}`,
+      };
+    }
+
+    case 'ADD_METAOBJECT':
+      return {
+        ...state,
+        metaobjects: [action.payload, ...state.metaobjects],
+        toastMessage:
+          state.locale === 'bn'
+            ? `মেটাঅবজেক্ট যুক্ত: ${action.payload.handle}`
+            : `Created metaobject ${action.payload.handle}`,
+      };
+
+    case 'DELETE_METAOBJECT':
+      return {
+        ...state,
+        metaobjects: state.metaobjects.filter((m) => m.id !== action.payload),
+      };
+
+    case 'TOGGLE_GROWTH_CAMPAIGN':
+      return {
+        ...state,
+        growthMetrics: state.growthMetrics.map((g) =>
+          g.id === action.payload
+            ? { ...g, status: g.status === 'Active' ? 'Paused' : 'Active' }
+            : g
+        ),
+      };
+
+    case 'IMPORT_FULL_BUNDLE': {
+      const b = action.payload;
+      return {
+        ...state,
+        templates: b.templates || state.templates,
+        metaobjects: Array.isArray(b.metaobjects) ? b.metaobjects : state.metaobjects,
+        visualMemories: Array.isArray(b.visualMemories) ? b.visualMemories : state.visualMemories,
+        orders: Array.isArray(b.orders) ? b.orders : state.orders,
+        products: Array.isArray(b.products) ? b.products : state.products,
+        discounts: Array.isArray(b.discounts) ? b.discounts : state.discounts,
+        invoices: Array.isArray(b.invoices) ? b.invoices : state.invoices,
+        settings: b.settings ? { ...state.settings, ...b.settings } : state.settings,
+        proSyncDrawerOpen: false,
+        toastMessage:
+          state.locale === 'bn' ? 'পোর্টেবল বান্ডেল ইম্পোর্ট সম্পন্ন' : 'Portable workspace bundle imported',
+      };
+    }
+
+    case 'APPLY_CROSS_TAB_STATE':
+      return {
+        ...state,
+        ...action.payload,
+        syncStatus: 'Synced',
+        lastSyncAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+
+    case 'ADD_VISUAL_MEMORY':
+      return {
+        ...state,
+        visualMemories: [
+          action.payload,
+          ...state.visualMemories.filter((m) => m.id !== action.payload.id),
+        ].slice(0, 30),
+        toastMessage:
+          state.locale === 'bn'
+            ? `ভিশন মেমোরি সংরক্ষিত: ${action.payload.suggestedSku}`
+            : `Saved to Visual Memory: ${action.payload.suggestedSku}`,
+      };
+
+    case 'DELETE_VISUAL_MEMORY':
+      return {
+        ...state,
+        visualMemories: state.visualMemories.filter((m) => m.id !== action.payload),
+      };
+
+    case 'TOGGLE_VISUAL_MEMORY_TRAINING':
+      return {
+        ...state,
+        visualMemories: state.visualMemories.map((m) =>
+          m.id === action.payload ? { ...m, trainedInLocalBrain: !m.trainedInLocalBrain } : m
+        ),
+      };
+
+    case 'SPAWN_PRODUCT_FROM_VISION': {
+      const prod = buildProductFromVisualMemory(action.payload, state.activeBranch);
+      const meta = buildMetaobjectFromVisualMemory(action.payload);
+      return {
+        ...state,
+        products: [prod, ...state.products],
+        metaobjects: [meta, ...state.metaobjects],
+        visualMemories: state.visualMemories.some((m) => m.id === action.payload.id)
+          ? state.visualMemories
+          : [action.payload, ...state.visualMemories],
+        toastMessage:
+          state.locale === 'bn'
+            ? `প্রোডাক্ট ও মেটাঅবজেক্ট তৈরি: ${prod.sku}`
+            : `Created Product Draft ${prod.sku} + Metaobject`,
+      };
+    }
 
     case 'SET_TOAST':
       return { ...state, toastMessage: action.payload };
@@ -1019,8 +1582,11 @@ interface BuilderContextValue {
   state: PlatformState;
   dispatch: React.Dispatch<Action>;
   catalog: SectionDefinition[];
+  activeTenant: StoreTenant;
+  activePlan: typeof SAAS_PLANS[number];
   exportJsonString: () => string;
   importJsonString: (raw: string) => { ok: boolean; error?: string };
+  exportPortableBundleString: () => string;
   resolveMedia: (id?: string) => MediaAssetItem;
   executeSwarmDirective: (directiveId: SwarmDirectiveId, customPromptOverride?: string) => void;
 }
@@ -1040,6 +1606,12 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
     return () => clearSwarmTimers();
   }, []);
 
+  const activeTenant =
+    state.tenants.find((t) => t.id === state.activeTenantId) || state.tenants[0];
+  const activePlan =
+    SAAS_PLANS.find((p) => p.id === activeTenant.planId) || SAAS_PLANS[0];
+
+  // Persist to localStorage + IndexedDB + Cross-Tab Ping
   useEffect(() => {
     try {
       const payload = {
@@ -1047,13 +1619,25 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
         osVisualMode: state.osVisualMode,
         activeBranch: state.activeBranch,
         templates: state.templates,
+        orders: state.orders,
+        products: state.products,
         settings: state.settings,
         discounts: state.discounts,
         markets: state.markets,
+        account: state.account,
+        tenants: state.tenants,
+        activeTenantId: state.activeTenantId,
+        invoices: state.invoices,
+        metaobjects: state.metaobjects,
+        visualMemories: state.visualMemories,
+        snapshots: state.snapshots,
+        brainMode: state.swarm.brainMode,
         swarmWorkflows: state.swarm.workflowHistory,
         swarmConfig: state.swarm.config,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      writeProSyncSnapshotToIdb(state.activeTenantId, payload).catch(() => {});
+      broadcastProSyncPing(state.activeTenantId, 'state_persist');
     } catch {
       // Ignore quota errors
     }
@@ -1062,16 +1646,75 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
     state.osVisualMode,
     state.activeBranch,
     state.templates,
+    state.orders,
+    state.products,
     state.settings,
     state.discounts,
     state.markets,
+    state.account,
+    state.tenants,
+    state.activeTenantId,
+    state.invoices,
+    state.metaobjects,
+    state.visualMemories,
+    state.snapshots,
+    state.swarm.brainMode,
     state.swarm.workflowHistory,
     state.swarm.config,
   ]);
 
+  // Cross-tab instant synchronization via storage event + BroadcastChannel
+  useEffect(() => {
+    const syncFromStorage = (rawStr: string | null) => {
+      if (!rawStr) return;
+      try {
+        const parsed = JSON.parse(rawStr);
+        if (!parsed || !parsed.templates) return;
+        dispatch({
+          type: 'APPLY_CROSS_TAB_STATE',
+          payload: {
+            templates: parsed.templates,
+            orders: parsed.orders || state.orders,
+            products: parsed.products || state.products,
+            tenants: parsed.tenants || state.tenants,
+            invoices: parsed.invoices || state.invoices,
+            metaobjects: parsed.metaobjects || state.metaobjects,
+            visualMemories: parsed.visualMemories || state.visualMemories,
+          },
+        });
+      } catch {
+        // Ignore cross-tab parse errors
+      }
+    };
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY && e.newValue) {
+        syncFromStorage(e.newValue);
+      }
+    };
+
+    window.addEventListener('storage', onStorage);
+    let bc: BroadcastChannel | null = null;
+    try {
+      if ('BroadcastChannel' in window) {
+        bc = new BroadcastChannel(PRO_SYNC_CHANNEL_NAME);
+        bc.onmessage = () => {
+          syncFromStorage(window.localStorage.getItem(STORAGE_KEY));
+        };
+      }
+    } catch {
+      // Ignore BroadcastChannel unavailability
+    }
+
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      if (bc) bc.close();
+    };
+  }, []);
+
   useEffect(() => {
     if (!state.toastMessage) return;
-    const t = setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 2600);
+    const t = setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 2800);
     return () => clearTimeout(t);
   }, [state.toastMessage]);
 
@@ -1091,75 +1734,141 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
     customPromptOverride?: string
   ) => {
     clearSwarmTimers();
-    const promptText = customPromptOverride ?? state.swarm.customPrompt;
+    const promptText = (customPromptOverride ?? state.swarm.customPrompt).trim();
+    const preset = SWARM_DIRECTIVE_PRESETS.find((p) => p.id === directiveId);
+    const effectivePrompt = promptText || (preset ? preset.labelEn : 'Optimize storefront');
+
+    // LOCAL BRAIN MODE (<15ms deterministic AST synthesis)
+    if (state.swarm.brainMode === 'local') {
+      const currentList = state.templates[state.activeTemplateKey] || [];
+      const localRes = runLocalBrainSynthesis({
+        prompt: effectivePrompt,
+        sections: currentList,
+        mediaPool: state.mediaPool,
+        products: state.products,
+        markets: state.markets,
+        metaobjects: state.metaobjects,
+        visualMemories: state.visualMemories,
+        activeBranch: state.activeBranch,
+        iteration: state.shuffleIteration + state.swarm.config.distantStrideSeed,
+      });
+
+      dispatch({
+        type: 'SWARM_LOCAL_INSTANT_RUN',
+        payload: {
+          directiveId,
+          promptText: effectivePrompt,
+          nextSections: localRes.nextSections,
+          newMetaobject: localRes.newMetaobject,
+          newProducts: localRes.newProducts,
+          selectedSectionId: localRes.selectedSectionId,
+          nextIterationDelta: localRes.nextIterationDelta,
+          executionMs: localRes.executionMs,
+          summaryEn: localRes.summaryEn,
+          summaryBn: localRes.summaryBn,
+          tags: localRes.tags,
+        },
+      });
+      return;
+    }
+
+    // CLOUD GEMINI MODE (calls backend /api/gemini/swarm first, then runs 6-agent pipeline)
     const plan = buildSwarmPipelinePlan(
       directiveId,
-      promptText,
+      effectivePrompt,
       state.activeTemplateKey,
       state.activeBranch
     );
 
     dispatch({
       type: 'SWARM_START_RUN',
-      payload: { directiveId, steps: plan, customPrompt: promptText },
+      payload: { directiveId, steps: plan, customPrompt: effectivePrompt },
     });
 
-    const preset = SWARM_DIRECTIVE_PRESETS.find((p) => p.id === directiveId);
-    const stepDurationMs = 280;
+    const tStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
-    plan.forEach((step, idx) => {
-      const activateAt = idx * stepDurationMs + 50;
-      const verifyAt = (idx + 1) * stepDurationMs;
+    fetch('/api/gemini/swarm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: effectivePrompt,
+        directiveId,
+        activeTemplateKey: state.activeTemplateKey,
+        activeBranch: state.activeBranch,
+        sectionsCount: (state.templates[state.activeTemplateKey] || []).length,
+      }),
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data?.error || `HTTP ${res.status}`);
+        }
+        const stepDurationMs = 240;
+        plan.forEach((step, idx) => {
+          const activateAt = idx * stepDurationMs + 40;
+          const verifyAt = (idx + 1) * stepDurationMs;
 
-      const tActive = window.setTimeout(() => {
-        dispatch({
-          type: 'SWARM_MARK_AGENT_ACTIVE',
-          payload: { stepIndex: idx, agentId: step.agentId },
+          const tActive = window.setTimeout(() => {
+            dispatch({
+              type: 'SWARM_MARK_AGENT_ACTIVE',
+              payload: { stepIndex: idx, agentId: step.agentId },
+            });
+          }, activateAt);
+
+          const tExec = window.setTimeout(() => {
+            dispatch({
+              type: 'SWARM_EXECUTE_AGENT',
+              payload: {
+                stepIndex: idx,
+                agentId: step.agentId,
+                directiveId,
+                customPrompt: effectivePrompt,
+              },
+            });
+          }, verifyAt);
+
+          swarmTimersRef.current.push(tActive, tExec);
         });
-      }, activateAt);
 
-      const tExec = window.setTimeout(() => {
+        const finishAt = plan.length * stepDurationMs + 80;
+        const tFinish = window.setTimeout(() => {
+          const elapsed = Math.round(
+            (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tStart
+          );
+          const labelEn = preset ? preset.labelEn : effectivePrompt;
+          const labelBn = preset ? preset.labelBn : effectivePrompt;
+          dispatch({
+            type: 'SWARM_FINISH_RUN',
+            payload: {
+              workflow: {
+                id: `wf-${Date.now().toString(36)}`,
+                directiveId,
+                labelEn,
+                labelBn,
+                targetTemplate: state.activeTemplateKey,
+                branchId: state.activeBranch,
+                agentsExecuted: plan.map((p) => p.agentId),
+                brainMode: 'cloud',
+                executionMs: elapsed,
+                timestamp: new Date().toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                }),
+                summaryEn: data?.plan?.summary || `Cloud Gemini verified: ${labelEn}`,
+                summaryBn: `Cloud Gemini যাচাইকৃত: ${labelBn}`,
+              },
+            },
+          });
+        }, finishAt);
+        swarmTimersRef.current.push(tFinish);
+      })
+      .catch((err) => {
         dispatch({
-          type: 'SWARM_EXECUTE_AGENT',
-          payload: {
-            stepIndex: idx,
-            agentId: step.agentId,
-            directiveId,
-            customPrompt: promptText,
-          },
+          type: 'SET_SWARM_CLOUD_ERROR',
+          payload: err?.message || 'Cloud Gemini unavailable. Switch to Local Brain (🧠).',
         });
-      }, verifyAt);
-
-      swarmTimersRef.current.push(tActive, tExec);
-    });
-
-    const finishAt = plan.length * stepDurationMs + 90;
-    const tFinish = window.setTimeout(() => {
-      const labelEn = preset ? preset.labelEn : promptText.trim() || 'Custom Swarm Workflow';
-      const labelBn = preset ? preset.labelBn : promptText.trim() || 'কাস্টম সোয়ার্ম ওয়ার্কফ্লো';
-      dispatch({
-        type: 'SWARM_FINISH_RUN',
-        payload: {
-          workflow: {
-            id: `wf-${Date.now().toString(36)}`,
-            directiveId,
-            labelEn,
-            labelBn,
-            targetTemplate: state.activeTemplateKey,
-            branchId: state.activeBranch,
-            agentsExecuted: plan.map((p) => p.agentId),
-            timestamp: new Date().toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
-            }),
-            summaryEn: `Swarm verified: ${labelEn} (${state.activeTemplateKey})`,
-            summaryBn: `সোয়ার্ম যাচাইকৃত: ${labelBn} (${state.activeTemplateKey})`,
-          },
-        },
       });
-    }, finishAt);
-    swarmTimersRef.current.push(tFinish);
   };
 
   const resolveMedia = (id?: string): MediaAssetItem => {
@@ -1168,7 +1877,7 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   const exportJsonString = (): string => {
     const payload: BuilderTemplateExportPayload = {
-      schemaVersion: '2.1.0',
+      schemaVersion: '3.0.0',
       brand: 'HANDS & HEAD',
       exportedAt: new Date().toISOString(),
       activeTemplateKey: state.activeTemplateKey,
@@ -1189,9 +1898,40 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
     return JSON.stringify(payload, null, 2);
   };
 
+  const exportPortableBundleString = (): string => {
+    const payload: ProSyncSnapshotPayload = {
+      bundleVersion: '3.0.0',
+      exportedAt: new Date().toISOString(),
+      tenant: activeTenant,
+      account: state.account,
+      locale: state.locale,
+      activeNav: state.activeNav,
+      onlineStoreSubView: state.onlineStoreSubView,
+      osVisualMode: state.osVisualMode,
+      activeTemplateKey: state.activeTemplateKey,
+      templates: state.templates,
+      metaobjects: state.metaobjects,
+      visualMemories: state.visualMemories,
+      orders: state.orders,
+      products: state.products,
+      customers: state.customers,
+      markets: state.markets,
+      discounts: state.discounts,
+      settings: state.settings,
+      invoices: state.invoices,
+      swarmWorkflows: state.swarm.workflowHistory,
+      brainMode: state.swarm.brainMode,
+    };
+    return JSON.stringify(payload, null, 2);
+  };
+
   const importJsonString = (raw: string): { ok: boolean; error?: string } => {
     try {
       const parsed = JSON.parse(raw);
+      if (parsed?.bundleVersion && parsed?.templates && parsed?.tenant) {
+        dispatch({ type: 'IMPORT_FULL_BUNDLE', payload: parsed as ProSyncSnapshotPayload });
+        return { ok: true };
+      }
       const templatesObj = parsed?.templates || parsed;
       const keys: TemplatePageKey[] = ['Home', 'Collection', 'Product', 'Story'];
       const valid = keys.every((k) => Array.isArray(templatesObj?.[k]));
@@ -1213,8 +1953,7 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return {
         ok: false,
         error:
-          err?.message ||
-          (state.locale === 'bn' ? 'অবৈধ JSON সিনট্যাক্স' : 'Invalid JSON syntax'),
+          err?.message || (state.locale === 'bn' ? 'অবৈধ JSON সিনট্যাক্স' : 'Invalid JSON syntax'),
       };
     }
   };
@@ -1225,8 +1964,11 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
         state,
         dispatch,
         catalog: SECTIONS_CATALOG,
+        activeTenant,
+        activePlan,
         exportJsonString,
         importJsonString,
+        exportPortableBundleString,
         resolveMedia,
         executeSwarmDirective,
       }}

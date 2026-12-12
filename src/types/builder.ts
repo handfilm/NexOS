@@ -18,7 +18,13 @@ export type ShellMode =
   | 'Section Marketplace'
   | 'Theme & Section Customizer';
 
-export type OsVisualMode = 'Classic OS' | 'Cinematic OS' | 'Builder Studio' | 'Swarm Focus';
+export type OsVisualMode =
+  | 'Classic OS'
+  | 'AI Command Stage'
+  | 'Eye of AI'
+  | 'Builder Studio'
+  | 'Swarm Focus'
+  | 'Billing Studio';
 
 export type LocaleCode = 'en' | 'bn';
 
@@ -29,11 +35,13 @@ export type PrimaryNavId =
   | 'Orders'
   | 'Products'
   | 'Customers'
+  | 'Growth'
+  | 'Discounts'
   | 'Content'
   | 'Markets'
   | 'Analytics'
   | 'Online Store'
-  | 'Discounts'
+  | 'Agentic'
   | 'Settings';
 
 export type OnlineStoreSubView =

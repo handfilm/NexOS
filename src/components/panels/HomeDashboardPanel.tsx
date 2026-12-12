@@ -128,8 +128,8 @@ export const HomeDashboardPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* High-Contrast Visual Matrix Strip when Cinematic OS (◈) is active */}
-      {state.osVisualMode === 'Cinematic OS' && (
+      {/* High-Contrast Visual Matrix Strip when Swarm Focus is active */}
+      {state.osVisualMode === 'Swarm Focus' && (
         <div className="rounded-lg border border-[#e11d48]/40 bg-[#09090e] p-3.5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">

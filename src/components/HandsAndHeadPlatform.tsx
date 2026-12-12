@@ -2,22 +2,28 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { tr } from '../i18n/translations';
 import { BuilderStoreProvider, useBuilderStore } from '../store/builderStore';
+import { AgenticSwarmDeck } from './ai/AgenticSwarmDeck';
+import { AiFirstHomeStage } from './ai/AiFirstHomeStage';
+import { ClassicWorkspace } from './classic/ClassicWorkspace';
+import { AdminSidebar } from './layout/AdminSidebar';
 import { CommandSearchModal } from './layout/CommandSearchModal';
-import { PrimaryNavRail } from './layout/PrimaryNavRail';
-import { TopUtilityBar } from './layout/TopUtilityBar';
+import { TopCommandBar } from './layout/TopCommandBar';
 import { getShellTokens } from './layout/themeTokens';
-import { AiSwarmDeck } from './online-store/AiSwarmDeck';
 import { JsonSchemaDrawer } from './online-store/JsonSchemaDrawer';
 import { OnlineStoreHub } from './online-store/OnlineStoreHub';
 import { AnalyticsPanel } from './panels/AnalyticsPanel';
 import { ContentPanel } from './panels/ContentPanel';
 import { CustomersPanel } from './panels/CustomersPanel';
 import { DiscountsPanel } from './panels/DiscountsPanel';
-import { HomeDashboardPanel } from './panels/HomeDashboardPanel';
+import { GrowthPanel } from './panels/GrowthPanel';
 import { MarketsPanel } from './panels/MarketsPanel';
 import { OrdersPanel } from './panels/OrdersPanel';
 import { ProductsPanel } from './panels/ProductsPanel';
 import { SettingsPanel } from './panels/SettingsPanel';
+import { BillingNagadPaypalModal, BillingStudioPanel } from './saas/BillingNagadPaypalModal';
+import { GoogleAuthModal } from './saas/GoogleAuthModal';
+import { ProSyncDrawer } from './saas/ProSyncDrawer';
+import { EyeOfAiStudio } from './vision/EyeOfAiStudio';
 
 interface HandsAndHeadPlatformProps {
   onSwitchToClassic?: () => void;
@@ -29,15 +35,28 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
   const t = getShellTokens(state.osVisualMode);
 
   const renderPanel = () => {
+    if (state.osVisualMode === 'Billing Studio') {
+      return <BillingStudioPanel />;
+    }
+    if (state.osVisualMode === 'Eye of AI') {
+      return <EyeOfAiStudio />;
+    }
+
     switch (state.activeNav) {
       case 'Home':
-        return <HomeDashboardPanel />;
+        return state.osVisualMode === 'Classic OS' ? (
+          <ClassicWorkspace />
+        ) : (
+          <AiFirstHomeStage />
+        );
       case 'Orders':
         return <OrdersPanel />;
       case 'Products':
         return <ProductsPanel />;
       case 'Customers':
         return <CustomersPanel />;
+      case 'Growth':
+        return <GrowthPanel />;
       case 'Content':
         return <ContentPanel />;
       case 'Markets':
@@ -46,12 +65,14 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
         return <AnalyticsPanel />;
       case 'Online Store':
         return <OnlineStoreHub />;
+      case 'Agentic':
+        return <AgenticSwarmDeck variant="panel" />;
       case 'Discounts':
         return <DiscountsPanel />;
       case 'Settings':
         return <SettingsPanel />;
       default:
-        return <HomeDashboardPanel />;
+        return <AiFirstHomeStage />;
     }
   };
 
@@ -59,7 +80,7 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
     <div
       className={`hh-platform-shell fixed inset-0 z-40 flex flex-col ${t.canvasBg} ${t.textPrimary} overflow-hidden`}
     >
-      <TopUtilityBar
+      <TopCommandBar
         mobileMenuOpen={mobileMenuOpen}
         onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
       />
@@ -72,7 +93,7 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
           />
         )}
 
-        <PrimaryNavRail
+        <AdminSidebar
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
         />
@@ -85,7 +106,7 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
 
         {state.swarmDockOpen && (
           <aside className="fixed inset-y-14 right-0 w-full max-w-[420px] xl:static xl:w-[420px] shrink-0 border-l border-white/10 bg-[#050507] z-30 shadow-2xl xl:shadow-none overflow-hidden">
-            <AiSwarmDeck
+            <AgenticSwarmDeck
               variant="dock"
               onCloseDock={() => dispatch({ type: 'SET_SWARM_DOCK_OPEN', payload: false })}
             />
@@ -109,6 +130,9 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
 
       <CommandSearchModal />
       <JsonSchemaDrawer />
+      <GoogleAuthModal />
+      <BillingNagadPaypalModal />
+      <ProSyncDrawer />
 
       {state.toastMessage && (
         <div className="fixed bottom-5 right-5 z-50 px-3.5 py-2 rounded-md bg-[#0C0C10] border border-[#e11d48] text-white text-xs font-mono shadow-2xl flex items-center gap-3">

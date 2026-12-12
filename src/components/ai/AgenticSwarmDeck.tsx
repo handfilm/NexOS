@@ -1,7 +1,9 @@
 import React from 'react';
 import {
   ArrowRight,
+  Brain,
   Check,
+  Cloud,
   Code2,
   Cpu,
   Maximize2,
@@ -19,7 +21,7 @@ import { useBuilderStore } from '../../store/builderStore';
 import { TemplatePageKey } from '../../types/builder';
 import { AgentExecutionStatus, SwarmAgentId } from '../../types/swarm';
 
-interface AiSwarmDeckProps {
+interface AgenticSwarmDeckProps {
   variant?: 'panel' | 'dock';
   onCloseDock?: () => void;
 }
@@ -35,34 +37,35 @@ function statusBadgeStyle(status: AgentExecutionStatus): string {
     case 'Done':
       return 'bg-[#10b981]/15 text-[#10b981] border-[#10b981]/40';
     default:
-      return 'bg-[#0e0e15] text-zinc-400 border-white/10';
+      return 'bg-[#101018] text-zinc-400 border-white/10';
   }
 }
 
 function agentShortGlyph(id: SwarmAgentId): string {
   switch (id) {
-    case 'ROUTER':
+    case 'ORCHESTRATOR':
       return '⚡';
-    case 'SECTION-FORGE':
+    case 'EYE-VISION':
+      return '👁';
+    case 'SECTION-ARCHITECT':
       return '+';
+    case 'CMS-METAOBJECT':
+      return '⧉';
     case 'COMMERCE-SYNC':
       return '◈';
-    case 'SCHEMA-PACK':
-      return '↓';
-    case 'RHYTHM-STEP':
-      return '↻';
-    case 'QA-GUARD':
+    case 'QA-SENTINEL':
       return '▶';
   }
 }
 
-export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
+export const AgenticSwarmDeck: React.FC<AgenticSwarmDeckProps> = ({
   variant = 'panel',
   onCloseDock,
 }) => {
   const { state, dispatch, executeSwarmDirective } = useBuilderStore();
   const locale = state.locale;
   const isDock = variant === 'dock';
+  const isLocal = state.swarm.brainMode === 'local';
   const qa = state.swarm.lastQaReport;
   const activeSections = state.templates[state.activeTemplateKey] || [];
 
@@ -86,7 +89,7 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
           : 'rounded-lg border border-white/10 p-4 sm:p-5 space-y-5'
       }`}
     >
-      {/* Deck Header */}
+      {/* Header with Local Brain / Cloud Gemini Toggle */}
       <div
         className={`flex flex-wrap items-center justify-between gap-3 ${
           isDock
@@ -101,20 +104,44 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="text-sm font-extrabold tracking-tight text-white truncate">
-                {tr(locale, 'swarmDeckTitle')}
+                {locale === 'bn' ? 'এজেন্টিক সোয়ার্ম + লোকাল ব্রেন' : 'Agentic Swarm + Local Brain'}
               </span>
               <span className="text-xs font-black tracking-tight text-[#facc15] shrink-0">
                 RAWx
               </span>
             </div>
             <div className="text-[11px] font-mono text-zinc-400 tabular-nums truncate">
-              {trTemplateKey(locale, state.activeTemplateKey)} · {activeSections.length} · {state.activeBranch}
+              {trTemplateKey(locale, state.activeTemplateKey)} · {activeSections.length} ·{' '}
+              {isLocal ? `🧠 ${state.swarm.lastExecutionMs}ms` : '☁ GEMINI'}
             </div>
           </div>
         </div>
 
-        {/* Icon-Only Quick Toolbar + Template Scope */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {/* Dual Brain Toggle */}
+          <div className="inline-flex p-0.5 rounded bg-[#09090e] border border-white/10">
+            <button
+              type="button"
+              onClick={() => dispatch({ type: 'SET_SWARM_BRAIN_MODE', payload: 'local' })}
+              className={`px-2 py-1 rounded text-[11px] font-mono font-bold inline-flex items-center gap-1 cursor-pointer ${
+                isLocal ? 'bg-[#facc15] text-[#050507]' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Brain className="w-3 h-3" />
+              <span>LOCAL</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => dispatch({ type: 'SET_SWARM_BRAIN_MODE', payload: 'cloud' })}
+              className={`px-2 py-1 rounded text-[11px] font-mono font-bold inline-flex items-center gap-1 cursor-pointer ${
+                !isLocal ? 'bg-[#e11d48] text-white' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Cloud className="w-3 h-3" />
+              <span>GEMINI</span>
+            </button>
+          </div>
+
           <div className="inline-flex p-0.5 rounded bg-[#09090e] border border-white/10">
             {TARGET_TEMPLATES.map((tpl) => (
               <button
@@ -137,7 +164,7 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
             onClick={() => dispatch({ type: 'SHUFFLE_TEMPLATE_DRAMATIC' })}
             title={tr(locale, 'dramaticShuffleTitle')}
             aria-label={tr(locale, 'dramaticShuffleTitle')}
-            className="w-8 h-8 rounded bg-[#09090e] border border-white/10 text-zinc-300 hover:text-[#facc15] hover:border-[#facc15]/40 flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
+            className="w-8 h-8 rounded bg-[#09090e] border border-white/10 text-zinc-300 hover:text-[#facc15] flex items-center justify-center cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
@@ -147,25 +174,23 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
             onClick={() => dispatch({ type: 'SET_JSON_DRAWER_OPEN', payload: true })}
             title={tr(locale, 'swarmExportPackTitle')}
             aria-label={tr(locale, 'swarmExportPackTitle')}
-            className="w-8 h-8 rounded bg-[#09090e] border border-white/10 text-zinc-300 hover:text-white hover:border-white/30 flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
+            className="w-8 h-8 rounded bg-[#09090e] border border-white/10 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer"
           >
             <Code2 className="w-3.5 h-3.5" />
           </button>
 
-          {!(state.activeNav === 'Online Store' && state.onlineStoreSubView === 'Live Customizer') && (
-            <button
-              type="button"
-              onClick={() => {
-                dispatch({ type: 'SET_ONLINE_STORE_SUBVIEW', payload: 'Live Customizer' });
-                if (onCloseDock) onCloseDock();
-              }}
-              title={tr(locale, 'swarmInspectCanvasTitle')}
-              aria-label={tr(locale, 'swarmInspectCanvasTitle')}
-              className="w-8 h-8 rounded bg-[#09090e] border border-white/10 text-zinc-300 hover:text-[#e11d48] hover:border-[#e11d48]/40 flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              dispatch({ type: 'SET_OS_VISUAL_MODE', payload: 'Builder Studio' });
+              if (onCloseDock) onCloseDock();
+            }}
+            title={tr(locale, 'swarmInspectCanvasTitle')}
+            aria-label={tr(locale, 'swarmInspectCanvasTitle')}
+            className="w-8 h-8 rounded bg-[#09090e] border border-white/10 text-zinc-300 hover:text-[#e11d48] flex items-center justify-center cursor-pointer"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
 
           {isDock && onCloseDock && (
             <button
@@ -181,9 +206,8 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
         </div>
       </div>
 
-      {/* Scrollable Body for Dock / Main Grid for Panel */}
       <div className={isDock ? 'flex-1 min-h-0 overflow-y-auto p-4 space-y-4' : 'space-y-5'}>
-        {/* Prompt Router Bar + Instant Swarm Macros */}
+        {/* Prompt Router Bar + Instant Directives */}
         <div className="rounded-lg bg-[#09090e] border border-white/10 p-3.5 space-y-3">
           <form onSubmit={handleRunCustom} className="flex items-center gap-2">
             <div className="flex-1 relative min-w-0">
@@ -198,8 +222,6 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
             </div>
             <button
               type="submit"
-              title={tr(locale, 'swarmRunBtn')}
-              aria-label={tr(locale, 'swarmRunBtn')}
               className="h-9 px-3.5 rounded bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               <Play className="w-3.5 h-3.5" />
@@ -207,37 +229,45 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
             </button>
           </form>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500 uppercase">
-              <span>{tr(locale, 'swarmDirectivesLabel')}</span>
-              <span>HANDFILM × RAWx</span>
+          {state.swarm.cloudError && (
+            <div className="rounded bg-[#101018] border border-[#e11d48]/50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-zinc-300">{state.swarm.cloudError}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  dispatch({ type: 'SET_SWARM_BRAIN_MODE', payload: 'local' });
+                  executeSwarmDirective(state.swarm.activeDirective || 'custom', state.swarm.customPrompt);
+                }}
+                className="px-2.5 py-1 rounded bg-[#facc15] text-[#050507] font-bold cursor-pointer"
+              >
+                Use Local Brain
+              </button>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {SWARM_DIRECTIVE_PRESETS.map((preset) => {
-                const isRunningThis =
-                  state.swarm.running && state.swarm.activeDirective === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => executeSwarmDirective(preset.id)}
-                    title={locale === 'bn' ? preset.labelBn : preset.labelEn}
-                    className={`px-2.5 py-1.5 rounded text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-all hover:-translate-y-0.5 ${
-                      isRunningThis
-                        ? 'bg-[#e11d48] text-white border-[#e11d48]'
-                        : 'bg-[#050507] text-zinc-200 border-white/15 hover:border-[#facc15]/60 hover:text-[#facc15]'
-                    }`}
-                  >
-                    <Zap className="w-3 h-3 text-[#facc15] shrink-0" />
-                    <span>{locale === 'bn' ? preset.labelBn : preset.labelEn}</span>
-                  </button>
-                );
-              })}
-            </div>
+          )}
+
+          <div className="flex flex-wrap gap-1.5">
+            {SWARM_DIRECTIVE_PRESETS.map((preset) => {
+              const isRunningThis = state.swarm.running && state.swarm.activeDirective === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => executeSwarmDirective(preset.id)}
+                  className={`px-2.5 py-1.5 rounded text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-all ${
+                    isRunningThis
+                      ? 'bg-[#e11d48] text-white border-[#e11d48]'
+                      : 'bg-[#050507] text-zinc-200 border-white/10 hover:border-[#facc15]/60 hover:text-[#facc15]'
+                  }`}
+                >
+                  <Zap className="w-3 h-3 text-[#facc15] shrink-0" />
+                  <span>{locale === 'bn' ? preset.labelBn : preset.labelEn}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* 6-Agent Visual Status Matrix */}
+        {/* 6 Specialized Swarm Agent Cards */}
         <div
           className={`grid gap-2.5 ${
             isDock ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'
@@ -252,11 +282,11 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
             return (
               <div
                 key={agent.id}
-                className={`group rounded-lg border p-3 transition-transform duration-150 hover:-translate-y-0.5 flex flex-col justify-between gap-2 ${
+                className={`rounded-lg border p-3 transition-transform duration-150 hover:-translate-y-0.5 flex flex-col justify-between gap-2 ${
                   isRunning
                     ? 'bg-[#120910] border-[#e11d48]'
                     : isPatched
-                      ? 'bg-[#0e0e15] border-[#facc15]/45'
+                      ? 'bg-[#101018] border-[#facc15]/45'
                       : isDone
                         ? 'bg-[#09090e] border-[#10b981]/35'
                         : 'bg-[#09090e] border-white/10'
@@ -273,7 +303,6 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
                       {agent.id}
                     </div>
                   </div>
-
                   <span
                     className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border whitespace-nowrap shrink-0 ${statusBadgeStyle(
                       status
@@ -336,41 +365,12 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
                   </React.Fragment>
                 ))}
               </div>
-
-              <div className="divide-y divide-white/5 rounded bg-[#050507] border border-white/10">
-                {state.swarm.pipelineSteps.map((step, idx) => (
-                  <div
-                    key={`${step.agentId}-row-${idx}`}
-                    className="px-3 py-2 flex items-center justify-between gap-3 text-xs"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-mono text-[10px] text-zinc-500 tabular-nums w-5 shrink-0">
-                        0{idx + 1}
-                      </span>
-                      <span className="font-mono font-bold text-zinc-200 shrink-0">
-                        {step.agentId}
-                      </span>
-                      <span className="text-zinc-400 truncate">
-                        {locale === 'bn' ? step.summaryBn : step.summaryEn}
-                      </span>
-                    </div>
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono border shrink-0 ${statusBadgeStyle(
-                        step.status
-                      )}`}
-                    >
-                      {statusLabel(step.status)}
-                    </span>
-                  </div>
-                ))}
-              </div>
             </div>
           )}
         </div>
 
-        {/* Bottom Matrix: QA-GUARD Audit + Live Trace Log */}
+        {/* QA-SENTINEL Audit + Trace Log */}
         <div className={`grid gap-4 ${isDock ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
-          {/* QA-GUARD Audit Matrix */}
           <div
             className={`${
               isDock ? '' : 'lg:col-span-6'
@@ -437,7 +437,6 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
             )}
           </div>
 
-          {/* Live Execution Trace Log & Export Pack */}
           <div
             className={`${
               isDock ? '' : 'lg:col-span-6'
@@ -445,9 +444,7 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
           >
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-white">
-                  {tr(locale, 'swarmTraceLogTitle')}
-                </span>
+                <span className="text-xs font-bold text-white">{tr(locale, 'swarmTraceLogTitle')}</span>
                 <div className="flex items-center gap-1.5">
                   {state.swarm.executionLog.length > 0 && (
                     <button
@@ -463,8 +460,6 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
                   <button
                     type="button"
                     onClick={() => dispatch({ type: 'SET_JSON_DRAWER_OPEN', payload: true })}
-                    title={tr(locale, 'swarmExportPackTitle')}
-                    aria-label={tr(locale, 'swarmExportPackTitle')}
                     className="px-2 py-1 rounded bg-[#050507] border border-white/15 text-[10px] font-mono text-[#facc15] hover:border-[#facc15] cursor-pointer"
                   >
                     JSON ⧉
@@ -502,7 +497,9 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
             </div>
 
             <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-mono text-zinc-600">
-              <span>HANDS &amp; HEAD · HANDFILM × <strong className="text-zinc-300">RAWx</strong></span>
+              <span>
+                HANDS &amp; HEAD · <strong className="text-zinc-300">RAWx</strong>
+              </span>
               <span>ARCH // RAKIB HIMON</span>
             </div>
           </div>
