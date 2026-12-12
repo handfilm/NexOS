@@ -12,7 +12,6 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Search,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -201,14 +200,11 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
             dispatch({ type: 'SET_OS_VISUAL_MODE', payload: 'AI Command Stage' });
             dispatch({ type: 'SET_NAV', payload: { nav: 'Home' } });
           }}
-          className="flex items-center gap-2 cursor-pointer shrink-0 pr-1"
-          title="HANDS & HEAD"
+          className="flex items-center cursor-pointer shrink-0 pr-1"
+          title="HANDS & HEAD × RAWx"
         >
-          <span className="w-7 h-7 rounded-lg bg-[#16161e] border border-white/[0.12] text-zinc-100 font-bold text-[11px] tracking-tight flex items-center justify-center">
-            HH
-          </span>
-          <span className="hidden xl:inline font-display text-sm font-semibold tracking-tight text-zinc-100 whitespace-nowrap">
-            HANDS &amp; HEAD
+          <span className="font-display text-base sm:text-lg font-bold tracking-tight text-zinc-100 whitespace-nowrap leading-none">
+            HANDS &amp; HEAD × RAWx
           </span>
         </button>
 
@@ -265,21 +261,18 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
         </div>
       </div>
 
-      {/* Center Zone: Clean Global Search */}
+      {/* Center Zone: Zero-Text Search Trigger (⌕ only) */}
       <button
         type="button"
         onClick={() => dispatch({ type: 'SET_COMMAND_OPEN', payload: true })}
-        title={tr(locale, 'searchPlaceholder')}
-        aria-label={tr(locale, 'searchPlaceholder')}
-        className="w-8 sm:w-44 lg:w-60 h-8 sm:px-3 rounded-lg bg-[#111117] hover:bg-[#16161e] border border-white/[0.08] text-zinc-400 hover:text-zinc-200 text-xs flex items-center justify-center sm:justify-between gap-2 cursor-pointer transition-colors shrink-0 sm:shrink min-w-0"
+        title={tr(locale, 'commandIndex')}
+        aria-label={tr(locale, 'commandIndex')}
+        className="h-8 px-3 rounded-lg hh-card-box text-zinc-300 hover:text-zinc-100 text-xs flex items-center justify-between gap-3 cursor-pointer shrink-0 min-w-[72px] sm:min-w-[140px]"
       >
-        <span className="flex items-center gap-2 truncate">
-          <Search className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-          <span className="hidden sm:inline truncate text-zinc-400">
-            {bn ? 'খুঁজুন...' : 'Search...'}
-          </span>
+        <span className="text-base leading-none text-zinc-300" aria-hidden="true">
+          ⌕
         </span>
-        <kbd className="hidden lg:inline-block px-1.5 py-0.5 rounded bg-[#08080c] text-[10px] font-mono text-zinc-500 border border-white/[0.08] shrink-0">
+        <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-[#050508] text-[10px] font-mono text-zinc-500 border border-white/[0.08] shrink-0">
           ⌘K
         </kbd>
       </button>

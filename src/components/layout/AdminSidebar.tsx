@@ -101,7 +101,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         state.sidebarCollapsed ? 'w-16 px-2' : 'w-60 px-3'
       } shrink-0 ${t.railBg} border-r ${t.border} flex-col justify-between overflow-y-auto py-3 transition-all duration-150`}
     >
-      <nav className="space-y-0.5">
+      <nav className="space-y-1.5">
         {PRIMARY_ITEMS.map((item) => {
           const active =
             state.activeNav === item.id &&
@@ -111,30 +111,46 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           const itemLabel = trNav(state.locale, item.id);
 
           return (
-            <div key={item.id}>
+            <div key={item.id} className="space-y-1">
               <button
                 type="button"
                 title={state.sidebarCollapsed ? itemLabel : undefined}
                 onClick={() => handleSelectNav(item.id)}
-                className={`w-full ${
+                className={`group w-full ${
                   state.sidebarCollapsed ? 'px-2 justify-center' : 'px-2.5 justify-between'
-                } py-2 rounded-md text-[13px] flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap ${
-                  active ? `${t.navActiveBg} font-semibold` : `${t.textSecondary} ${t.navHoverBg} font-medium`
+                } py-2 rounded-lg text-[13px] flex items-center gap-2 cursor-pointer whitespace-nowrap hh-card-box ${
+                  active ? 'hh-card-box-active text-zinc-100 font-semibold' : `${t.textSecondary} font-medium`
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
-                  <span className={active ? 'text-zinc-100' : 'text-zinc-500'}>{item.icon}</span>
+                  <span
+                    className={`transition-colors ${
+                      active ? 'text-[#e11d48]' : 'text-zinc-500 group-hover:text-zinc-200'
+                    }`}
+                  >
+                    {item.icon}
+                  </span>
                   {!state.sidebarCollapsed && <span className="truncate">{itemLabel}</span>}
                 </span>
-                {!state.sidebarCollapsed && badge && (
-                  <span className={`text-[11px] font-mono tabular-nums ${t.textMuted}`}>
-                    {badge}
+                {!state.sidebarCollapsed && (
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {badge && (
+                      <span className={`text-[11px] font-mono tabular-nums ${t.textMuted}`}>
+                        {badge}
+                      </span>
+                    )}
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="w-3.5 h-1 rounded-full bg-[#e11d48] hh-motion-indicator"
+                      />
+                    )}
                   </span>
                 )}
               </button>
 
               {!state.sidebarCollapsed && item.id === 'Online Store' && active && (
-                <div className={`ml-5 pl-2.5 border-l ${t.border} my-1 space-y-0.5`}>
+                <div className="pl-2.5 my-1 space-y-1">
                   {ONLINE_STORE_SUBVIEWS.map((sub) => {
                     const subActive = state.onlineStoreSubView === sub;
                     return (
@@ -142,13 +158,19 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                         key={sub}
                         type="button"
                         onClick={() => handleSelectNav('Online Store', sub)}
-                        className={`w-full text-left px-2 py-1.5 rounded-md text-xs cursor-pointer whitespace-nowrap transition-colors ${
+                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs cursor-pointer whitespace-nowrap flex items-center justify-between gap-2 hh-card-box ${
                           subActive
-                            ? 'text-zinc-100 font-semibold bg-white/[0.08]'
-                            : `${t.textSecondary} ${t.navHoverBg}`
+                            ? 'hh-card-box-active text-zinc-100 font-semibold'
+                            : `${t.textSecondary}`
                         }`}
                       >
-                        {trSubView(state.locale, sub)}
+                        <span className="truncate">{trSubView(state.locale, sub)}</span>
+                        {subActive && (
+                          <span
+                            aria-hidden="true"
+                            className="w-2.5 h-1 rounded-full bg-[#e11d48] hh-motion-indicator shrink-0"
+                          />
+                        )}
                       </button>
                     );
                   })}
@@ -162,18 +184,33 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           type="button"
           title={state.sidebarCollapsed ? trNav(state.locale, 'Settings') : undefined}
           onClick={() => handleSelectNav('Settings')}
-          className={`w-full ${
-            state.sidebarCollapsed ? 'px-2 justify-center' : 'px-2.5 justify-start'
-          } py-2 rounded-md text-[13px] flex items-center gap-2.5 cursor-pointer transition-colors whitespace-nowrap ${
+          className={`group w-full ${
+            state.sidebarCollapsed ? 'px-2 justify-center' : 'px-2.5 justify-between'
+          } py-2 rounded-lg text-[13px] flex items-center gap-2.5 cursor-pointer whitespace-nowrap hh-card-box ${
             state.activeNav === 'Settings' &&
             state.osVisualMode !== 'Billing Studio' &&
             state.osVisualMode !== 'Eye of AI'
-              ? `${t.navActiveBg} font-semibold`
-              : `${t.textSecondary} ${t.navHoverBg} font-medium`
+              ? 'hh-card-box-active text-zinc-100 font-semibold'
+              : `${t.textSecondary} font-medium`
           }`}
         >
-          <Settings className={`w-4 h-4 shrink-0 ${state.activeNav === 'Settings' ? 'text-zinc-100' : 'text-zinc-500'}`} />
-          {!state.sidebarCollapsed && <span>{trNav(state.locale, 'Settings')}</span>}
+          <span className="flex items-center gap-2.5 min-w-0">
+            <Settings
+              className={`w-4 h-4 shrink-0 ${
+                state.activeNav === 'Settings' ? 'text-[#e11d48]' : 'text-zinc-500 group-hover:text-zinc-200'
+              }`}
+            />
+            {!state.sidebarCollapsed && <span>{trNav(state.locale, 'Settings')}</span>}
+          </span>
+          {!state.sidebarCollapsed &&
+            state.activeNav === 'Settings' &&
+            state.osVisualMode !== 'Billing Studio' &&
+            state.osVisualMode !== 'Eye of AI' && (
+              <span
+                aria-hidden="true"
+                className="w-3.5 h-1 rounded-full bg-[#e11d48] hh-motion-indicator shrink-0"
+              />
+            )}
         </button>
       </nav>
 
@@ -228,7 +265,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             <button
               type="button"
               onClick={() => setTenantMenuOpen((v) => !v)}
-              className="w-full px-2.5 py-2 rounded-lg bg-[#0c0c11] hover:bg-[#121219] border border-white/[0.08] flex items-center justify-between gap-2 cursor-pointer transition-colors"
+              className="w-full px-2.5 py-2 rounded-lg hh-card-box flex items-center justify-between gap-2 cursor-pointer"
             >
               <div className="flex items-center gap-2 min-w-0 text-left">
                 <span className="w-6 h-6 rounded-md bg-[#16161e] border border-white/[0.10] text-[10px] font-mono font-semibold text-zinc-200 flex items-center justify-center shrink-0">
@@ -269,7 +306,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   w.setOsVersion?.('classic');
                 }
               }}
-              className="w-full h-8 px-2.5 rounded-lg bg-[#0c0c11] hover:bg-[#121219] border border-white/[0.09] text-[11px] font-mono text-zinc-300 hover:text-zinc-100 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              className="w-full h-8 px-2.5 rounded-lg hh-card-box text-[11px] font-mono text-zinc-300 hover:text-zinc-100 flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Terminal className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
               <span>{state.locale === 'bn' ? 'ক্লাসিক মোড প্যানেল' : 'Switch to Classic Mode'}</span>
@@ -290,7 +327,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               }}
               title={state.locale === 'bn' ? 'ক্লাসিক মোড প্যানেল' : 'Switch to Classic Mode'}
               aria-label="Switch to Classic Mode"
-              className="w-full py-2 rounded-lg bg-[#0c0c11] hover:bg-[#121219] border border-white/[0.09] text-zinc-300 hover:text-zinc-100 flex items-center justify-center cursor-pointer"
+              className="w-full py-2 rounded-lg hh-card-box text-zinc-300 hover:text-zinc-100 flex items-center justify-center cursor-pointer"
             >
               <Terminal className="w-3.5 h-3.5" />
             </button>
@@ -299,7 +336,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               onClick={() => dispatch({ type: 'SET_AUTH_MODAL_OPEN', payload: true })}
               title={`${activeTenant.name} · ৳${activePlan.priceBdt}`}
               aria-label="Switch Store Tenant"
-              className="w-full py-2 rounded-lg bg-[#0c0c11] border border-white/[0.09] text-[10px] font-mono font-semibold text-zinc-300 flex items-center justify-center cursor-pointer"
+              className="w-full py-2 rounded-lg hh-card-box text-[10px] font-mono font-semibold text-zinc-300 flex items-center justify-center cursor-pointer"
             >
               {activeTenant.badgeCode.slice(0, 3)}
             </button>

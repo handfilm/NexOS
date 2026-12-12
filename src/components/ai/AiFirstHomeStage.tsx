@@ -9,7 +9,6 @@ import {
   Cloud,
   Code2,
   Cpu,
-  CreditCard,
   Eye,
   Factory,
   Globe,
@@ -41,6 +40,7 @@ import {
 } from '../../types/scaleEnterprise';
 import { SwarmDirectiveId } from '../../types/swarm';
 import { ClassicWorkspace } from '../classic/ClassicWorkspace';
+import { LiveWebsiteDomainDock } from '../rawx/LiveWebsiteDomainDock';
 import { RawxLiveActivityWidget } from '../rawx/RawxLiveActivityWidget';
 import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
 import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
@@ -56,35 +56,29 @@ const CONTEXT_SCOPES: { id: ContextScopeId; label: string; labelBn: string; coun
   { id: 'vision', label: 'Visual Memory', labelBn: 'ভিশন মেমরি', countMeta: 'READ-IQ' },
 ];
 
-const QUICK_STARTERS: {
-  id: SwarmDirectiveId | 'scale_query';
-  en: string;
-  bn: string;
-  queryText?: string;
-}[] = [
-  {
-    id: 'scale_query',
-    en: 'Top B2B buyers in Japan',
-    bn: 'জাপানের সেরা B2B বায়ার',
-    queryText: 'Find top 50 B2B customers in Japan',
-  },
-  {
-    id: 'scale_query',
-    en: 'Gazipur LWG Gold < 500 MOQ',
-    bn: 'গাজীপুর LWG Gold <৫০০ MOQ',
-    queryText: 'Show Gazipur LWG Gold suppliers under 500 MOQ',
-  },
-  {
-    id: 'full_storefront_build',
-    en: 'Build RAWx storefront',
-    bn: 'RAWx স্টোরফ্রন্ট তৈরি',
-  },
-  {
-    id: 'run_qa_and_fix',
-    en: 'Audit & fix theme',
-    bn: 'অডিট ও ফিক্স',
-  },
-];
+interface MainPanelCard {
+  id: string;
+  title: string;
+  metric: string;
+  accentLabel?: string;
+  mediaUrl?: string;
+  bars?: number[];
+  accentHex: string;
+  icon: React.ReactNode;
+  active?: boolean;
+  onClick: () => void;
+}
+
+interface MinimalistHoverCard {
+  id: string;
+  title: string;
+  metric: string;
+  hoverDetail: string;
+  hoverSub: string;
+  accentHex: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+}
 
 interface AiFirstHomeStageProps {
   showClassicOverview?: boolean;
@@ -95,7 +89,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
   showClassicOverview = false,
   onSwitchToClassic,
 }) => {
-  const { state, dispatch, executeSwarmDirective, activeTenant, activePlan, resolveMedia } =
+  const { state, dispatch, executeSwarmDirective, activePlan, resolveMedia } =
     useBuilderStore();
   const scale = useRealDataVault();
   const locale = state.locale;
@@ -105,11 +99,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
   const [recentsOpen, setRecentsOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [listening, setListening] = useState(false);
-  const [attachedScopes, setAttachedScopes] = useState<ContextScopeId[]>([
-    'customers',
-    'suppliers',
-    'rawx',
-  ]);
+  const [attachedScopes, setAttachedScopes] = useState<ContextScopeId[]>([]);
   const [attachedImageName, setAttachedImageName] = useState<string | null>(null);
   const [scaleQueryResult, setScaleQueryResult] = useState<VaultQueryIntentResult | null>(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -221,93 +211,142 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
     e.target.value = '';
   };
 
-  const panelShortcuts = useMemo(
+  // 8 Main Panels rendered as bigger vertical animated cards (min-height: 248px, portrait proportion, zero text clutter)
+  const mainVerticalPanels: MainPanelCard[] = useMemo(
     () => [
       {
         id: 'Orders',
-        title: bn ? 'অর্ডার ও ডিসপ্যাচ' : 'Orders',
-        subtitle: `${scale.stats.ordersCount} active D2C & export orders`,
-        kicker: 'Fulfillment',
+        title: bn ? 'অর্ডার' : 'Orders',
+        metric: `${scale.stats.ordersCount}+`,
+        accentLabel: `৳${Math.round(scale.stats.totalGmvBdt / 1000).toLocaleString()}K`,
+        bars: [42, 68, 54, 86, 72, 95],
+        accentHex: '#e11d48',
         icon: <ShoppingBag className="w-4 h-4" />,
+        active: state.activeNav === 'Orders',
         onClick: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Orders' } }),
       },
       {
         id: 'Products',
-        title: bn ? 'প্রোডাক্ট ও SKU' : 'Products',
-        subtitle: `${scale.stats.productsCount} RAWx & leather SKUs`,
-        kicker: 'Catalog',
+        title: bn ? 'প্রোডাক্ট' : 'Products',
+        metric: `${scale.stats.productsCount}+`,
+        mediaUrl: resolveMedia('media-rawx-duffel').url,
+        accentHex: '#facc15',
         icon: <Package className="w-4 h-4" />,
+        active: state.activeNav === 'Products',
         onClick: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Products' } }),
       },
       {
         id: 'Customers',
-        title: bn ? 'কাস্টমার CRM' : 'Customers',
-        subtitle: `${scale.stats.customersCount.toLocaleString()}+ verified buyer accounts`,
-        kicker: 'CRM Vault',
+        title: bn ? 'কাস্টমার' : 'Customers',
+        metric: `${scale.stats.customersCount.toLocaleString()}+`,
+        accentLabel: 'BD · EU · JP',
+        bars: [92, 64, 78, 50, 88, 74],
+        accentHex: '#10b981',
         icon: <Users className="w-4 h-4" />,
+        active: state.activeNav === 'Customers',
         onClick: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Customers' } }),
       },
       {
         id: 'Suppliers',
         title: bn ? 'সাপ্লায়ার' : 'Suppliers',
-        subtitle: `${scale.stats.suppliersCount.toLocaleString()}+ Bengal factories & tanneries`,
-        kicker: 'Supply Chain',
+        metric: `${scale.stats.suppliersCount.toLocaleString()}+`,
+        mediaUrl: resolveMedia('media-handfilm-bench').url,
+        accentHex: '#38bdf8',
         icon: <Factory className="w-4 h-4" />,
+        active: state.activeNav === 'Suppliers',
         onClick: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Suppliers' } }),
       },
       {
         id: 'Online Store',
-        title: bn ? 'থিম ও স্টোরফ্রন্ট' : 'Storefront Studio',
-        subtitle: '18 live RAWx stages & visual block builder',
-        kicker: 'CMS & Theme',
+        title: bn ? 'স্টোরফ্রন্ট' : 'Storefront Studio',
+        metric: '18 Stages',
+        mediaUrl: resolveMedia('media-atelier-hero').url,
+        accentHex: '#e11d48',
         icon: <Store className="w-4 h-4" />,
+        active: state.osVisualMode === 'Builder Studio',
         onClick: () => dispatch({ type: 'SET_OS_VISUAL_MODE', payload: 'Builder Studio' }),
       },
       {
         id: 'Eye',
         title: 'Eye of AI',
-        subtitle: 'Camera scanner, READ-IQ OCR & QA tolerances',
-        kicker: 'Vision Core',
-        icon: <Eye className="w-4 h-4 text-amber-300/90" />,
+        metric: `${state.visualMemories.length} Nodes`,
+        mediaUrl: resolveMedia('media-handfilm-portrait').url,
+        accentHex: '#facc15',
+        icon: <Eye className="w-4 h-4" />,
+        active: state.osVisualMode === 'Eye of AI',
         onClick: () => dispatch({ type: 'SET_OS_VISUAL_MODE', payload: 'Eye of AI' }),
       },
       {
         id: 'Analytics',
         title: bn ? 'অ্যানালিটিক্স' : 'Analytics',
-        subtitle: `৳${scale.stats.totalGmvBdt.toLocaleString()} gross order pipeline`,
-        kicker: 'Telemetry',
+        metric: `${state.analytics.conversionRatePct}%`,
+        accentLabel: `${state.analytics.sessions30d.toLocaleString()}`,
+        bars: [38, 56, 61, 79, 84, 96],
+        accentHex: '#10b981',
         icon: <BarChart3 className="w-4 h-4" />,
+        active: state.activeNav === 'Analytics',
         onClick: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Analytics' } }),
       },
       {
         id: 'Agentic',
         title: bn ? 'এজেন্টিক সোয়ার্ম' : 'Agentic Swarm',
-        subtitle: 'Multi-agent pipeline trace & workflow vault',
-        kicker: 'Swarm Engine',
+        metric: '6 Agents',
+        accentLabel: `${state.swarm.lastExecutionMs}ms`,
+        bars: [65, 90, 74, 88, 95, 82],
+        accentHex: '#fb923c',
         icon: <Cpu className="w-4 h-4" />,
+        active: state.osVisualMode === 'Swarm Focus',
         onClick: () => dispatch({ type: 'SET_OS_VISUAL_MODE', payload: 'Swarm Focus' }),
       },
+    ],
+    [
+      bn,
+      dispatch,
+      resolveMedia,
+      scale.stats.customersCount,
+      scale.stats.ordersCount,
+      scale.stats.productsCount,
+      scale.stats.suppliersCount,
+      scale.stats.totalGmvBdt,
+      state.activeNav,
+      state.analytics.conversionRatePct,
+      state.analytics.sessions30d,
+      state.osVisualMode,
+      state.swarm.lastExecutionMs,
+      state.visualMemories.length,
+    ]
+  );
+
+  // Last 4 Panels in a Minimalist Card Grid (clean/minimal at rest, smooth hover reveal)
+  const lastFourPanels: MinimalistHoverCard[] = useMemo(
+    () => [
       {
         id: 'SaaS',
         title: bn ? 'SaaS ও ওয়েবহুক' : 'SaaS & Webhooks',
-        subtitle: `Plans from ৳499/mo · Nagad & PayPal`,
-        kicker: 'Monetization',
+        metric: `৳${activePlan.priceBdt.toLocaleString()}/mo`,
+        hoverDetail: `${activePlan.name} · Nagad BDT & PayPal USD`,
+        hoverSub: 'Live Order Webhook Provisioning',
+        accentHex: '#10b981',
         icon: <Webhook className="w-4 h-4" />,
         onClick: () => dispatch({ type: 'SET_NAV', payload: { nav: 'SaaS Sales' } }),
       },
       {
         id: 'Android',
-        title: bn ? 'অ্যান্ড্রয়েড OS' : 'Android Stage',
-        subtitle: 'Mobile thumb navigation & swipe dispatch',
-        kicker: 'Mobile',
+        title: bn ? 'অ্যান্ড্রয়েড স্টেজ' : 'Android Stage',
+        metric: '390px',
+        hoverDetail: 'Thumb Dispatch & Mobile Commerce OS',
+        hoverSub: 'Swipe Fulfillment · Live Pulse',
+        accentHex: '#38bdf8',
         icon: <Smartphone className="w-4 h-4" />,
         onClick: () => dispatch({ type: 'SET_ANDROID_MODE', payload: true }),
       },
       {
         id: 'Live',
-        title: bn ? 'লাইভ সাইট ব্রাউজার' : 'Live RAWx Domain',
-        subtitle: 'Inspect rawx.handsandhead.com inside workspace',
-        kicker: 'Preview',
+        title: bn ? 'লাইভ ডোমেইন' : 'Live Domains',
+        metric: '6 Sites',
+        hoverDetail: 'RAWx · Arutemika · Storyboard',
+        hoverSub: 'HANDS & HEAD · B2B · Shop',
+        accentHex: '#e11d48',
         icon: <Globe className="w-4 h-4" />,
         onClick: () =>
           dispatch({ type: 'OPEN_LIVE_BROWSER', payload: { open: true, siteId: 'rawx_storefront' } }),
@@ -315,8 +354,10 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
       {
         id: 'Classic',
         title: bn ? 'ক্লাসিক মোড' : 'Classic Mode',
-        subtitle: 'Switch to Classic Nexus Terminal shell',
-        kicker: 'OS Shell',
+        metric: 'Nexus v1',
+        hoverDetail: 'Classic Terminal & Legacy Shell',
+        hoverSub: 'Zero-loss IndexedDB Vault Bridge',
+        accentHex: '#facc15',
         icon: <Terminal className="w-4 h-4" />,
         onClick: () => {
           if (onSwitchToClassic) onSwitchToClassic();
@@ -327,28 +368,16 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
         },
       },
     ],
-    [bn, dispatch, onSwitchToClassic, scale.stats]
+    [activePlan.name, activePlan.priceBdt, bn, dispatch, onSwitchToClassic]
   );
 
   return (
     <div className="space-y-8 pb-10">
-      {/* TOP AGENTIC FLOW — Minimal Headline + Big Advanced Context Box */}
-      <section className="max-w-3xl mx-auto pt-3 sm:pt-5 space-y-5">
-        <div className="text-center space-y-1.5">
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-100 text-balance">
-            {bn ? `${activeTenant.name}-এ স্বাগতম` : `Welcome to ${activeTenant.name}`}
-          </h1>
-          <p className="text-xs sm:text-sm text-zinc-400">
-            {bn
-              ? 'ক্লাউড বা লোকাল ব্রেইন দিয়ে স্টোর, অর্ডার ও RAWx ডিজাইন পরিচালনা করুন'
-              : 'Command inventory, 15K+ buyers, factories, and RAWx storefront from one context box'}
-          </p>
-        </div>
-
-        {/* BIG CONTEXT BOX */}
+      {/* ZERO-TEXT COMMAND INPUT AREA — Only clean ⌕ icon inside input control */}
+      <section className="max-w-3xl mx-auto pt-2 sm:pt-4 space-y-4">
         <form
           onSubmit={handleSubmit}
-          className="relative rounded-2xl bg-[#0c0c12] border border-white/[0.11] focus-within:border-white/[0.24] shadow-[0_20px_60px_-24px_rgba(0,0,0,0.85)] p-3.5 sm:p-4 transition-colors"
+          className="relative rounded-2xl hh-card-box focus-within:border-white/[0.28] shadow-[0_20px_60px_-24px_rgba(0,0,0,0.85)] p-3.5 sm:p-4"
         >
           <input
             ref={imageInputRef}
@@ -358,27 +387,32 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
             className="hidden"
           />
 
-          <textarea
-            rows={3}
-            value={state.swarm.customPrompt}
-            onChange={(e) => dispatch({ type: 'SET_SWARM_PROMPT', payload: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                handleSubmit();
-              }
-            }}
-            placeholder={
-              bn
-                ? 'প্রোডাক্ট বর্ণনা, PO টেক-প্যাক, বায়ার কুয়েরি বা স্টোরফ্রন্ট নির্দেশ লিখুন...'
-                : 'Describe a product, paste a B2B PO spec, query 15K customers / 2.7K factories, or command RAWx...'
-            }
-            className="w-full min-h-[84px] max-h-56 resize-y bg-transparent text-sm sm:text-[15px] leading-relaxed text-zinc-100 placeholder:text-zinc-500 outline-none px-1"
-          />
+          <div className="relative flex items-start gap-2.5 px-1">
+            <span
+              aria-hidden="true"
+              className="text-xl leading-none text-zinc-400 select-none pt-1 shrink-0"
+            >
+              ⌕
+            </span>
+            <textarea
+              rows={2}
+              value={state.swarm.customPrompt}
+              onChange={(e) => dispatch({ type: 'SET_SWARM_PROMPT', payload: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSubmit();
+                }
+              }}
+              aria-label="Command input"
+              placeholder=""
+              className="w-full min-h-[60px] max-h-52 resize-y bg-transparent text-sm sm:text-[15px] leading-relaxed text-zinc-100 outline-none pt-0.5"
+            />
+          </div>
 
-          {/* Attached Advanced Context Chips (only shown when attached) */}
+          {/* Context chips only shown when explicitly attached via + menu */}
           {(attachedScopes.length > 0 || attachedImageName) && (
-            <div className="flex flex-wrap items-center gap-1.5 px-1 pt-1.5 pb-2">
+            <div className="flex flex-wrap items-center gap-1.5 px-1 pt-2 pb-1">
               {attachedScopes.map((scopeId) => {
                 const sc = CONTEXT_SCOPES.find((x) => x.id === scopeId);
                 if (!sc) return null;
@@ -411,8 +445,8 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
             </div>
           )}
 
-          {/* Icon-Only Action Bar Inside Context Box with Hover Detail Cards */}
-          <div className="pt-2.5 border-t border-white/[0.07] flex items-center justify-between gap-2 relative">
+          {/* Icon-Only Action Bar Inside Context Box */}
+          <div className="pt-2.5 mt-2 border-t border-white/[0.07] flex items-center justify-between gap-2 relative">
             <div className="flex items-center gap-1">
               {/* + Attach Advanced Context & Data Vault */}
               <div className="relative">
@@ -513,7 +547,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
                 subtitle={
                   bn
                     ? 'সরাসরি মুখে বলে কনটেক্সট বক্সে কমান্ড লিখুন'
-                    : 'Speak a product inquiry, SKU query, or command directly into the prompt'
+                    : 'Speak a product inquiry, SKU query, or command directly'
                 }
                 kicker="Voice Input"
                 side="top"
@@ -669,7 +703,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
               </HoverDetailCardButton>
             </div>
 
-            {/* Right: Brain Toggle + Subtle Execute Button */}
+            {/* Right: Brain Toggle + Execute Button */}
             <div className="flex items-center gap-1.5 shrink-0">
               <div className="inline-flex p-0.5 rounded-lg bg-[#07070a] border border-white/[0.08]">
                 <HoverDetailCardButton
@@ -719,27 +753,9 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
           </div>
         </form>
 
-        {/* Quiet Quick Prompt Starters */}
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {QUICK_STARTERS.map((chip, i) => (
-            <button
-              key={`${chip.id}-${i}`}
-              type="button"
-              onClick={() =>
-                chip.id === 'scale_query' && chip.queryText
-                  ? runPromptOrScaleQuery(chip.queryText, 'custom')
-                  : runPromptOrScaleQuery(chip.en, chip.id as SwarmDirectiveId)
-              }
-              className="px-3 py-1.5 rounded-lg bg-[#0c0c11] hover:bg-[#14141d] border border-white/[0.08] hover:border-white/[0.16] text-xs text-zinc-400 hover:text-zinc-100 cursor-pointer whitespace-nowrap transition-colors"
-            >
-              {bn ? chip.bn : chip.en}
-            </button>
-          ))}
-        </div>
-
         {/* Scale Query Result Box (if active) */}
         {scaleQueryResult && scaleQueryResult.matched && (
-          <div className="rounded-xl bg-[#0c0c12] border border-white/[0.12] p-4 space-y-3">
+          <div className="rounded-xl hh-card-box p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-xs font-semibold text-zinc-100">
@@ -808,109 +824,134 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
         </div>
       )}
 
-      {/* 3 CLEAN PRIMARY CARDS BELOW CONTEXT BOX (Matching Reference Clean Look & Subtle Palette) */}
-      <section className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-4">
-        <button
-          type="button"
-          onClick={() => dispatch({ type: 'SET_OS_VISUAL_MODE', payload: 'Eye of AI' })}
-          className="group text-left p-5 rounded-xl bg-[#0c0c11] hover:bg-[#111118] border border-white/[0.08] hover:border-white/[0.16] transition-colors cursor-pointer flex items-start justify-between gap-3"
-        >
-          <div className="space-y-1.5">
-            <div className="text-sm font-semibold text-zinc-100">
-              {bn ? 'Eye of AI ও ক্যাটালগ' : 'Eye of AI & Inventory'}
-            </div>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              {bn
-                ? 'লাইভ ক্যামেরায় স্যাম্পল স্ক্যান ও SKU তৈরি করুন'
-                : 'Scan physical samples via live camera HUD and READ-IQ'}
-            </p>
-            <div className="text-[11px] font-mono text-zinc-500 pt-1 tabular-nums">
-              {state.visualMemories.length} vision nodes · {scale.stats.productsCount} SKUs
-            </div>
-          </div>
-          <span className="w-9 h-9 rounded-lg bg-[#14141d] border border-white/[0.08] text-zinc-200 group-hover:text-white flex items-center justify-center shrink-0">
-            <Eye className="w-4 h-4" />
-          </span>
-        </button>
+      {/* DYNAMIC LIVE WEBSITE & DOMAIN DOCK (RAWx, ARUTEMIKA, STORYBOARD, HANDS & HEAD, B2B, SHOP) */}
+      <LiveWebsiteDomainDock />
 
-        <button
-          type="button"
-          onClick={() => dispatch({ type: 'SET_OS_VISUAL_MODE', payload: 'Builder Studio' })}
-          className="group text-left p-5 rounded-xl bg-[#0c0c11] hover:bg-[#111118] border border-white/[0.08] hover:border-white/[0.16] transition-colors cursor-pointer flex items-start justify-between gap-3"
-        >
-          <div className="space-y-1.5">
-            <div className="text-sm font-semibold text-zinc-100">
-              {bn ? 'স্টোরফ্রন্ট ডিজাইন' : 'Choose store design'}
+      {/* MAIN PANELS — BIGGER VERTICAL ANIMATED CARDS (min-height: 248px, portrait proportion, zero text clutter) */}
+      <section aria-label="Main Panels" className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        {mainVerticalPanels.map((panel) => (
+          <button
+            key={panel.id}
+            type="button"
+            onClick={panel.onClick}
+            className={`group text-left rounded-2xl overflow-hidden cursor-pointer min-h-[248px] flex flex-col justify-between hh-card-box ${
+              panel.active ? 'hh-card-box-active' : ''
+            }`}
+          >
+            {/* Top Bar: Bold Icon + Active Motion Indicator */}
+            <div className="relative z-10 p-5 pb-0 flex items-center justify-between">
+              <span className="w-10 h-10 rounded-xl bg-[#101019] border border-white/[0.10] text-zinc-200 group-hover:text-white group-hover:border-white/[0.22] flex items-center justify-center transition-colors">
+                {panel.icon}
+              </span>
+              <span
+                aria-hidden="true"
+                style={{ backgroundColor: panel.accentHex }}
+                className="w-6 h-1 rounded-full opacity-70 group-hover:w-10 group-hover:opacity-100 transition-all duration-200 hh-motion-indicator"
+              />
             </div>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              {bn
-                ? '১৮টি RAWx স্টেজ ও রিয়েল-টাইম সেকশন এডিট করুন'
-                : 'Edit modular RAWx blocks, design tokens, and live stages'}
-            </p>
-            <div className="text-[11px] font-mono text-zinc-500 pt-1 tabular-nums">
-              18 live stages · {homeSections.length} blocks
-            </div>
-          </div>
-          <span className="w-9 h-9 rounded-lg bg-[#14141d] border border-white/[0.08] text-zinc-300 group-hover:text-white flex items-center justify-center shrink-0">
-            <Store className="w-4 h-4" />
-          </span>
-        </button>
 
-        <button
-          type="button"
-          onClick={() => dispatch({ type: 'SET_BILLING_MODAL', payload: { open: true, planId: 'growth' } })}
-          className="group text-left p-5 rounded-xl bg-[#0c0c11] hover:bg-[#111118] border border-white/[0.08] hover:border-white/[0.16] transition-colors cursor-pointer flex items-start justify-between gap-3"
-        >
-          <div className="space-y-1.5">
-            <div className="text-sm font-semibold text-zinc-100">
-              {bn ? 'পেমেন্ট ও ওয়েবহুক' : 'Set up payments'}
+            {/* Middle Live Media or Telemetry Bar Accent */}
+            {panel.mediaUrl ? (
+              <div className="relative mx-4 my-3 flex-1 min-h-[96px] rounded-xl overflow-hidden bg-black border border-white/[0.08]">
+                <img
+                  src={panel.mediaUrl}
+                  alt={panel.title}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover opacity-80 group-hover:opacity-100 group-hover:scale-105 transition-all duration-300"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#090910] via-transparent to-transparent" />
+              </div>
+            ) : (
+              <div className="mx-5 my-4 flex-1 flex flex-col justify-end gap-2">
+                {panel.accentLabel && (
+                  <div className="text-xs font-mono text-zinc-400 tabular-nums">
+                    {panel.accentLabel}
+                  </div>
+                )}
+                <div className="h-16 flex items-end gap-1.5">
+                  {(panel.bars || [45, 70, 60, 88, 72, 94]).map((val, idx) => (
+                    <span
+                      key={idx}
+                      style={{
+                        height: `${val}%`,
+                        backgroundColor: idx === 5 ? panel.accentHex : 'rgba(255,255,255,0.14)',
+                      }}
+                      className="flex-1 rounded-sm transition-transform duration-200 group-hover:scale-y-105 origin-bottom"
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Bottom Title + Metric (Zero Text Clutter) */}
+            <div className="relative z-10 p-5 pt-1 flex items-end justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-base font-bold tracking-tight text-zinc-100 truncate">
+                  {panel.title}
+                </div>
+                <div className="text-xl font-display font-bold text-zinc-200 tabular-nums leading-tight mt-0.5">
+                  {panel.metric}
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-zinc-500 group-hover:text-zinc-100 group-hover:translate-x-1 transition-all shrink-0 mb-1" />
             </div>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              {bn
-                ? 'নগদ BDT, PayPal USD ও অর্ডার অ্যালার্ট সক্রিয় করুন'
-                : 'Enable Nagad BDT, PayPal USD, and live order webhooks'}
-            </p>
-            <div className="text-[11px] font-mono text-zinc-500 pt-1 tabular-nums">
-              ৳{activePlan.priceBdt.toLocaleString()}/mo · {activePlan.name}
-            </div>
-          </div>
-          <span className="w-9 h-9 rounded-lg bg-[#14141d] border border-white/[0.08] text-zinc-300 group-hover:text-white flex items-center justify-center shrink-0">
-            <CreditCard className="w-4 h-4" />
-          </span>
-        </button>
+          </button>
+        ))}
       </section>
 
-      {/* ALL OTHER PANELS FLOW CLEANLY BELOW */}
-      <section className="max-w-5xl mx-auto space-y-5">
-        {/* Clean Icon-Only Workspace Panel Launcher Strip (Mouse-Over Detail Cards) */}
-        <div className="rounded-xl bg-[#0c0c11] border border-white/[0.08] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs font-medium text-zinc-400">
-            {bn ? 'অন্যান্য প্যানেল' : 'All Panels'}
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {panelShortcuts.map((item) => (
-              <HoverDetailCardButton
-                key={item.id}
-                onClick={item.onClick}
-                title={item.title}
-                subtitle={item.subtitle}
-                kicker={item.kicker}
-                side="top"
-                align="center"
-                className="w-9 h-9 bg-[#121219] border-white/[0.07] hover:border-white/[0.18]"
-              >
-                {item.icon}
-              </HoverDetailCardButton>
-            ))}
-          </div>
-        </div>
+      {/* LAST 4 PANELS — MINIMALIST CARD GRID WITH HOVER TELEMETRY REVEAL */}
+      <section aria-label="Additional Panels" className="max-w-5xl mx-auto">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-5">
+          {lastFourPanels.map((card) => (
+            <button
+              key={card.id}
+              type="button"
+              onClick={card.onClick}
+              className="group text-left rounded-2xl p-5 min-h-[144px] flex flex-col justify-between cursor-pointer overflow-hidden hh-card-box"
+            >
+              {/* Top Row: Icon + Motion Indicator */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="w-8 h-8 rounded-lg bg-[#101019] border border-white/[0.09] text-zinc-300 group-hover:text-white flex items-center justify-center transition-colors">
+                  {card.icon}
+                </span>
+                <span
+                  aria-hidden="true"
+                  style={{ backgroundColor: card.accentHex }}
+                  className="w-4 h-1 rounded-full opacity-55 group-hover:w-8 group-hover:opacity-100 transition-all duration-200 hh-motion-indicator"
+                />
+              </div>
 
-        {/* Classic Workspace Overview Panels (if Classic Workspace visual mode active) OR Clean Operations + Visual Strip */}
+              {/* Clean Minimal Title + Number at Rest */}
+              <div className="mt-4">
+                <div className="text-sm font-semibold text-zinc-100 truncate">
+                  {card.title}
+                </div>
+                <div className="text-lg font-display font-bold text-zinc-300 tabular-nums mt-0.5">
+                  {card.metric}
+                </div>
+              </div>
+
+              {/* Extra Telemetry Smoothly Revealed on Mouse Hover */}
+              <div className="mt-2 pt-2 border-t border-white/[0.06] opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200">
+                <div className="text-[11px] font-medium text-zinc-200 truncate">
+                  {card.hoverDetail}
+                </div>
+                <div className="text-[10px] font-mono text-zinc-500 truncate mt-0.5">
+                  {card.hoverSub}
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* OPERATIONS & LIVE TELEMETRY BELOW */}
+      <section className="max-w-5xl mx-auto space-y-5">
         {showClassicOverview ? (
           <ClassicWorkspace />
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-5 rounded-xl bg-[#0c0c11] border border-white/[0.08] p-4 space-y-3">
+            <div className="lg:col-span-5 rounded-xl hh-card-box p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-zinc-200 flex items-center gap-2">
                   <ShoppingBag className="w-3.5 h-3.5 text-zinc-400" />
@@ -927,13 +968,13 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-lg bg-[#121219] border border-white/[0.06]">
+                <div className="p-3 rounded-lg bg-[#101019] border border-white/[0.06]">
                   <div className="text-[10px] font-mono text-zinc-500">PIPELINE GMV</div>
                   <div className="text-base font-semibold text-zinc-100 tabular-nums mt-0.5">
                     ৳{scale.stats.totalGmvBdt.toLocaleString()}
                   </div>
                 </div>
-                <div className="p-3 rounded-lg bg-[#121219] border border-white/[0.06]">
+                <div className="p-3 rounded-lg bg-[#101019] border border-white/[0.06]">
                   <div className="text-[10px] font-mono text-zinc-500">OPEN PO / AOV</div>
                   <div className="text-base font-semibold text-zinc-200 tabular-nums mt-0.5">
                     {scale.stats.openProductionOrders} · ৳{Math.round(scale.stats.avgOrderValueBdt / 1000)}K
@@ -959,7 +1000,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
               </div>
             </div>
 
-            <div className="lg:col-span-7 rounded-xl bg-[#0c0c11] border border-white/[0.08] p-4 space-y-3">
+            <div className="lg:col-span-7 rounded-xl hh-card-box p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-zinc-200 flex items-center gap-2">
                   <Layers className="w-3.5 h-3.5 text-zinc-400" />
@@ -989,7 +1030,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
                         dispatch({ type: 'SELECT_SECTION', payload: sec.id });
                         dispatch({ type: 'SET_OS_VISUAL_MODE', payload: 'Builder Studio' });
                       }}
-                      className="group text-left rounded-lg bg-[#08080c] border border-white/[0.08] hover:border-white/[0.20] overflow-hidden cursor-pointer transition-colors"
+                      className="group text-left rounded-lg overflow-hidden cursor-pointer hh-card-box"
                     >
                       <div className="relative h-20 bg-black overflow-hidden">
                         <img
@@ -1012,6 +1053,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
             </div>
           </div>
         )}
+
         {/* Live RAWx Cross-Tab Activity Feed */}
         <RawxLiveActivityWidget maxRows={6} />
       </section>

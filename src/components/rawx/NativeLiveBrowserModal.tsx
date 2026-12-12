@@ -2,20 +2,22 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ExternalLink,
+  Film,
   GitBranch,
   Globe,
   Monitor,
   RefreshCw,
+  ShieldCheck,
   ShoppingBag,
   Smartphone,
 } from 'lucide-react';
-import { NATIVE_LIVE_SITES } from '../../data/liveSites';
+import { LIVE_DOMAIN_DOCK_SITES, NATIVE_LIVE_SITES } from '../../data/liveSites';
 import { useRealDataVault } from '../../engine/realDataVault';
 import { useBuilderStore } from '../../store/builderStore';
 import { SectionRenderer } from '../online-store/SectionRenderer';
 
 export const NativeLiveBrowserModal: React.FC = () => {
-  const { state, dispatch } = useBuilderStore();
+  const { state, dispatch, resolveMedia } = useBuilderStore();
   const vault = useRealDataVault();
   const bn = state.locale === 'bn';
 
@@ -31,15 +33,18 @@ export const NativeLiveBrowserModal: React.FC = () => {
 
   if (!state.liveBrowserOpen) return null;
 
+  const isArutemika = activeSite.id === 'arutemika_jp';
+  const isStoryboard = activeSite.id === 'storyboard';
+
   return (
-    <div className="fixed inset-0 z-50 bg-[#050507] text-[#F4F4F5] flex flex-col overflow-hidden">
-      {/* Native Browser Top Chrome with Bold Back Button */}
+    <div className="fixed inset-0 z-[9990] bg-[#050507] text-[#F4F4F5] flex flex-col overflow-hidden">
+      {/* Native Browser Top Chrome with Instant ← BACK Control */}
       <header className="min-h-14 shrink-0 bg-[#09090e] border-b border-white/10 px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => dispatch({ type: 'OPEN_LIVE_BROWSER', payload: { open: false } })}
-            className="h-9 px-4 rounded-md bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-black tracking-wide inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            className="h-9 px-4 rounded-md bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-black tracking-wide inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-transform active:scale-95"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>{bn ? '← ফিরে যান' : '← BACK'}</span>
@@ -130,9 +135,9 @@ export const NativeLiveBrowserModal: React.FC = () => {
         </div>
       </header>
 
-      {/* Quick Domain & Repo Switcher Rail */}
+      {/* Quick Domain Dock Switcher Rail inside Native Stage */}
       <div className="shrink-0 bg-[#07070c] border-b border-white/10 px-4 py-2 flex items-center gap-2 overflow-x-auto scrollbar-none">
-        {NATIVE_LIVE_SITES.map((site) => {
+        {LIVE_DOMAIN_DOCK_SITES.map((site) => {
           const active = site.id === activeSite.id;
           return (
             <button
@@ -144,13 +149,18 @@ export const NativeLiveBrowserModal: React.FC = () => {
                   payload: { open: true, siteId: site.id },
                 })
               }
-              className={`px-3 py-1.5 rounded-md text-xs font-mono whitespace-nowrap shrink-0 border cursor-pointer transition-colors ${
-                active
-                  ? 'bg-[#e11d48] border-[#e11d48] text-white font-bold'
-                  : 'bg-[#09090e] border-white/10 text-zinc-300 hover:text-white hover:border-white/25'
+              className={`px-3 py-1.5 rounded-lg text-xs font-mono whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-2 hh-card-box ${
+                active ? 'hh-card-box-active text-white font-bold' : 'text-zinc-300'
               }`}
             >
-              {site.domain}
+              <span>{site.label}</span>
+              <span className="text-[10px] text-zinc-500">{site.domain}</span>
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="w-3 h-1 rounded-full bg-[#e11d48] hh-motion-indicator"
+                />
+              )}
             </button>
           );
         })}
@@ -191,7 +201,7 @@ export const NativeLiveBrowserModal: React.FC = () => {
           ) : (
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
               {/* Interactive Studio Mirror Banner */}
-              <div className="rounded-lg bg-[#09090e] border border-white/15 p-5 flex flex-wrap items-center justify-between gap-4">
+              <div className="rounded-xl bg-[#090910] border border-white/15 p-5 flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1.5 max-w-2xl">
                   <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#facc15]">
                     <span>{activeSite.badge}</span>
@@ -224,7 +234,7 @@ export const NativeLiveBrowserModal: React.FC = () => {
                 </div>
               </div>
 
-              {/* Render Real RAWx Live Sections & Vault SKUs inside Browser Stage */}
+              {/* Domain-Specific Native Stage Views */}
               {activeSite.kind === 'repo' ? (
                 <div className="rounded-lg bg-[#09090e] border border-white/10 p-5 space-y-4 font-mono text-xs">
                   <div className="flex items-center justify-between border-b border-white/10 pb-3">
@@ -249,6 +259,102 @@ export const NativeLiveBrowserModal: React.FC = () => {
                       </div>
                       <div className="text-[#10b981]">Zero Italics · ARCH // RAKIB HIMON</div>
                     </div>
+                  </div>
+                </div>
+              ) : isArutemika ? (
+                <div className="space-y-4">
+                  <div className="rounded-xl bg-[#090910] border border-white/10 p-5 flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <ShieldCheck className="w-5 h-5 text-[#facc15]" />
+                      <div>
+                        <div className="text-sm font-bold text-white">
+                          Arutemika — Independent Real Leather Exporter
+                        </div>
+                        <div className="text-xs font-mono text-zinc-400">
+                          arutemika.com · Tech by HANDS &amp; HEAD · Tokyo &amp; EU Structural Mold Series
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-xs font-mono text-[#10b981] tabular-nums">
+                      7–10 Day Sample Turnaround
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    {vault.products
+                      .filter((p) => p.category === 'Full-Grain Leather' || p.branchId === 'JP_EXPORT')
+                      .slice(0, 6)
+                      .map((p) => (
+                        <div
+                          key={p.id}
+                          className="rounded-xl overflow-hidden hh-card-box flex flex-col"
+                        >
+                          <div className="h-44 bg-black overflow-hidden relative">
+                            <img
+                              src={p.mediaUrl}
+                              alt={p.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-[#090910] via-transparent to-transparent" />
+                          </div>
+                          <div className="p-3.5 space-y-1">
+                            <div className="text-xs font-bold text-white truncate">{p.title}</div>
+                            <div className="text-[11px] font-mono text-zinc-400 tabular-nums">
+                              {p.sku} · {p.gsmOrMm} · FOB ${p.fobUsd}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              ) : isStoryboard ? (
+                <div className="space-y-4">
+                  <div className="rounded-xl bg-[#090910] border border-white/10 p-5 flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <Film className="w-5 h-5 text-[#38bdf8]" />
+                      <div>
+                        <div className="text-sm font-bold text-white">
+                          STORYBOARD · HANDFILM Visual Archive
+                        </div>
+                        <div className="text-xs font-mono text-zinc-400">
+                          storyboard.handsandhead.com · 9:16 Cinema Reels &amp; Lookbook Plates
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-xs font-mono text-[#38bdf8] tabular-nums">
+                      {state.mediaPool.length} Master Frames
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                    {state.mediaPool.slice(0, 10).map((asset) => {
+                      const resolved = resolveMedia(asset.id);
+                      return (
+                        <div
+                          key={resolved.id}
+                          className="rounded-xl overflow-hidden hh-card-box flex flex-col"
+                        >
+                          <div className="aspect-[3/4] bg-black overflow-hidden relative">
+                            <img
+                              src={resolved.url}
+                              alt={resolved.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-[#090910] via-transparent to-transparent" />
+                          </div>
+                          <div className="p-3 space-y-1">
+                            <div className="text-xs font-semibold text-white truncate">
+                              {resolved.title}
+                            </div>
+                            <div className="text-[10px] font-mono text-zinc-400 truncate">
+                              {resolved.brand} · {resolved.specTag}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               ) : (

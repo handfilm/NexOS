@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Command, Plus, Search, X } from 'lucide-react';
+import { ArrowRight, Command, Plus, X } from 'lucide-react';
 import {
   queryVaultCustomers,
   queryVaultSuppliers,
@@ -211,14 +211,16 @@ export const CommandSearchModal: React.FC<{ onSwitchToClassic?: () => void }> = 
         className="w-full max-w-xl bg-[#0C0C10] border border-white/15 rounded-xl shadow-2xl overflow-hidden text-[#F4F4F5]"
       >
         <div className="flex items-center gap-2.5 px-4 py-3 border-b border-white/10">
-          <Search className="w-4 h-4 text-zinc-400 shrink-0" />
+          <span className="text-lg leading-none text-zinc-400 shrink-0" aria-hidden="true">
+            ⌕
+          </span>
           <input
             type="text"
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={tr(locale, 'searchPlaceholder')}
-            className="flex-1 bg-transparent text-sm text-white placeholder-zinc-500 outline-none"
+            aria-label={tr(locale, 'commandIndex')}
+            className="flex-1 bg-transparent text-sm text-white outline-none"
           />
           <button
             type="button"

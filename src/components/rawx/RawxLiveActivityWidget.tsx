@@ -63,7 +63,7 @@ export const RawxLiveActivityWidget: React.FC<RawxLiveActivityWidgetProps> = ({
   };
 
   return (
-    <div className="rounded-xl bg-[#0c0c11] border border-white/[0.08] overflow-hidden">
+    <div className="rounded-xl hh-card-box overflow-hidden">
       {/* Header Bar */}
       <div className="px-4 py-3 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 min-w-0">
