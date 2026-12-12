@@ -1,0 +1,1041 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  Database,
+  ExternalLink,
+  Factory,
+  Layers,
+  Package,
+  Play,
+  RefreshCw,
+  Send,
+  ShoppingBag,
+  Shuffle,
+  Sparkles,
+  Users,
+} from 'lucide-react';
+import { emitRawxActivity, RawxActivityEventType } from '../../engine/rawxActivityBus';
+import {
+  queryVaultCustomers,
+  queryVaultSuppliers,
+  useRealDataVault,
+} from '../../engine/realDataVault';
+import { useBuilderStore } from '../../store/builderStore';
+import { ScaleCustomer, ScaleOrder, ScaleProduct, ScaleSupplier } from '../../types/scaleEnterprise';
+
+export type FlowAgentId = 'order' | 'supplier' | 'catalog_crm' | 'rawx_stage';
+
+type FlowStepPhase = 'idle' | 'command' | 'agent' | 'result';
+
+interface AgentFlowResult {
+  agentId: FlowAgentId;
+  commandText: string;
+  executedAt: string;
+  latencyMs: number;
+  headline: string;
+  summaryMetrics: { label: string; value: string }[];
+  orders?: ScaleOrder[];
+  suppliers?: ScaleSupplier[];
+  customers?: ScaleCustomer[];
+  products?: ScaleProduct[];
+  stageActionLabel?: string;
+  activityPayload: {
+    type: RawxActivityEventType;
+    title: string;
+    detail: string;
+    routeOrSku: string;
+    actor: string;
+  };
+  logged: boolean;
+}
+
+const SUPPLIER_REGIONS = [
+  'All',
+  'Dhaka',
+  'Gazipur',
+  'Savar',
+  'Narayanganj',
+  'Ashulia',
+  'Chattogram',
+  'Tokyo/Himeji',
+  'Dongguan',
+] as const;
+
+const SUPPLIER_MOQ_CAPS: { label: string; value: number | null }[] = [
+  { label: 'Any MOQ', value: null },
+  { label: 'MOQ <= 100', value: 100 },
+  { label: 'MOQ <= 300', value: 300 },
+  { label: 'MOQ <= 500', value: 500 },
+];
+
+const SUPPLIER_CAP_MINS: { label: string; value: number }[] = [
+  { label: 'Any Cap', value: 0 },
+  { label: '25K+/mo', value: 25000 },
+  { label: '60K+/mo', value: 60000 },
+];
+
+const ORDER_STATUS_FILTERS = [
+  'All',
+  'In Production',
+  'Paid',
+  'LC Opened',
+  'QA Passed ±1.2mm',
+  'Shipped',
+] as const;
+
+const RAWX_PREVIEW_DOMAINS = [
+  {
+    id: 'rawx_storefront',
+    label: 'RAWx',
+    domain: 'rawx.handsandhead.com',
+    accent: '#e11d48',
+  },
+  {
+    id: 'arutemika_jp',
+    label: 'Arutemika',
+    domain: 'arutemika.com',
+    accent: '#facc15',
+  },
+  {
+    id: 'storyboard',
+    label: 'Storyboard',
+    domain: 'storyboard.handsandhead.com',
+    accent: '#38bdf8',
+  },
+] as const;
+
+interface AgenticFlowWorkspaceProps {
+  compact?: boolean;
+}
+
+export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ compact = false }) => {
+  const { state, dispatch } = useBuilderStore();
+  const vault = useRealDataVault();
+  const bn = state.locale === 'bn';
+
+  const [selectedAgent, setSelectedAgent] = useState<FlowAgentId>('order');
+  const [commandInput, setCommandInput] = useState('');
+  const [phase, setPhase] = useState<FlowStepPhase>('result');
+
+  // Supplier Agent filter controls
+  const [supRegion, setSupRegion] = useState<string>('All');
+  const [supMaxMoq, setSupMaxMoq] = useState<number | null>(null);
+  const [supMinCap, setSupMinCap] = useState<number>(0);
+
+  // Order Agent filter controls
+  const [orderStatusFilter, setOrderStatusFilter] = useState<string>('All');
+
+  // Catalog & CRM filter controls
+  const [crmFocus, setCrmFocus] = useState<'all' | 'skus' | 'customers'>('all');
+
+  const [lastResult, setLastResult] = useState<AgentFlowResult | null>(() => {
+    const t0 = performance.now();
+    const topOrders = vault.orders.slice(0, 5);
+    const t1 = performance.now();
+    return {
+      agentId: 'order',
+      commandText: 'Order Pulse Check',
+      executedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      latencyMs: Math.max(0.4, Number((t1 - t0).toFixed(1))),
+      headline: `${vault.stats.ordersCount} Orders Synced · ৳${vault.stats.totalGmvBdt.toLocaleString()} GMV`,
+      summaryMetrics: [
+        { label: 'Orders', value: `${vault.stats.ordersCount}+` },
+        { label: 'Pipeline GMV', value: `৳${Math.round(vault.stats.totalGmvBdt / 1000).toLocaleString()}K` },
+        { label: 'Open PO', value: `${vault.stats.openProductionOrders}` },
+      ],
+      orders: topOrders,
+      activityPayload: {
+        type: 'SECTION_UPDATED',
+        title: `Order Agent Checked ${vault.stats.ordersCount}+ Orders & Revenue Pulse`,
+        detail: `GMV ৳${vault.stats.totalGmvBdt.toLocaleString()} · Open PO ${vault.stats.openProductionOrders} · AOV ৳${vault.stats.avgOrderValueBdt.toLocaleString()}`,
+        routeOrSku: 'ORDERS // PULSE',
+        actor: 'Order Agent',
+      },
+      logged: false,
+    };
+  });
+
+  const agentCards = useMemo(
+    () => [
+      {
+        id: 'order' as FlowAgentId,
+        title: bn ? 'অর্ডার এজেন্ট' : 'Order Agent',
+        metric: `${vault.stats.ordersCount}+ Orders`,
+        sub: `৳${Math.round(vault.stats.totalGmvBdt / 1000).toLocaleString()}K GMV · ${vault.stats.openProductionOrders} Open`,
+        accentHex: '#e11d48',
+        icon: <ShoppingBag className="w-4 h-4" />,
+      },
+      {
+        id: 'supplier' as FlowAgentId,
+        title: bn ? 'সাপ্লায়ার এজেন্ট' : 'Supplier Agent',
+        metric: `${vault.stats.suppliersCount.toLocaleString()}+ Suppliers`,
+        sub: 'Capacity · MOQ · Region Filter',
+        accentHex: '#38bdf8',
+        icon: <Factory className="w-4 h-4" />,
+      },
+      {
+        id: 'catalog_crm' as FlowAgentId,
+        title: bn ? 'ক্যাটালগ ও CRM এজেন্ট' : 'Catalog & CRM Agent',
+        metric: `${vault.stats.productsCount}+ SKUs · ${vault.stats.customersCount.toLocaleString()}+`,
+        sub: 'SKUs · Buyers · LTV Segments',
+        accentHex: '#10b981',
+        icon: <Users className="w-4 h-4" />,
+      },
+      {
+        id: 'rawx_stage' as FlowAgentId,
+        title: bn ? 'RAWx স্টেজ এজেন্ট' : 'RAWx Stage Agent',
+        metric: '3 Domains · 18 Stages',
+        sub: 'RAWx · Arutemika · Storyboard',
+        accentHex: '#facc15',
+        icon: <Layers className="w-4 h-4" />,
+      },
+    ],
+    [
+      bn,
+      vault.stats.customersCount,
+      vault.stats.openProductionOrders,
+      vault.stats.ordersCount,
+      vault.stats.productsCount,
+      vault.stats.suppliersCount,
+      vault.stats.totalGmvBdt,
+    ]
+  );
+
+  const runAgent = (
+    agentId: FlowAgentId,
+    rawCmd?: string,
+    overrides?: {
+      supRegion?: string;
+      supMaxMoq?: number | null;
+      supMinCap?: number;
+      orderStatus?: string;
+      stageDomainId?: 'rawx_storefront' | 'arutemika_jp' | 'storyboard';
+      stageMode?: 'shuffle' | 'section' | 'preview';
+    }
+  ) => {
+    const cmd = (rawCmd ?? commandInput).trim();
+    setSelectedAgent(agentId);
+    setPhase('command');
+
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+    const finishWithResult = (res: Omit<AgentFlowResult, 'executedAt' | 'latencyMs' | 'logged'>, autoLog = false) => {
+      const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const built: AgentFlowResult = {
+        ...res,
+        executedAt: new Date().toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
+        latencyMs: Math.max(0.3, Number((t1 - t0).toFixed(1))),
+        logged: autoLog,
+      };
+      setPhase('agent');
+      window.setTimeout(() => {
+        setLastResult(built);
+        setPhase('result');
+      }, 90);
+    };
+
+    if (agentId === 'order') {
+      const statusTarget = overrides?.orderStatus ?? orderStatusFilter;
+      const q = cmd.toLowerCase();
+      const matched = vault.orders.filter((o) => {
+        if (statusTarget !== 'All' && !o.status.toLowerCase().includes(statusTarget.toLowerCase())) {
+          return false;
+        }
+        if (!q || /order|pulse|revenue|gmv|check/.test(q)) {
+          if (statusTarget === 'All' && /paid|open|production|shipped|lc|qa/.test(q)) {
+            if (/paid/.test(q)) return o.status === 'Paid';
+            if (/production|open/.test(q)) return o.status === 'In Production';
+            if (/lc/.test(q)) return o.status === 'LC Opened';
+            if (/qa/.test(q)) return o.status.includes('QA');
+            if (/shipped/.test(q)) return o.status === 'Shipped';
+          }
+          return true;
+        }
+        return (
+          o.orderNumber.toLowerCase().includes(q) ||
+          o.customerName.toLowerCase().includes(q) ||
+          (o.company || '').toLowerCase().includes(q) ||
+          o.skuSummary.toLowerCase().includes(q) ||
+          o.destination.toLowerCase().includes(q)
+        );
+      });
+
+      const subsetGmv = matched.reduce((acc, o) => acc + o.totalBdt, 0);
+      const openCount = matched.filter(
+        (o) => o.status === 'In Production' || o.status === 'LC Opened'
+      ).length;
+
+      finishWithResult({
+        agentId: 'order',
+        commandText: cmd || `Orders · ${statusTarget}`,
+        headline: `${matched.length} Matched Orders · ৳${subsetGmv.toLocaleString()}`,
+        summaryMetrics: [
+          { label: 'Matched', value: `${matched.length}/${vault.stats.ordersCount}` },
+          { label: 'Volume GMV', value: `৳${subsetGmv.toLocaleString()}` },
+          { label: 'Open PO', value: `${openCount}` },
+        ],
+        orders: matched.slice(0, 6),
+        activityPayload: {
+          type: 'SECTION_UPDATED',
+          title: `Order Agent: ${matched.length} Orders Checked (${statusTarget})`,
+          detail: `Revenue Pulse ৳${subsetGmv.toLocaleString()} · ${openCount} Open Production Orders`,
+          routeOrSku: matched[0]?.orderNumber || 'ORDERS // VAULT',
+          actor: 'Order Agent',
+        },
+      });
+      return;
+    }
+
+    if (agentId === 'supplier') {
+      const regionVal = overrides?.supRegion ?? supRegion;
+      const moqVal = overrides?.supMaxMoq !== undefined ? overrides.supMaxMoq : supMaxMoq;
+      const minCapVal = overrides?.supMinCap ?? supMinCap;
+
+      // Auto-parse district or MOQ hints from command text if user typed them
+      let qClean = cmd;
+      let inferredDistrict = regionVal;
+      for (const dist of SUPPLIER_REGIONS) {
+        if (dist !== 'All' && cmd.toLowerCase().includes(dist.toLowerCase().split('/')[0])) {
+          inferredDistrict = dist;
+          qClean = qClean.replace(new RegExp(dist.split('/')[0], 'ig'), '').trim();
+          break;
+        }
+      }
+      const moqMatch = cmd.match(/moq\s*<=?\s*(\d+)/i);
+      const effectiveMoq = moqMatch ? Number(moqMatch[1]) : moqVal;
+      if (moqMatch) {
+        qClean = qClean.replace(moqMatch[0], '').trim();
+      }
+
+      const res = queryVaultSuppliers({
+        query: /supplier|factory|filter|search|check|moq|cap/i.test(qClean) && qClean.length < 24 ? '' : qClean,
+        division: 'All',
+        district: inferredDistrict,
+        compliance: 'All',
+        maxMoq: effectiveMoq,
+        only72hSample: false,
+        page: 1,
+        pageSize: 60,
+      });
+
+      const capacityFiltered = res.pageItems.filter((s) => s.capacityMonthly >= minCapVal);
+
+      finishWithResult({
+        agentId: 'supplier',
+        commandText:
+          cmd ||
+          `Region: ${inferredDistrict}${effectiveMoq ? ` · MOQ <= ${effectiveMoq}` : ''}${minCapVal ? ` · Cap >= ${minCapVal.toLocaleString()}` : ''}`,
+        headline: `${res.totalMatched.toLocaleString()} Suppliers Found (${res.queryMs}ms)`,
+        summaryMetrics: [
+          { label: 'Matched', value: `${res.totalMatched.toLocaleString()}/${vault.stats.suppliersCount.toLocaleString()}` },
+          { label: 'LWG Gold', value: `${res.lwgGoldCount.toLocaleString()}` },
+          { label: '72h Sample', value: `${res.sample72hCount.toLocaleString()}` },
+        ],
+        suppliers: capacityFiltered.slice(0, 6),
+        activityPayload: {
+          type: 'SECTION_UPDATED',
+          title: `Supplier Agent Queried ${res.totalMatched.toLocaleString()} Verified Suppliers`,
+          detail: `Region ${inferredDistrict} · ${effectiveMoq ? `MOQ <= ${effectiveMoq}` : 'All MOQ'} · ${res.lwgGoldCount} LWG Gold`,
+          routeOrSku: `SUPPLIERS // ${inferredDistrict.toUpperCase()}`,
+          actor: 'Supplier Agent',
+        },
+      });
+      return;
+    }
+
+    if (agentId === 'catalog_crm') {
+      const q = cmd.toLowerCase();
+      const searchClean = /catalog|crm|sku|customer|buyer|check|all/i.test(q) && q.length < 20 ? '' : cmd;
+
+      const custRes = queryVaultCustomers({
+        query: searchClean,
+        segment: 'All',
+        branch: 'ALL',
+        sortBy: 'ltv_desc',
+        page: 1,
+        pageSize: 5,
+      });
+
+      const matchedProducts = vault.products.filter((p) => {
+        if (!searchClean) return true;
+        const s = searchClean.toLowerCase();
+        return (
+          p.sku.toLowerCase().includes(s) ||
+          p.title.toLowerCase().includes(s) ||
+          p.collection.toLowerCase().includes(s) ||
+          p.gsmOrMm.toLowerCase().includes(s) ||
+          p.category.toLowerCase().includes(s)
+        );
+      });
+
+      finishWithResult({
+        agentId: 'catalog_crm',
+        commandText: cmd || 'Catalog (36+ SKUs) & CRM (15,265+ Customers)',
+        headline: `${matchedProducts.length} SKUs & ${custRes.totalMatched.toLocaleString()} Buyers Matched`,
+        summaryMetrics: [
+          { label: 'SKUs', value: `${matchedProducts.length}/${vault.stats.productsCount}` },
+          { label: 'Customers', value: `${custRes.totalMatched.toLocaleString()}` },
+          { label: 'Repeat Rate', value: `${custRes.repeatRatePct}%` },
+        ],
+        products: matchedProducts.slice(0, 4),
+        customers: custRes.pageItems.slice(0, 4),
+        activityPayload: {
+          type: 'SKU_PUSHED',
+          title: `Catalog & CRM Agent Synced ${matchedProducts.length} SKUs & ${custRes.totalMatched.toLocaleString()} Buyers`,
+          detail: `Top SKU: ${matchedProducts[0]?.sku || 'RAWX-01'} · CRM Pool LTV ৳${Math.round(custRes.totalLtvBdt / 1_000_000).toLocaleString()}M`,
+          routeOrSku: matchedProducts[0]?.sku ? `SKU // ${matchedProducts[0].sku}` : 'CRM // VAULT',
+          actor: 'Catalog & CRM Agent',
+        },
+      });
+      return;
+    }
+
+    // RAWx Stage Agent: Shuffle, Section Update, or Live Domain Preview (RAWx / Arutemika / Storyboard)
+    const mode = overrides?.stageMode ?? (/arutemika|storyboard|rawx/i.test(cmd) ? 'preview' : 'shuffle');
+    const domainId =
+      overrides?.stageDomainId ??
+      (/arutemika/i.test(cmd)
+        ? 'arutemika_jp'
+        : /storyboard/i.test(cmd)
+          ? 'storyboard'
+          : 'rawx_storefront');
+
+    if (mode === 'shuffle') {
+      dispatch({ type: 'SHUFFLE_TEMPLATE_DRAMATIC' });
+      const evt = emitRawxActivity({
+        type: 'REEL_SHUFFLE',
+        title: `RAWx Stage Agent Shuffled ${state.activeTemplateKey} Reels (+1/+200/+30)`,
+        detail: `Cycled ${state.templates[state.activeTemplateKey]?.length || 0} sections without neighbor repeats`,
+        routeOrSku: `/stage/${state.activeTemplateKey.toLowerCase()}`,
+        actor: 'RAWx Stage Agent',
+      });
+      finishWithResult(
+        {
+          agentId: 'rawx_stage',
+          commandText: cmd || 'Shuffle RAWx Reels (+1/+200/+30)',
+          headline: `Reels Shuffled · Logged to RAWx লাইভ অ্যাক্টিভিটি`,
+          summaryMetrics: [
+            { label: 'Template', value: state.activeTemplateKey },
+            { label: 'Stride', value: '+1/+200/+30' },
+            { label: 'Event ID', value: evt.timeDisplay },
+          ],
+          stageActionLabel: 'Open Live RAWx Stage',
+          activityPayload: {
+            type: 'REEL_SHUFFLE',
+            title: evt.title,
+            detail: evt.detail,
+            routeOrSku: evt.routeOrSku,
+            actor: 'RAWx Stage Agent',
+          },
+        },
+        true
+      );
+      return;
+    }
+
+    if (mode === 'section') {
+      dispatch({ type: 'RUN_QA_AUTO_FIX' });
+      const evt = emitRawxActivity({
+        type: 'SECTION_UPDATED',
+        title: `RAWx Stage Agent Updated ${state.activeTemplateKey} Sections`,
+        detail: `Zero italics verified · Schema synced for RAWx, Arutemika & Storyboard`,
+        routeOrSku: `/sections/${state.activeTemplateKey.toLowerCase()}`,
+        actor: 'RAWx Stage Agent',
+      });
+      finishWithResult(
+        {
+          agentId: 'rawx_stage',
+          commandText: cmd || 'Update Stage Sections & Verify Schema',
+          headline: `Sections Patched · Logged to RAWx লাইভ অ্যাক্টিভিটি`,
+          summaryMetrics: [
+            { label: 'Sections', value: `${state.templates[state.activeTemplateKey]?.length || 0}` },
+            { label: 'Italics', value: '0 Violations' },
+            { label: 'Event Time', value: evt.timeDisplay },
+          ],
+          stageActionLabel: 'Inspect Studio Canvas',
+          activityPayload: {
+            type: 'SECTION_UPDATED',
+            title: evt.title,
+            detail: evt.detail,
+            routeOrSku: evt.routeOrSku,
+            actor: 'RAWx Stage Agent',
+          },
+        },
+        true
+      );
+      return;
+    }
+
+    // Live domain preview: RAWx, Arutemika, Storyboard
+    const chosenSite = RAWX_PREVIEW_DOMAINS.find((d) => d.id === domainId) || RAWX_PREVIEW_DOMAINS[0];
+    const evt = emitRawxActivity({
+      type: 'LIVE_DOMAIN_OPENED',
+      title: `RAWx Stage Agent Launched ${chosenSite.label} Preview`,
+      detail:
+        chosenSite.id === 'arutemika_jp'
+          ? 'Arutemika (Independent Real Leather Exporter · arutemika.com) opened in native stage'
+          : `${chosenSite.domain} opened inside native stage with instant ← BACK`,
+      routeOrSku: chosenSite.domain,
+      actor: 'RAWx Stage Agent',
+    });
+
+    dispatch({
+      type: 'OPEN_LIVE_BROWSER',
+      payload: { open: true, siteId: chosenSite.id },
+    });
+
+    finishWithResult(
+      {
+        agentId: 'rawx_stage',
+        commandText: cmd || `Preview ${chosenSite.label} (${chosenSite.domain})`,
+        headline: `${chosenSite.label} Stage Mounted · Logged to Feed`,
+        summaryMetrics: [
+          { label: 'Domain', value: chosenSite.domain },
+          { label: 'Stage', value: chosenSite.label },
+          { label: 'Time', value: evt.timeDisplay },
+        ],
+        activityPayload: {
+          type: 'LIVE_DOMAIN_OPENED',
+          title: evt.title,
+          detail: evt.detail,
+          routeOrSku: evt.routeOrSku,
+          actor: 'RAWx Stage Agent',
+        },
+      },
+      true
+    );
+  };
+
+  const handleSmartCommandSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = commandInput.trim().toLowerCase();
+    if (/supplier|factory|moq|gazipur|savar|dhaka|chattogram|lwg|capacity/.test(q)) {
+      runAgent('supplier', commandInput);
+      return;
+    }
+    if (/sku|product|catalog|customer|buyer|crm|japan|eu|vip|gsm|leather/.test(q)) {
+      runAgent('catalog_crm', commandInput);
+      return;
+    }
+    if (/shuffle|reel|stage|section|rawx|arutemika|storyboard|preview|domain/.test(q)) {
+      runAgent('rawx_stage', commandInput);
+      return;
+    }
+    if (/order|gmv|revenue|po|paid|lc|shipped/.test(q)) {
+      runAgent('order', commandInput);
+      return;
+    }
+    runAgent(selectedAgent, commandInput);
+  };
+
+  const handleApplyAndLogToFeed = () => {
+    if (!lastResult) return;
+    if (!lastResult.logged) {
+      emitRawxActivity({
+        ...lastResult.activityPayload,
+        source: 'in_app',
+      });
+      setLastResult({ ...lastResult, logged: true });
+    }
+    dispatch({
+      type: 'SET_TOAST',
+      payload: bn
+        ? 'RAWx লাইভ অ্যাক্টিভিটি ফিডে লগ হয়েছে'
+        : `Applied & logged by ${lastResult.activityPayload.actor}`,
+    });
+  };
+
+  const activeAgentMeta = agentCards.find((a) => a.id === selectedAgent) || agentCards[0];
+
+  return (
+    <section className="space-y-4">
+      {/* Locked Vault Bar + AI ASSISTANT Identity */}
+      <div className="rounded-xl hh-card-box p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-8 h-8 rounded-lg bg-[#e11d48] text-white flex items-center justify-center shrink-0">
+            <Sparkles className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-white truncate">
+              {bn ? 'এজেন্টিক ফ্লো ও ৪-এজেন্ট সোয়ার্ম' : 'Agent Swarm & Agentic Flow'}
+            </div>
+            <div className="text-[11px] font-mono text-zinc-400 tabular-nums truncate">
+              AI ASSISTANT · {vault.stats.customersCount.toLocaleString()}+ CUST ·{' '}
+              {vault.stats.suppliersCount.toLocaleString()}+ SUP · {vault.stats.ordersCount}+ ORD ·{' '}
+              {vault.stats.productsCount}+ SKUS
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400 shrink-0">
+          <Database className="w-3.5 h-3.5 text-[#10b981]" />
+          <span>{vault.stats.indexBuildMs}ms Indexed Vault</span>
+        </div>
+      </div>
+
+      {/* 1. Short Command Trigger Bar */}
+      <form
+        onSubmit={handleSmartCommandSubmit}
+        className="rounded-xl hh-card-box p-3.5 space-y-3"
+      >
+        <div className="flex items-center gap-2">
+          <div className="flex-1 flex items-center gap-2.5 px-3 h-10 rounded-lg bg-[#050507] border border-white/[0.12] focus-within:border-[#e11d48]">
+            <span aria-hidden="true" className="text-lg leading-none text-zinc-400 shrink-0">
+              ⌕
+            </span>
+            <input
+              type="text"
+              value={commandInput}
+              onChange={(e) => setCommandInput(e.target.value)}
+              aria-label="Agentic command input"
+              placeholder={
+                bn
+                  ? 'অর্ডার, সাপ্লায়ার MOQ, SKU বা RAWx স্টেজ কমান্ড লিখুন...'
+                  : 'Ask Order, Supplier MOQ, SKU/CRM, or RAWx Stage Agent...'
+              }
+              className="flex-1 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-500 outline-none"
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="h-10 px-4 rounded-lg bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+          >
+            <Play className="w-3.5 h-3.5" />
+            <span>{bn ? 'ফ্লো চালান' : 'Run Flow'}</span>
+          </button>
+        </div>
+
+        {/* Short Instant Command Triggers */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => runAgent('order', 'Orders & Revenue Pulse')}
+            className="px-2.5 py-1 rounded-md bg-[#101019] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-mono text-zinc-300 hover:text-white cursor-pointer"
+          >
+            Orders Pulse
+          </button>
+          <button
+            type="button"
+            onClick={() => runAgent('supplier', 'Gazipur MOQ <= 300', { supRegion: 'Gazipur', supMaxMoq: 300 })}
+            className="px-2.5 py-1 rounded-md bg-[#101019] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-mono text-zinc-300 hover:text-white cursor-pointer"
+          >
+            Gazipur MOQ &lt;= 300
+          </button>
+          <button
+            type="button"
+            onClick={() => runAgent('catalog_crm', 'Japan & Hide SKUs')}
+            className="px-2.5 py-1 rounded-md bg-[#101019] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-mono text-zinc-300 hover:text-white cursor-pointer"
+          >
+            CRM &amp; Hide SKUs
+          </button>
+          <button
+            type="button"
+            onClick={() => runAgent('rawx_stage', 'Shuffle RAWx Reels', { stageMode: 'shuffle' })}
+            className="px-2.5 py-1 rounded-md bg-[#101019] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-mono text-zinc-300 hover:text-white cursor-pointer"
+          >
+            Shuffle RAWx Reels
+          </button>
+        </div>
+      </form>
+
+      {/* 2. 4 Specialized Agents Grid */}
+      <div
+        className={`grid gap-3 ${
+          compact ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+        }`}
+      >
+        {agentCards.map((ag) => {
+          const active = selectedAgent === ag.id;
+          return (
+            <button
+              key={ag.id}
+              type="button"
+              onClick={() => runAgent(ag.id)}
+              className={`group text-left rounded-xl p-4 flex flex-col justify-between gap-3 cursor-pointer hh-card-box ${
+                active ? 'hh-card-box-active' : ''
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="w-8 h-8 rounded-lg bg-[#101019] border border-white/[0.10] text-zinc-200 group-hover:text-white flex items-center justify-center">
+                  {ag.icon}
+                </span>
+                <span
+                  aria-hidden="true"
+                  style={{ backgroundColor: ag.accentHex }}
+                  className={`h-1 rounded-full transition-all duration-200 hh-motion-indicator ${
+                    active ? 'w-9 opacity-100' : 'w-5 opacity-60 group-hover:w-8 group-hover:opacity-100'
+                  }`}
+                />
+              </div>
+
+              <div className="space-y-0.5 min-w-0">
+                <div className="text-xs font-bold text-white truncate">{ag.title}</div>
+                <div className="text-sm font-display font-bold text-zinc-100 tabular-nums truncate">
+                  {ag.metric}
+                </div>
+                <div className="text-[11px] font-mono text-zinc-400 truncate">{ag.sub}</div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 3. Step-by-Step Agentic Flow Execution Stage (Command -> Agent -> Result) */}
+      <div className="rounded-xl hh-card-box p-4 space-y-4">
+        {/* Step-by-Step Pipeline Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+            <span
+              className={`px-2.5 py-1 rounded-md border ${
+                phase === 'command'
+                  ? 'bg-[#e11d48] text-white border-[#e11d48]'
+                  : 'bg-[#101019] text-zinc-200 border-white/[0.10]'
+              }`}
+            >
+              1. Command
+            </span>
+            <ArrowRight className="w-3.5 h-3.5 text-zinc-600" />
+            <span
+              className={`px-2.5 py-1 rounded-md border ${
+                phase === 'agent'
+                  ? 'bg-[#facc15] text-[#050507] border-[#facc15] font-bold'
+                  : 'bg-[#101019] text-zinc-200 border-white/[0.10]'
+              }`}
+            >
+              2. {activeAgentMeta.title}
+            </span>
+            <ArrowRight className="w-3.5 h-3.5 text-zinc-600" />
+            <span
+              className={`px-2.5 py-1 rounded-md border ${
+                phase === 'result'
+                  ? 'bg-[#10b981]/15 text-[#10b981] border-[#10b981]/40 font-semibold'
+                  : 'bg-[#101019] text-zinc-400 border-white/[0.10]'
+              }`}
+            >
+              3. Result {lastResult ? `(${lastResult.latencyMs}ms)` : ''}
+            </span>
+          </div>
+
+          {lastResult && (
+            <button
+              type="button"
+              onClick={handleApplyAndLogToFeed}
+              className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                lastResult.logged
+                  ? 'bg-[#10b981]/15 border border-[#10b981]/40 text-[#10b981]'
+                  : 'bg-[#e11d48] hover:bg-[#be123c] text-white'
+              }`}
+            >
+              {lastResult.logged ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{bn ? 'ফিডে লগ হয়েছে' : 'Logged to Feed'}</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{bn ? 'অ্যাডমিন ফিডে লগ করুন' : 'Apply & Log to Feed'}</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
+
+        {/* Interactive Agent-Specific Controls */}
+        {selectedAgent === 'order' && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {ORDER_STATUS_FILTERS.map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => {
+                  setOrderStatusFilter(st);
+                  runAgent('order', `Orders · ${st}`, { orderStatus: st });
+                }}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-mono cursor-pointer border transition-colors ${
+                  orderStatusFilter === st
+                    ? 'bg-[#e11d48] text-white border-[#e11d48]'
+                    : 'bg-[#050507] text-zinc-400 border-white/[0.08] hover:text-white'
+                }`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {selectedAgent === 'supplier' && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {SUPPLIER_REGIONS.map((reg) => (
+                <button
+                  key={reg}
+                  type="button"
+                  onClick={() => {
+                    setSupRegion(reg);
+                    runAgent('supplier', `Suppliers · ${reg}`, { supRegion: reg });
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-mono cursor-pointer border transition-colors ${
+                    supRegion === reg
+                      ? 'bg-[#38bdf8] text-[#050507] border-[#38bdf8] font-bold'
+                      : 'bg-[#050507] text-zinc-400 border-white/[0.08] hover:text-white'
+                  }`}
+                >
+                  {reg}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {SUPPLIER_MOQ_CAPS.map((m) => (
+                <button
+                  key={m.label}
+                  type="button"
+                  onClick={() => {
+                    setSupMaxMoq(m.value);
+                    runAgent('supplier', `Suppliers · ${supRegion} · ${m.label}`, { supMaxMoq: m.value });
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-mono cursor-pointer border transition-colors ${
+                    supMaxMoq === m.value
+                      ? 'bg-[#facc15] text-[#050507] border-[#facc15] font-bold'
+                      : 'bg-[#050507] text-zinc-400 border-white/[0.08] hover:text-white'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+              {SUPPLIER_CAP_MINS.map((c) => (
+                <button
+                  key={c.label}
+                  type="button"
+                  onClick={() => {
+                    setSupMinCap(c.value);
+                    runAgent('supplier', `Suppliers · ${c.label}`, { supMinCap: c.value });
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-mono cursor-pointer border transition-colors ${
+                    supMinCap === c.value
+                      ? 'bg-white text-[#050507] border-white font-bold'
+                      : 'bg-[#050507] text-zinc-400 border-white/[0.08] hover:text-white'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {selectedAgent === 'catalog_crm' && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: 'all', label: 'SKUs + Customers' },
+                { id: 'skus', label: `36+ SKUs Only` },
+                { id: 'customers', label: `15,265+ Customers Only` },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  setCrmFocus(opt.id);
+                  if (!lastResult || lastResult.agentId !== 'catalog_crm') {
+                    runAgent('catalog_crm');
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-mono cursor-pointer border transition-colors ${
+                  crmFocus === opt.id
+                    ? 'bg-[#10b981] text-[#050507] border-[#10b981] font-bold'
+                    : 'bg-[#050507] text-zinc-400 border-white/[0.08] hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {selectedAgent === 'rawx_stage' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => runAgent('rawx_stage', 'Shuffle Reels (+1/+200/+30)', { stageMode: 'shuffle' })}
+              className="h-8 px-3 rounded-lg bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Shuffle className="w-3.5 h-3.5" />
+              <span>Shuffle Reels</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => runAgent('rawx_stage', 'Sync Stage Sections', { stageMode: 'section' })}
+              className="h-8 px-3 rounded-lg bg-[#101019] hover:bg-white/[0.08] border border-white/[0.12] text-zinc-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#facc15]" />
+              <span>Update Sections</span>
+            </button>
+            {RAWX_PREVIEW_DOMAINS.map((dom) => (
+              <button
+                key={dom.id}
+                type="button"
+                onClick={() =>
+                  runAgent('rawx_stage', `Preview ${dom.label}`, {
+                    stageMode: 'preview',
+                    stageDomainId: dom.id,
+                  })
+                }
+                className="h-8 px-3 rounded-lg bg-[#101019] hover:bg-white/[0.08] border border-white/[0.12] text-zinc-200 text-xs font-mono inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ExternalLink className="w-3 h-3" style={{ color: dom.accent }} />
+                <span>{dom.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Live Result Summary + Data Rows */}
+        {lastResult && (
+          <div className="space-y-3 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-white">{lastResult.headline}</div>
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums">
+                {lastResult.summaryMetrics.map((m) => (
+                  <span key={m.label} className="text-zinc-400">
+                    {m.label}: <strong className="text-zinc-100">{m.value}</strong>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Order Results */}
+            {lastResult.orders && lastResult.orders.length > 0 && (
+              <div className="divide-y divide-white/[0.06] rounded-lg bg-[#050507] border border-white/[0.08]">
+                {lastResult.orders.map((ord) => (
+                  <div
+                    key={ord.id}
+                    onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Orders' } })}
+                    className="px-3 py-2 flex items-center justify-between gap-3 hover:bg-white/[0.03] cursor-pointer text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-mono font-semibold text-zinc-100 truncate">
+                        {ord.orderNumber} · {ord.company || ord.customerName}
+                      </div>
+                      <div className="text-[11px] text-zinc-400 truncate">
+                        {ord.skuSummary} · {ord.destination}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0 font-mono tabular-nums">
+                      <div className="text-zinc-100 font-semibold">{ord.totalDisplay}</div>
+                      <div className="text-[10px] text-[#facc15]">{ord.status}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Supplier Results */}
+            {lastResult.suppliers && (
+              <div className="divide-y divide-white/[0.06] rounded-lg bg-[#050507] border border-white/[0.08]">
+                {lastResult.suppliers.length === 0 ? (
+                  <div className="p-3 text-xs text-zinc-500">
+                    No suppliers match active region/MOQ/capacity filters.
+                  </div>
+                ) : (
+                  lastResult.suppliers.map((sup) => (
+                    <div
+                      key={sup.id}
+                      onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Suppliers' } })}
+                      className="px-3 py-2 flex items-center justify-between gap-3 hover:bg-white/[0.03] cursor-pointer text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-zinc-100 truncate">{sup.name}</div>
+                        <div className="text-[11px] font-mono text-zinc-400 truncate">
+                          {sup.district} · {sup.division} · {sup.compliance.join(', ')}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 font-mono tabular-nums">
+                        <div className="text-[#38bdf8] font-semibold">MOQ {sup.moq}</div>
+                        <div className="text-[10px] text-zinc-400">
+                          {sup.capacityMonthly.toLocaleString()}/mo
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* Catalog & CRM Results */}
+            {(lastResult.products || lastResult.customers) && (
+              <div className={`grid gap-3 ${compact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}>
+                {crmFocus !== 'customers' && lastResult.products && (
+                  <div className="divide-y divide-white/[0.06] rounded-lg bg-[#050507] border border-white/[0.08]">
+                    <div className="px-3 py-1.5 text-[10px] font-mono text-zinc-500 flex items-center gap-1.5">
+                      <Package className="w-3 h-3" />
+                      <span>MATCHED SKUS ({lastResult.products.length})</span>
+                    </div>
+                    {lastResult.products.map((prod) => (
+                      <div
+                        key={prod.id}
+                        onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Products' } })}
+                        className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-white/[0.03] cursor-pointer text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-zinc-100 truncate">{prod.title}</div>
+                          <div className="text-[10px] font-mono text-zinc-400 truncate">
+                            {prod.sku} · {prod.gsmOrMm}
+                          </div>
+                        </div>
+                        <div className="font-mono text-right shrink-0 tabular-nums">
+                          <div className="text-[#facc15] font-semibold">
+                            ৳{prod.priceBdt.toLocaleString()}
+                          </div>
+                          <div className="text-[10px] text-zinc-500">{prod.stock} stk</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {crmFocus !== 'skus' && lastResult.customers && (
+                  <div className="divide-y divide-white/[0.06] rounded-lg bg-[#050507] border border-white/[0.08]">
+                    <div className="px-3 py-1.5 text-[10px] font-mono text-zinc-500 flex items-center gap-1.5">
+                      <Users className="w-3 h-3" />
+                      <span>MATCHED CRM BUYERS ({vault.stats.customersCount.toLocaleString()}+)</span>
+                    </div>
+                    {lastResult.customers.map((cust) => (
+                      <div
+                        key={cust.id}
+                        onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Customers' } })}
+                        className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-white/[0.03] cursor-pointer text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-zinc-100 truncate">
+                            {cust.company || cust.name}
+                          </div>
+                          <div className="text-[10px] font-mono text-zinc-400 truncate">
+                            {cust.city}, {cust.country} · {cust.segment}
+                          </div>
+                        </div>
+                        <div className="font-mono text-right shrink-0 tabular-nums">
+                          <div className="text-[#10b981] font-semibold">
+                            ৳{cust.lifetimeSpendBdt.toLocaleString()}
+                          </div>
+                          <div className="text-[10px] text-zinc-500">{cust.ordersCount} ord</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};
