@@ -9,6 +9,11 @@ import {
   StoreSettingsState,
 } from '../types/admin';
 import { MediaAssetItem, StorePageRecord, ThemePresetItem } from '../types/builder';
+import {
+  buildLockedAdminCustomers,
+  buildLockedAdminOrders,
+  buildLockedAdminProducts,
+} from './lockedCodebaseCore';
 
 export const BRANCH_DEFINITIONS: BranchDefinition[] = [
   {
@@ -142,11 +147,11 @@ export const MEDIA_POOL: MediaAssetItem[] = [
   },
 ];
 
-export const INITIAL_ORDERS: AdminOrder[] = [];
+export const INITIAL_ORDERS: AdminOrder[] = buildLockedAdminOrders();
 
-export const INITIAL_PRODUCTS: AdminProduct[] = [];
+export const INITIAL_PRODUCTS: AdminProduct[] = buildLockedAdminProducts();
 
-export const INITIAL_CUSTOMERS: AdminCustomer[] = [];
+export const INITIAL_CUSTOMERS: AdminCustomer[] = buildLockedAdminCustomers();
 
 export const INITIAL_MARKETS: MarketRegionConfig[] = [
   {

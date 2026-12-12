@@ -107,10 +107,13 @@ export const ProSyncDrawer: React.FC = () => {
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Quick Sync + Portable Pack + Bulk CSV Actions */}
-          <div className="p-3 rounded-lg bg-[#050507] border border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
-            <span className="text-zinc-300 tabular-nums">
-              IDB SCALE: {scale.stats.customersCount.toLocaleString()} CUST · {scale.stats.suppliersCount.toLocaleString()} SUP · {scale.stats.ordersCount} ORD · {scale.stats.productsCount} SKUs
-            </span>
+          <div className="p-3 rounded-lg bg-[#050507] border border-[#10b981]/35 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+            <div className="space-y-0.5">
+              <div className="text-[#10b981] font-bold">LOCKED // CODEBASE CORE SYNCED</div>
+              <div className="text-zinc-300 tabular-nums">
+                {scale.stats.customersCount.toLocaleString()} CUST · {scale.stats.suppliersCount.toLocaleString()} SUP · {scale.stats.ordersCount} ORD · {scale.stats.productsCount} SKUs
+              </div>
+            </div>
             <button
               type="button"
               onClick={() => setCsvImportOpen(true)}

@@ -1,4 +1,14 @@
 import { useEffect, useState } from 'react';
+import {
+  cloneLockedCustomers,
+  cloneLockedOrders,
+  cloneLockedProducts,
+  cloneLockedSuppliers,
+  mergeWithLockedCustomers,
+  mergeWithLockedOrders,
+  mergeWithLockedProducts,
+  mergeWithLockedSuppliers,
+} from '../data/lockedCodebaseCore';
 import { MEDIA_POOL } from '../data/mockStoreData';
 import { BranchId } from '../types/builder';
 import {
@@ -116,7 +126,7 @@ async function idbPut(key: string, value: unknown): Promise<void> {
 }
 
 // ============================================================================
-// 2. IN-MEMORY INDEXED VAULT STATE (STARTS AT CLEAN 0 RECORDS UNTIL INGESTED)
+// 2. IN-MEMORY INDEXED VAULT STATE (LOCKED CODEBASE CORE + MERGED ADDITIONS)
 // ============================================================================
 interface VaultMemory {
   booted: boolean;
@@ -242,6 +252,11 @@ function rebuildSearchIndexes() {
 function ensureVaultBooted() {
   if (mem.booted) return;
   mem.booted = true;
+  mem.customers = cloneLockedCustomers();
+  mem.suppliers = cloneLockedSuppliers();
+  mem.orders = cloneLockedOrders();
+  mem.products = cloneLockedProducts();
+  rebuildSearchIndexes();
   void hydrateVaultFromIdb();
 }
 
@@ -259,10 +274,11 @@ export async function hydrateVaultFromIdb(): Promise<void> {
       idbGet<Record<BulkImportEntity, SyncEndpointConfig>>('syncEndpoints'),
     ]);
 
-    if (Array.isArray(idbCust)) mem.customers = idbCust;
-    if (Array.isArray(idbSup)) mem.suppliers = idbSup;
-    if (Array.isArray(idbOrd)) mem.orders = idbOrd;
-    if (Array.isArray(idbProd)) mem.products = idbProd;
+    // Never allow an empty IDB array (or partial snapshot) to wipe LOCKED_CODEBASE_CORE
+    mem.customers = mergeWithLockedCustomers(idbCust);
+    mem.suppliers = mergeWithLockedSuppliers(idbSup);
+    mem.orders = mergeWithLockedOrders(idbOrd);
+    mem.products = mergeWithLockedProducts(idbProd);
     if (Array.isArray(idbRfq)) mem.rfqs = idbRfq;
     if (idbCols && typeof idbCols === 'object') {
       mem.customColumns = {
@@ -718,6 +734,7 @@ export function computeVaultStats(): VaultDatasetStats {
         ? Number(((repeatCustomersCount / mem.customers.length) * 100).toFixed(1))
         : 0,
     hydratedFromIdb: mem.hydratedFromIdb,
+    lockedCoreSynced: true,
     indexBuildMs: mem.indexBuildMs,
   };
 }
@@ -844,14 +861,15 @@ export function getCustomerOrders(customerId: string): ScaleOrder[] {
 
 export async function clearVaultEntity(entity: BulkImportEntity): Promise<void> {
   ensureVaultBooted();
-  if (entity === 'customers') mem.customers = [];
-  if (entity === 'suppliers') mem.suppliers = [];
-  if (entity === 'orders') mem.orders = [];
-  if (entity === 'products') mem.products = [];
+  // Reset clears only user additions/overrides and restores LOCKED_CODEBASE_CORE intact
+  if (entity === 'customers') mem.customers = cloneLockedCustomers();
+  if (entity === 'suppliers') mem.suppliers = cloneLockedSuppliers();
+  if (entity === 'orders') mem.orders = cloneLockedOrders();
+  if (entity === 'products') mem.products = cloneLockedProducts();
   mem.customColumns[entity] = [];
   rebuildSearchIndexes();
   await Promise.all([
-    idbPut(entity, []),
+    idbPut(entity, mem[entity]),
     idbPut('customColumns', mem.customColumns),
   ]);
   notifyListeners();
@@ -1307,7 +1325,7 @@ export async function bulkUpsertRecordsAsync(params: {
   const totalRows = rows.length;
 
   if (entity === 'customers') {
-    const baseList = mode === 'replace' ? [] : [...mem.customers];
+    const baseList = mode === 'replace' ? cloneLockedCustomers() : [...mem.customers];
     const indexById = new Map<string, number>();
     baseList.forEach((c, idx) => indexById.set(c.id, idx));
 
@@ -1399,7 +1417,7 @@ export async function bulkUpsertRecordsAsync(params: {
   }
 
   if (entity === 'suppliers') {
-    const baseList = mode === 'replace' ? [] : [...mem.suppliers];
+    const baseList = mode === 'replace' ? cloneLockedSuppliers() : [...mem.suppliers];
     const indexById = new Map<string, number>();
     baseList.forEach((s, idx) => indexById.set(s.id, idx));
 
@@ -1468,7 +1486,7 @@ export async function bulkUpsertRecordsAsync(params: {
   }
 
   if (entity === 'orders') {
-    const baseList = mode === 'replace' ? [] : [...mem.orders];
+    const baseList = mode === 'replace' ? cloneLockedOrders() : [...mem.orders];
     const indexById = new Map<string, number>();
     baseList.forEach((o, idx) => indexById.set(o.id, idx));
 
@@ -1569,7 +1587,7 @@ export async function bulkUpsertRecordsAsync(params: {
   }
 
   // products
-  const baseList = mode === 'replace' ? [] : [...mem.products];
+  const baseList = mode === 'replace' ? cloneLockedProducts() : [...mem.products];
   const indexBySku = new Map<string, number>();
   baseList.forEach((p, idx) => indexBySku.set(p.sku, idx));
 

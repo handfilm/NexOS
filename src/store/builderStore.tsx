@@ -61,6 +61,10 @@ import {
   MEDIA_POOL,
 } from '../data/mockStoreData';
 import {
+  mergeWithLockedAdminOrders,
+  mergeWithLockedAdminProducts,
+} from '../data/lockedCodebaseCore';
+import {
   INITIAL_ACCOUNT,
   INITIAL_EDGE_ENDPOINTS,
   INITIAL_GROWTH_METRICS,
@@ -417,8 +421,9 @@ function getInitialState(): PlatformState {
         osVisualMode: parsed.osVisualMode ? normalizeOsMode(parsed.osVisualMode) : base.osVisualMode,
         activeBranch: parsed.activeBranch || base.activeBranch,
         templates: loadedTemplates,
-        orders: Array.isArray(parsed.orders) ? parsed.orders : base.orders,
-        products: Array.isArray(parsed.products) ? parsed.products : base.products,
+        orders: mergeWithLockedAdminOrders(parsed.orders),
+        products: mergeWithLockedAdminProducts(parsed.products),
+        customers: INITIAL_CUSTOMERS,
         settings: parsed.settings ? { ...base.settings, ...parsed.settings } : base.settings,
         discounts: Array.isArray(parsed.discounts) ? parsed.discounts : base.discounts,
         markets: Array.isArray(parsed.markets) ? parsed.markets : base.markets,
@@ -1578,8 +1583,9 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         templates: b.templates || state.templates,
         metaobjects: Array.isArray(b.metaobjects) ? b.metaobjects : state.metaobjects,
         visualMemories: Array.isArray(b.visualMemories) ? b.visualMemories : state.visualMemories,
-        orders: Array.isArray(b.orders) ? b.orders : state.orders,
-        products: Array.isArray(b.products) ? b.products : state.products,
+        orders: Array.isArray(b.orders) ? mergeWithLockedAdminOrders(b.orders) : state.orders,
+        products: Array.isArray(b.products) ? mergeWithLockedAdminProducts(b.products) : state.products,
+        customers: INITIAL_CUSTOMERS,
         discounts: Array.isArray(b.discounts) ? b.discounts : state.discounts,
         invoices: Array.isArray(b.invoices) ? b.invoices : state.invoices,
         settings: b.settings ? { ...state.settings, ...b.settings } : state.settings,
@@ -1593,6 +1599,9 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
       return {
         ...state,
         ...action.payload,
+        orders: action.payload.orders ? mergeWithLockedAdminOrders(action.payload.orders) : state.orders,
+        products: action.payload.products ? mergeWithLockedAdminProducts(action.payload.products) : state.products,
+        customers: INITIAL_CUSTOMERS,
         syncStatus: 'Synced',
         lastSyncAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };

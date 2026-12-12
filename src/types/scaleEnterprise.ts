@@ -179,6 +179,7 @@ export interface VaultDatasetStats {
   repeatCustomersCount: number;
   repeatRatePct: number;
   hydratedFromIdb: boolean;
+  lockedCoreSynced: boolean;
   indexBuildMs: number;
 }
 

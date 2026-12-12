@@ -4,14 +4,18 @@ import {
   ChevronDown,
   Languages,
   Layers,
+  Lock,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
   Search,
+  ShieldCheck,
   X,
 } from 'lucide-react';
+import { LOCKED_CODEBASE_CORE } from '../../data/lockedCodebaseCore';
 import { BRANCH_DEFINITIONS } from '../../data/mockStoreData';
+import { useRealDataVault } from '../../engine/realDataVault';
 import { tr, trBranchLabel, trBranchShort, trOsMode } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { OsVisualMode } from '../../types/builder';
@@ -35,23 +39,29 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
   onToggleMobileMenu,
 }) => {
   const { state, dispatch, activePlan } = useBuilderStore();
+  const vault = useRealDataVault();
   const locale = state.locale;
   const [branchOpen, setBranchOpen] = useState(false);
+  const [coreLockOpen, setCoreLockOpen] = useState(false);
   const branchRef = useRef<HTMLDivElement | null>(null);
+  const coreLockRef = useRef<HTMLDivElement | null>(null);
 
   const activeBranchDef =
     BRANCH_DEFINITIONS.find((b) => b.id === state.activeBranch) || BRANCH_DEFINITIONS[0];
 
   useEffect(() => {
-    if (!branchOpen) return;
+    if (!branchOpen && !coreLockOpen) return;
     const onDown = (e: MouseEvent) => {
       if (branchRef.current && !branchRef.current.contains(e.target as Node)) {
         setBranchOpen(false);
       }
+      if (coreLockRef.current && !coreLockRef.current.contains(e.target as Node)) {
+        setCoreLockOpen(false);
+      }
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
-  }, [branchOpen]);
+  }, [branchOpen, coreLockOpen]);
 
   return (
     <header className="h-14 shrink-0 bg-[#050507] text-[#F4F4F5] border-b border-white/10 px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3 z-40">
@@ -161,16 +171,86 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
       <button
         type="button"
         onClick={() => dispatch({ type: 'SET_COMMAND_OPEN', payload: true })}
-        className="flex-1 max-w-md h-8 px-3 rounded-md bg-[#09090e] hover:bg-[#101018] border border-white/10 text-zinc-400 text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors min-w-0"
+        className="flex-1 max-w-[200px] lg:max-w-[250px] xl:max-w-xs h-8 px-2.5 rounded-md bg-[#09090e] hover:bg-[#101018] border border-white/10 text-zinc-400 text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors min-w-0"
       >
         <span className="flex items-center gap-2 truncate">
           <Search className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
           <span className="truncate">{tr(locale, 'searchPlaceholder')}</span>
         </span>
-        <kbd className="hidden lg:inline-block px-1.5 py-0.5 rounded bg-[#050507] text-[10px] font-mono text-zinc-400 border border-white/10 shrink-0">
+        <kbd className="hidden xl:inline-block px-1.5 py-0.5 rounded bg-[#050507] text-[10px] font-mono text-zinc-400 border border-white/10 shrink-0">
           ⌘K
         </kbd>
       </button>
+
+      {/* Immutable Codebase Core Lock Badge */}
+      <div ref={coreLockRef} className="relative hidden md:block shrink-0">
+        <button
+          type="button"
+          onClick={() => setCoreLockOpen((v) => !v)}
+          aria-expanded={coreLockOpen}
+          title={`${LOCKED_CODEBASE_CORE.badgeLabel} · ${vault.stats.customersCount.toLocaleString()} Customers · ${vault.stats.suppliersCount.toLocaleString()} Suppliers · ${vault.stats.ordersCount} Orders · ${vault.stats.productsCount} Products`}
+          className="h-7 px-2.5 rounded-md bg-[#09090e] hover:bg-[#101018] border border-[#10b981]/45 text-[10px] font-mono font-bold text-[#10b981] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+        >
+          <Lock className="w-3 h-3 shrink-0" />
+          <span>{LOCKED_CODEBASE_CORE.badgeLabel}</span>
+        </button>
+
+        {coreLockOpen && (
+          <div className="absolute right-0 top-9 w-80 bg-[#09090e] border border-[#10b981]/40 rounded-lg shadow-2xl p-3 z-50 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+              <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold text-[#10b981]">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{LOCKED_CODEBASE_CORE.badgeLabel}</span>
+              </div>
+              <span className="text-[10px] font-mono text-[#facc15] bg-[#101018] px-1.5 py-0.5 rounded border border-white/10">
+                READ-ONLY CORE
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+              <div className="p-2 rounded bg-[#050507] border border-white/10">
+                <div className="text-zinc-500 text-[10px]">CUSTOMERS</div>
+                <div className="text-white font-bold tabular-nums">
+                  {vault.stats.customersCount.toLocaleString()}+
+                </div>
+              </div>
+              <div className="p-2 rounded bg-[#050507] border border-white/10">
+                <div className="text-zinc-500 text-[10px]">SUPPLIERS</div>
+                <div className="text-white font-bold tabular-nums">
+                  {vault.stats.suppliersCount.toLocaleString()}+
+                </div>
+              </div>
+              <div className="p-2 rounded bg-[#050507] border border-white/10">
+                <div className="text-zinc-500 text-[10px]">ORDERS</div>
+                <div className="text-white font-bold tabular-nums">
+                  {vault.stats.ordersCount}+
+                </div>
+              </div>
+              <div className="p-2 rounded bg-[#050507] border border-white/10">
+                <div className="text-zinc-500 text-[10px]">PRODUCTS</div>
+                <div className="text-white font-bold tabular-nums">
+                  {vault.stats.productsCount}+
+                </div>
+              </div>
+            </div>
+
+            <div className="text-[10px] font-mono text-zinc-400 leading-relaxed">
+              Synced across Home, Orders, Products, Customers, Suppliers, Analytics, Local Brain &amp; Agentic Swarm. User imports append cleanly via baseRecords + userAdditions.
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCoreLockOpen(false);
+                dispatch({ type: 'SET_PRO_SYNC_DRAWER_OPEN', payload: true });
+              }}
+              className="w-full h-7 rounded bg-[#101018] hover:bg-white/10 border border-white/15 text-[11px] font-mono font-bold text-[#facc15] cursor-pointer"
+            >
+              Open Vault Sync &amp; CSV Merge
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Right: 6 Icon-Only Modes (▣ ◈ 👁 ⚡ ✦ 💳) + Pro Data Sync + Actions (↻ ↓ ✕) + EN/বাংলা + Auth Profile */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">

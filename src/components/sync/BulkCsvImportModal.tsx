@@ -480,12 +480,12 @@ export const BulkCsvImportModal: React.FC<BulkCsvImportModalProps> = ({
                         setConfirmClearEntity(null);
                         dispatch({
                           type: 'SET_TOAST',
-                          payload: `Cleared all ${entity} rows from IndexedDB`,
+                          payload: `Reset user additions for ${entity} (Codebase Core Locked & Synced)`,
                         });
                       }}
                       className="h-7 px-2.5 rounded bg-[#e11d48] text-white text-[11px] font-mono font-bold cursor-pointer"
                     >
-                      CONFIRM WIPE {entity.toUpperCase()}
+                      RESET ADDITIONS ({entity.toUpperCase()} CORE LOCKED)
                     </button>
                     <button
                       type="button"
@@ -502,7 +502,7 @@ export const BulkCsvImportModal: React.FC<BulkCsvImportModalProps> = ({
                     className="h-7 px-2.5 rounded bg-[#101018] hover:bg-[#e11d48]/20 border border-white/10 text-[11px] font-mono text-zinc-400 hover:text-[#e11d48] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" />
-                    <span>Clear {entity}</span>
+                    <span>Reset Additions</span>
                   </button>
                 )}
               </div>
@@ -968,7 +968,7 @@ export const BulkCsvImportModal: React.FC<BulkCsvImportModalProps> = ({
                       : 'bg-[#101018] border border-white/10 text-zinc-400'
                   }`}
                 >
-                  REPLACE ALL
+                  REPLACE ADDITIONS (+ CORE)
                 </button>
               </div>
             </div>
