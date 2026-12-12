@@ -17,14 +17,15 @@ export const ClassicWorkspace: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Classic Engine Quick Strip: Snapshot Vault + Distant Shuffler + JSON Pack */}
-      <div className="rounded-lg bg-[#09090e] border border-white/10 p-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-xl bg-[#0c0c11] border border-white/[0.08] p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="px-2 py-0.5 rounded bg-[#101018] border border-[#facc15]/40 text-[10px] font-mono font-bold text-[#facc15]">
-            ▣ CLASSIC OS
+          <span className="text-[11px] font-mono text-zinc-400">
+            Classic Overview
           </span>
-          <span className="text-xs font-bold text-white truncate">
+          <span aria-hidden="true" className="text-zinc-600">·</span>
+          <span className="text-xs font-medium text-zinc-200 truncate">
             {locale === 'bn'
-              ? 'ক্লাসিক ইঞ্জিন ভল্ট · ডিস্ট্যান্ট শাফল (+১/+২০০/+৩০)'
+              ? 'স্ন্যাপশট ভল্ট · ডিস্ট্যান্ট শাফল (+১/+২০০/+৩০) · JSON প্যাক'
               : 'Snapshot Vault · Distant Shuffler (+1/+200/+30) · JSON Pack'}
           </span>
         </div>
@@ -33,25 +34,25 @@ export const ClassicWorkspace: React.FC = () => {
           <button
             type="button"
             onClick={() => dispatch({ type: 'SHUFFLE_TEMPLATE_DRAMATIC' })}
-            className="h-8 px-3 rounded bg-[#101018] hover:bg-white/10 border border-white/15 text-xs font-mono text-[#facc15] inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-3 rounded-lg bg-[#121219] hover:bg-white/[0.07] border border-white/[0.10] text-xs font-mono text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <Shuffle className="w-3.5 h-3.5" />
+            <Shuffle className="w-3.5 h-3.5 text-zinc-400" />
             <span>{tr(locale, 'shuffleBtn')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => dispatch({ type: 'SAVE_SNAPSHOT' })}
-            className="h-8 px-3 rounded bg-[#101018] hover:bg-white/10 border border-white/15 text-xs font-semibold text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-3 rounded-lg bg-[#121219] hover:bg-white/[0.07] border border-white/[0.10] text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <Archive className="w-3.5 h-3.5 text-[#10b981]" />
+            <Archive className="w-3.5 h-3.5 text-zinc-400" />
             <span>{locale === 'bn' ? 'স্ন্যাপশট সংরক্ষণ' : 'Save Snapshot'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => dispatch({ type: 'SET_JSON_DRAWER_OPEN', payload: true })}
-            className="h-8 px-3 rounded bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-3 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <Code2 className="w-3.5 h-3.5" />
             <span>JSON Pack</span>

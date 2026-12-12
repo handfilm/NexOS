@@ -16,6 +16,7 @@ import {
   StoreSettingsState,
 } from './admin';
 import { SwarmAgentId, SwarmBrainMode, SwarmWorkflowRecord } from './swarm';
+import { RawxDesignTokens, RawxMoodId } from '../data/rawxHeavyTheme';
 
 export type SaaSPlanId = 'starter' | 'growth' | 'pro_swarm';
 
@@ -158,6 +159,8 @@ export interface StoreSnapshotVaultItem {
   brainMode: SwarmBrainMode;
   agentsTouched: SwarmAgentId[];
   templates: Record<TemplatePageKey, SectionInstance[]>;
+  designTokens?: RawxDesignTokens;
+  moodId?: RawxMoodId;
 }
 
 export type EyeVisionScanMode = 'material_sku' | 'read_iq' | 'qa_defect';

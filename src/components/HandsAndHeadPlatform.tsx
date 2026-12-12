@@ -21,9 +21,13 @@ import { MarketsPanel } from './panels/MarketsPanel';
 import { OrdersPanel } from './panels/OrdersPanel';
 import { ProductsPanel } from './panels/ProductsPanel';
 import { SettingsPanel } from './panels/SettingsPanel';
+import { AndroidMobileStage } from './mobile/AndroidMobileStage';
+import { NativeLiveBrowserModal } from './rawx/NativeLiveBrowserModal';
+import { FloatingRawxDeck } from './rawx/FloatingRawxDeck';
 import { BillingNagadPaypalModal, BillingStudioPanel } from './saas/BillingNagadPaypalModal';
 import { GoogleAuthModal } from './saas/GoogleAuthModal';
 import { ProSyncDrawer } from './saas/ProSyncDrawer';
+import { SaasSalesLandingPage } from './saas/SaasSalesLandingPage';
 import { ShopifyBridgeDrawer } from './saas/ShopifyBridgeDrawer';
 import { SuppliersScaleView } from './suppliers/SuppliersScaleView';
 import { EyeOfAiStudio } from './vision/EyeOfAiStudio';
@@ -61,6 +65,9 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
   }, [vault.syncEndpoints]);
 
   const renderPanel = () => {
+    if (state.androidMode) {
+      return <AndroidMobileStage onSwitchToClassic={onSwitchToClassic} />;
+    }
     if (state.osVisualMode === 'Billing Studio') {
       return <BillingStudioPanel />;
     }
@@ -70,10 +77,11 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
 
     switch (state.activeNav) {
       case 'Home':
-        return state.osVisualMode === 'Classic OS' ? (
-          <ClassicWorkspace />
-        ) : (
-          <AiFirstHomeStage />
+        return (
+          <AiFirstHomeStage
+            showClassicOverview={state.osVisualMode === 'Classic OS'}
+            onSwitchToClassic={onSwitchToClassic}
+          />
         );
       case 'Orders':
         return <OrdersPanel />;
@@ -95,6 +103,8 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
         return <OnlineStoreHub />;
       case 'Agentic':
         return <AgenticSwarmDeck variant="panel" />;
+      case 'SaaS Sales':
+        return <SaasSalesLandingPage />;
       case 'Discounts':
         return <DiscountsPanel />;
       case 'Settings':
@@ -106,11 +116,12 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
 
   return (
     <div
-      className={`hh-platform-shell fixed inset-0 z-40 flex flex-col ${t.canvasBg} ${t.textPrimary} overflow-hidden`}
+      className={`hh-platform-shell fixed inset-0 z-[9900] flex flex-col ${t.canvasBg} ${t.textPrimary} overflow-hidden`}
     >
       <TopCommandBar
         mobileMenuOpen={mobileMenuOpen}
         onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
+        onSwitchToClassic={onSwitchToClassic}
       />
 
       <div className="flex-1 min-h-0 flex relative overflow-hidden">
@@ -124,10 +135,29 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
         <AdminSidebar
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
+          onSwitchToClassic={onSwitchToClassic}
         />
 
-        <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6">
-          <div className="max-w-[1440px] mx-auto space-y-6">
+        <main
+          className={`flex-1 min-w-0 overflow-y-auto ${
+            state.activeNav === 'Online Store' &&
+            state.onlineStoreSubView === 'Live Customizer' &&
+            state.osVisualMode !== 'Billing Studio' &&
+            state.osVisualMode !== 'Eye of AI'
+              ? 'p-2 sm:p-3'
+              : 'p-4 sm:p-6'
+          }`}
+        >
+          <div
+            className={`${
+              state.activeNav === 'Online Store' &&
+              state.onlineStoreSubView === 'Live Customizer' &&
+              state.osVisualMode !== 'Billing Studio' &&
+              state.osVisualMode !== 'Eye of AI'
+                ? 'w-full space-y-2'
+                : 'max-w-[1440px] mx-auto space-y-6'
+            }`}
+          >
             {renderPanel()}
           </div>
         </main>
@@ -149,22 +179,29 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
             type="button"
             onClick={onSwitchToClassic}
             title="Switch to Classic Nexus Shell"
-            className={`px-2.5 py-1 rounded text-[10px] font-mono border ${t.border} ${t.surfaceBg} ${t.textMuted} hover:text-[#facc15] cursor-pointer`}
+            className={`px-2.5 py-1 rounded text-[10px] font-mono border ${t.border} ${t.surfaceBg} ${t.textMuted} hover:text-zinc-100 cursor-pointer`}
           >
             {tr(state.locale, 'classicTerminal')}
           </button>
         </div>
       )}
 
-      <CommandSearchModal />
+      <CommandSearchModal onSwitchToClassic={onSwitchToClassic} />
       <JsonSchemaDrawer />
       <GoogleAuthModal />
       <BillingNagadPaypalModal />
       <ProSyncDrawer />
+      <NativeLiveBrowserModal />
       <ShopifyBridgeDrawer
         open={state.shopifyDrawerOpen}
         onClose={() => dispatch({ type: 'SET_SHOPIFY_DRAWER_OPEN', payload: false })}
       />
+
+      {state.activeNav === 'Home' &&
+        !state.androidMode &&
+        !state.liveBrowserOpen &&
+        state.osVisualMode !== 'Billing Studio' &&
+        state.osVisualMode !== 'Eye of AI' && <FloatingRawxDeck />}
 
       {state.toastMessage && (
         <div className="fixed bottom-5 right-5 z-50 px-3.5 py-2 rounded-md bg-[#0C0C10] border border-[#e11d48] text-white text-xs font-mono shadow-2xl flex items-center gap-3">

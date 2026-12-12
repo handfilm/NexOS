@@ -1929,6 +1929,60 @@ export function exportVaultEntity(entity: BulkImportEntity, format: 'csv' | 'jso
 }
 
 // ============================================================================
+// 9B. LIVE STOREFRONT ADD-TO-ORDER APPEND (NEVER WIPES LOCKED CORE ORDERS)
+// ============================================================================
+export async function addVaultOrderFromStorefront(params: {
+  product: ScaleProduct;
+  qty?: number;
+  channel?: string;
+  destination?: string;
+}): Promise<ScaleOrder> {
+  ensureVaultBooted();
+  const qty = Math.max(1, params.qty ?? 1);
+  const unitPriceBdt = Math.max(100, params.product.priceBdt || 1800);
+  const totalBdt = unitPriceBdt * qty;
+  const orderNum = `HH-RAWX-${String(mem.orders.length + 101).padStart(4, '0')}`;
+  const nowIso = new Date().toISOString();
+
+  const newOrder: ScaleOrder = {
+    id: `ord-rawx-${Date.now().toString(36)}`,
+    orderNumber: orderNum,
+    customerId: 'CUST-RAWX-STORE',
+    customerName: 'RAWx Live Storefront Patron',
+    customerEmail: 'dispatch@rawx.handsandhead.com',
+    supplierId: params.product.supplierId || 'sup_apex_hazaribagh_lwg_tannery_01',
+    supplierName: 'HANDS & HEAD Dhaka Atelier',
+    branchId: params.product.branchId || 'BD_D2C',
+    channel: params.channel || 'RAWx Live Drop',
+    status: 'Paid',
+    paymentMethod: 'NAGAD / PAYPAL',
+    incoterm: 'Dhaka Direct',
+    lineItems: [
+      {
+        sku: params.product.sku,
+        title: params.product.title,
+        qty,
+        unitPriceBdt,
+        gsmOrMm: params.product.gsmOrMm,
+      },
+    ],
+    skuSummary: `${params.product.sku} ×${qty}`,
+    totalUnits: qty,
+    totalBdt,
+    totalDisplay: `৳${totalBdt.toLocaleString()}`,
+    destination: params.destination || 'Dhaka, Bangladesh',
+    createdAt: nowIso.slice(0, 10),
+    isoDate: nowIso,
+  };
+
+  mem.orders = [newOrder, ...mem.orders];
+  rebuildSearchIndexes();
+  await idbPut('orders', mem.orders);
+  notifyListeners();
+  return newOrder;
+}
+
+// ============================================================================
 // 10. REACTIVE HOOK
 // ============================================================================
 export function useRealDataVault() {

@@ -8,16 +8,20 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { RawxDesignTokens } from '../../data/rawxHeavyTheme';
+import { RAWX_HEAVY_SECTION_TYPES } from '../../data/sectionsCatalog';
 import { useRealDataVault } from '../../engine/realDataVault';
 import { resolveLocalizedSectionProps, tr, trSectionName } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { SectionInstance, ViewportMode } from '../../types/builder';
+import { RawxHeavyRenderer } from './RawxHeavyRenderers';
 
 interface SectionRendererProps {
   section: SectionInstance;
   viewport: ViewportMode;
   selected?: boolean;
   interactiveControls?: boolean;
+  designTokens?: RawxDesignTokens;
   onSelect?: () => void;
   onShuffleSection?: () => void;
 }
@@ -27,6 +31,7 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
   viewport,
   selected = false,
   interactiveControls = false,
+  designTokens,
   onSelect,
   onShuffleSection,
 }) => {
@@ -95,6 +100,24 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
       </div>
     );
   };
+
+  if ((RAWX_HEAVY_SECTION_TYPES as readonly string[]).includes(section.type)) {
+    return (
+      <RawxHeavyRenderer
+        section={section}
+        viewport={viewport}
+        wrapperClass={wrapperClass}
+        densityPad={densityPad}
+        accentBg={accentBg}
+        primary={primary}
+        secondary={secondary}
+        gallery={gallery}
+        designTokens={designTokens}
+        onSelect={onSelect}
+        renderOverlayControls={renderOverlayControls}
+      />
+    );
+  }
 
   const defRef = catalog.find((c) => c.type === section.type)?.defaultProps;
   const p = resolveLocalizedSectionProps(section, locale, defRef);

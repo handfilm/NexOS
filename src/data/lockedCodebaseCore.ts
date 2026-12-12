@@ -1378,7 +1378,7 @@ function hydrateCoreOrders(): ScaleOrder[] {
       gsmOrMm: li.s.includes('TEE') ? '280 GSM' : '2.0 mm',
     }));
     const totalUnits = lineItems.reduce((s, li) => s + li.qty, 0);
-    const totalBdt = Math.max(o.tot, lineItems.reduce((s, li) => s + li.qty * li.p, 0));
+    const totalBdt = Math.max(o.tot, lineItems.reduce((s, li) => s + li.qty * li.unitPriceBdt, 0));
     const skuSummary = lineItems.map((li) => `${li.sku} ×${li.qty}`).join(', ');
     const isPaid = o.ps.toLowerCase() === 'paid' || o.st === 'completed';
     const isFulfilled = o.fs.toLowerCase() === 'fulfilled' || o.st === 'completed';

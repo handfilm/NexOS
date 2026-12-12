@@ -19,11 +19,15 @@ const NAV_COMMANDS: PrimaryNavId[] = [
   'Markets',
   'Analytics',
   'Online Store',
+  'Agentic',
+  'SaaS Sales',
   'Discounts',
   'Settings',
 ];
 
-export const CommandSearchModal: React.FC = () => {
+export const CommandSearchModal: React.FC<{ onSwitchToClassic?: () => void }> = ({
+  onSwitchToClassic,
+}) => {
   const { state, dispatch, catalog } = useBuilderStore();
   const scale = useRealDataVault();
   const [query, setQuery] = useState('');
@@ -52,6 +56,27 @@ export const CommandSearchModal: React.FC = () => {
       meta: string;
       action: () => void;
     }[] = [];
+
+    if (
+      !q ||
+      'classic mode terminal nexus os legacy'.includes(q) ||
+      'ক্লাসিক মোড টার্মিনাল'.includes(q)
+    ) {
+      list.push({
+        id: 'mode-classic-panel',
+        group: tr(locale, 'grpNavigation'),
+        title: locale === 'bn' ? 'Classic Mode · ক্লাসিক মোড প্যানেল' : 'Classic Mode · Nexus Terminal Panel',
+        meta: 'CLASSIC OS // LEGACY SHELL',
+        action: () => {
+          if (onSwitchToClassic) {
+            onSwitchToClassic();
+          } else {
+            const w = window as unknown as { setOsVersion?: (v: string) => void };
+            w.setOsVersion?.('classic');
+          }
+        },
+      });
+    }
 
     if (
       !q ||

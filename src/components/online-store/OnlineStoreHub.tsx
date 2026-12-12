@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { Check, Eye, Globe, Maximize2, Play, Save } from 'lucide-react';
+import { Check, Eye, Globe, Maximize2, Play, Save, Zap } from 'lucide-react';
+import { RAWX_LIVE_DOMAIN } from '../../data/rawxHeavyTheme';
+import { useRealDataVault } from '../../engine/realDataVault';
 import { tr, trSubView, trTemplateKey } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { OnlineStoreSubView } from '../../types/builder';
@@ -9,16 +11,17 @@ import { LiveTemplateCustomizer } from './LiveTemplateCustomizer';
 import { SectionMarketplaceView } from './SectionMarketplaceView';
 
 const SUB_VIEWS: OnlineStoreSubView[] = [
+  'Live Customizer',
+  'Section Library',
   'Themes',
   'Pages',
   'Preferences',
-  'Section Library',
-  'Live Customizer',
   'AI Swarm',
 ];
 
 export const OnlineStoreHub: React.FC = () => {
   const { state, dispatch, resolveMedia } = useBuilderStore();
+  const vault = useRealDataVault();
   const locale = state.locale;
   const t = getShellTokens(state.osVisualMode);
 
@@ -29,22 +32,36 @@ export const OnlineStoreHub: React.FC = () => {
   const sub = state.onlineStoreSubView;
 
   return (
-    <div className="space-y-4">
-      {/* Sub-view Bar */}
+    <div className="space-y-3">
+      {/* Sub-view & RAWx Heavy Theme Studio Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className={`inline-flex flex-wrap p-0.5 rounded-md border ${t.border} ${t.surfaceBg}`}>
-          {SUB_VIEWS.map((view) => (
-            <button
-              key={view}
-              type="button"
-              onClick={() => dispatch({ type: 'SET_ONLINE_STORE_SUBVIEW', payload: view })}
-              className={`px-3 py-1.5 rounded text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
-                sub === view ? 'bg-[#e11d48] text-white' : `${t.textSecondary} ${t.rowHover}`
-              }`}
-            >
-              {trSubView(locale, view)}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="px-2.5 py-1.5 rounded-md bg-[#09090e] border border-[#e11d48]/45 text-[11px] font-mono font-bold text-white inline-flex items-center gap-2">
+            <Zap className="w-3.5 h-3.5 text-[#facc15]" />
+            <span>RAWx HEAVY THEME &amp; LIVE STAGE OS</span>
+            <span className="text-[10px] text-[#10b981] font-normal">
+              {RAWX_LIVE_DOMAIN.replace('https://', '')} · {vault.stats.productsCount} SKUs
+            </span>
+          </div>
+
+          <div className={`inline-flex flex-wrap p-0.5 rounded-md border ${t.border} bg-[#09090e]`}>
+            {SUB_VIEWS.map((view) => (
+              <button
+                key={view}
+                type="button"
+                onClick={() => dispatch({ type: 'SET_ONLINE_STORE_SUBVIEW', payload: view })}
+                className={`px-2.5 py-1.5 rounded text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                  sub === view ? 'bg-[#e11d48] text-white' : `${t.textSecondary} ${t.rowHover}`
+                }`}
+              >
+                {view === 'Live Customizer'
+                  ? locale === 'bn'
+                    ? 'RAWx হেভি স্টুডিও'
+                    : 'Heavy Theme Studio'
+                  : trSubView(locale, view)}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -70,7 +87,13 @@ export const OnlineStoreHub: React.FC = () => {
         </div>
       </div>
 
-      {/* 1. Themes */}
+      {/* 1. Full-Screen 3-Pane Heavy Theme Customizer & Live Bridge */}
+      {sub === 'Live Customizer' && <LiveTemplateCustomizer />}
+
+      {/* 2. Section Library (Marketplace) */}
+      {sub === 'Section Library' && <SectionMarketplaceView />}
+
+      {/* 3. Themes */}
       {sub === 'Themes' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {state.themes.map((thm) => {
@@ -132,7 +155,7 @@ export const OnlineStoreHub: React.FC = () => {
         </div>
       )}
 
-      {/* 2. Pages */}
+      {/* 4. Pages */}
       {sub === 'Pages' && (
         <div className={`rounded-lg border ${t.border} ${t.surfaceBg} overflow-hidden`}>
           <table className="w-full text-left border-collapse">
@@ -174,7 +197,7 @@ export const OnlineStoreHub: React.FC = () => {
         </div>
       )}
 
-      {/* 3. Preferences */}
+      {/* 5. Preferences */}
       {sub === 'Preferences' && (
         <form
           onSubmit={(e) => {
@@ -222,12 +245,6 @@ export const OnlineStoreHub: React.FC = () => {
           </button>
         </form>
       )}
-
-      {/* 4. Section Library (Envato Marketplace) */}
-      {sub === 'Section Library' && <SectionMarketplaceView />}
-
-      {/* 5. Live Customizer */}
-      {sub === 'Live Customizer' && <LiveTemplateCustomizer />}
 
       {/* 6. AI Swarm Control Deck */}
       {sub === 'AI Swarm' && <AgenticSwarmDeck variant="panel" />}

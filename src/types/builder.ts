@@ -43,6 +43,7 @@ export type PrimaryNavId =
   | 'Analytics'
   | 'Online Store'
   | 'Agentic'
+  | 'SaaS Sales'
   | 'Settings';
 
 export type OnlineStoreSubView =
@@ -70,6 +71,21 @@ export interface SectionSlotMedia {
   galleryIds: string[];
 }
 
+export interface RawxSpecBladeItem {
+  id: string;
+  title: string;
+  badge: string;
+  spec: string;
+  detail: string;
+}
+
+export type RawxSliderMode =
+  | 'snap_filmstrip'
+  | 'coverflow_3d'
+  | 'dual_counter_glide'
+  | 'split_wipe_curtain'
+  | 'stacked_z_deck';
+
 export interface SectionPropsData {
   eyebrow: string;
   heading: string;
@@ -83,6 +99,19 @@ export interface SectionPropsData {
   countdownTargetHours?: number;
   tickerItems?: string[];
   badgeCode?: string;
+  // RAWx Heavy Theme & Living Stage extensions
+  subtitleEn?: string;
+  subtitleBn?: string;
+  subtitleHi?: string;
+  telemetryLine?: string;
+  linkUrl?: string;
+  playbackSpeed?: 0.5 | 1 | 1.5;
+  autoDirector?: boolean;
+  sliderMode?: RawxSliderMode;
+  magazineLayout?: 'asymmetric_split' | 'three_col_chapters';
+  chapterTags?: string[];
+  specBlades?: RawxSpecBladeItem[];
+  boundSkuCodes?: string[];
   customJsonMeta?: Record<string, string | number | boolean>;
 }
 

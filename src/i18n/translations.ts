@@ -548,6 +548,7 @@ const NAV_BN: Record<PrimaryNavId, string> = {
   Analytics: 'অ্যানালিটিক্স',
   'Online Store': 'অনলাইন স্টোর',
   Agentic: 'এজেন্টিক',
+  'SaaS Sales': 'SaaS প্রাইসিং',
   Settings: 'সেটিংস',
 };
 
@@ -754,6 +755,13 @@ const SECTION_NAME_BN: Record<string, string> = {
   compact_lookbook_drawer_trigger: 'কমপ্যাক্ট লুকবুক ড্রয়ার ট্রিগার',
   clean_footer_matrix: 'ক্লিন ফুটার ম্যাট্রিক্স',
   sellable_theme_pack_card: 'সেলেবল থিম প্যাক কার্ড',
+  HERO_CINEMA_STAGE: 'HERO_CINEMA_STAGE · ভিডিও হিরো',
+  '3_REEL_SYNC_THEATER': '3_REEL_SYNC_THEATER · ৩-পেন মনিটর',
+  '5_RAIL_SLIDER_CINEMA': '5_RAIL_SLIDER_CINEMA · ৫-মোড স্লাইডার',
+  '3D_TILT_STORY_GRID': '3D_TILT_STORY_GRID · ৩ডি টিল্ট গ্রিড',
+  ASYMMETRIC_MAGAZINE_GRID: 'ASYMMETRIC_MAGAZINE_GRID · ম্যাগাজিন',
+  ATELIER_SPEC_MATRIX: 'ATELIER_SPEC_MATRIX · স্পেক ম্যাট্রিক্স',
+  LIVE_SKU_DROP_GRID: 'LIVE_SKU_DROP_GRID · লাইভ SKU ড্রপ',
 };
 
 export function trSectionName(locale: LocaleCode, type: string, fallback: string): string {

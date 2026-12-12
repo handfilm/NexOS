@@ -15,8 +15,10 @@ import {
   Settings,
   ShoppingBag,
   Store,
+  Terminal,
   TrendingUp,
   Users,
+  Webhook,
 } from 'lucide-react';
 import { SAAS_PLANS } from '../../data/seedPlatform';
 import { useRealDataVault } from '../../engine/realDataVault';
@@ -28,6 +30,7 @@ import { getShellTokens } from './themeTokens';
 interface AdminSidebarProps {
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  onSwitchToClassic?: () => void;
 }
 
 const PRIMARY_ITEMS: { id: PrimaryNavId; icon: React.ReactNode }[] = [
@@ -43,6 +46,7 @@ const PRIMARY_ITEMS: { id: PrimaryNavId; icon: React.ReactNode }[] = [
   { id: 'Analytics', icon: <BarChart3 className="w-4 h-4" /> },
   { id: 'Online Store', icon: <Store className="w-4 h-4" /> },
   { id: 'Agentic', icon: <Cpu className="w-4 h-4" /> },
+  { id: 'SaaS Sales', icon: <Webhook className="w-4 h-4" /> },
 ];
 
 const ONLINE_STORE_SUBVIEWS: OnlineStoreSubView[] = [
@@ -56,6 +60,7 @@ const ONLINE_STORE_SUBVIEWS: OnlineStoreSubView[] = [
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   mobileOpen,
   onCloseMobile,
+  onSwitchToClassic,
 }) => {
   const { state, dispatch, activeTenant, activePlan } = useBuilderStore();
   const scale = useRealDataVault();
@@ -118,7 +123,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
-                  <span className={active ? 'text-[#e11d48]' : ''}>{item.icon}</span>
+                  <span className={active ? 'text-zinc-100' : 'text-zinc-500'}>{item.icon}</span>
                   {!state.sidebarCollapsed && <span className="truncate">{itemLabel}</span>}
                 </span>
                 {!state.sidebarCollapsed && badge && (
@@ -137,9 +142,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                         key={sub}
                         type="button"
                         onClick={() => handleSelectNav('Online Store', sub)}
-                        className={`w-full text-left px-2 py-1.5 rounded text-xs cursor-pointer whitespace-nowrap transition-colors ${
+                        className={`w-full text-left px-2 py-1.5 rounded-md text-xs cursor-pointer whitespace-nowrap transition-colors ${
                           subActive
-                            ? 'text-[#e11d48] font-semibold bg-[#e11d48]/10'
+                            ? 'text-zinc-100 font-semibold bg-white/[0.08]'
                             : `${t.textSecondary} ${t.navHoverBg}`
                         }`}
                       >
@@ -167,7 +172,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               : `${t.textSecondary} ${t.navHoverBg} font-medium`
           }`}
         >
-          <Settings className={`w-4 h-4 shrink-0 ${state.activeNav === 'Settings' ? 'text-[#e11d48]' : ''}`} />
+          <Settings className={`w-4 h-4 shrink-0 ${state.activeNav === 'Settings' ? 'text-zinc-100' : 'text-zinc-500'}`} />
           {!state.sidebarCollapsed && <span>{trNav(state.locale, 'Settings')}</span>}
         </button>
       </nav>
@@ -175,7 +180,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       {/* Bottom-Left Multi-Store Account Switcher + Active SaaS Plan Badge */}
       <div ref={tenantMenuRef} className={`pt-3 mt-3 border-t ${t.border} relative space-y-2`}>
         {tenantMenuOpen && !state.sidebarCollapsed && (
-          <div className="absolute bottom-24 left-0 right-0 bg-[#09090e] border border-white/15 rounded-lg shadow-2xl p-1.5 z-50 space-y-1">
+          <div className="absolute bottom-28 left-0 right-0 bg-[#111117] border border-white/[0.12] rounded-xl shadow-2xl p-1.5 z-50 space-y-1">
             <div className="px-2 py-1 text-[10px] font-mono text-zinc-500">
               {state.locale === 'bn' ? 'মাল্টি-স্টোর টেন্যান্ট' : 'MULTI-STORE TENANTS'}
             </div>
@@ -190,17 +195,17 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     dispatch({ type: 'SWITCH_TENANT', payload: ten.id });
                     setTenantMenuOpen(false);
                   }}
-                  className={`w-full text-left px-2 py-1.5 rounded flex items-center justify-between gap-2 text-xs cursor-pointer ${
-                    isCurrent ? 'bg-[#101018] text-white' : 'text-zinc-300 hover:bg-white/5'
+                  className={`w-full text-left px-2 py-1.5 rounded-lg flex items-center justify-between gap-2 text-xs cursor-pointer ${
+                    isCurrent ? 'bg-white/[0.08] text-zinc-100' : 'text-zinc-300 hover:bg-white/[0.05]'
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="font-semibold truncate">{ten.name}</div>
+                    <div className="font-medium truncate">{ten.name}</div>
                     <div className="text-[10px] font-mono text-zinc-500 truncate">
                       {ten.badgeCode} · ৳{plan.priceBdt}
                     </div>
                   </div>
-                  {isCurrent && <Check className="w-3.5 h-3.5 text-[#facc15] shrink-0" />}
+                  {isCurrent && <Check className="w-3.5 h-3.5 text-zinc-200 shrink-0" />}
                 </button>
               );
             })}
@@ -210,7 +215,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 setTenantMenuOpen(false);
                 dispatch({ type: 'SET_AUTH_MODAL_OPEN', payload: true });
               }}
-              className="w-full px-2 py-1.5 rounded bg-[#e11d48]/15 hover:bg-[#e11d48]/25 text-[#e11d48] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="w-full px-2 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.10] text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{state.locale === 'bn' ? 'নতুন স্টোর তৈরি করুন' : 'Create New Store'}</span>
@@ -223,46 +228,82 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             <button
               type="button"
               onClick={() => setTenantMenuOpen((v) => !v)}
-              className="w-full px-2.5 py-2 rounded-md bg-[#09090e] hover:bg-[#101018] border border-white/10 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+              className="w-full px-2.5 py-2 rounded-lg bg-[#0c0c11] hover:bg-[#121219] border border-white/[0.08] flex items-center justify-between gap-2 cursor-pointer transition-colors"
             >
               <div className="flex items-center gap-2 min-w-0 text-left">
-                <span className="w-6 h-6 rounded bg-[#101018] border border-white/15 text-[10px] font-mono font-bold text-[#facc15] flex items-center justify-center shrink-0">
+                <span className="w-6 h-6 rounded-md bg-[#16161e] border border-white/[0.10] text-[10px] font-mono font-semibold text-zinc-200 flex items-center justify-center shrink-0">
                   {activeTenant.badgeCode.slice(0, 3)}
                 </span>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-white truncate">{activeTenant.name}</div>
+                  <div className="text-xs font-medium text-zinc-100 truncate">{activeTenant.name}</div>
                   <div className="text-[10px] font-mono text-zinc-500 tabular-nums truncate">
                     ৳{activePlan.priceBdt.toLocaleString()} · {activePlan.name}
                   </div>
                 </div>
               </div>
-              <ChevronsUpDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              <ChevronsUpDown className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
             </button>
 
             <div className="flex items-center justify-between px-1">
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'SET_OS_VISUAL_MODE', payload: 'Billing Studio' })}
-                className="text-[10px] font-mono text-[#facc15] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                className="text-[10px] font-mono text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-1 cursor-pointer"
               >
                 <CreditCard className="w-3 h-3" />
                 <span>{state.locale === 'bn' ? 'প্ল্যান ম্যানেজার' : 'Billing & Plans'}</span>
               </button>
               <span className="text-[9px] font-mono tracking-wider text-zinc-600 select-none">
-                ARCH // RAKIB HIMON
+                RAKIB HIMON
               </span>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile();
+                if (onSwitchToClassic) {
+                  onSwitchToClassic();
+                } else {
+                  const w = window as unknown as { setOsVersion?: (v: string) => void };
+                  w.setOsVersion?.('classic');
+                }
+              }}
+              className="w-full h-8 px-2.5 rounded-lg bg-[#0c0c11] hover:bg-[#121219] border border-white/[0.09] text-[11px] font-mono text-zinc-300 hover:text-zinc-100 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Terminal className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              <span>{state.locale === 'bn' ? 'ক্লাসিক মোড প্যানেল' : 'Switch to Classic Mode'}</span>
+            </button>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => dispatch({ type: 'SET_AUTH_MODAL_OPEN', payload: true })}
-            title={`${activeTenant.name} · ৳${activePlan.priceBdt}`}
-            aria-label="Switch Store Tenant"
-            className="w-full py-2 rounded-md bg-[#09090e] border border-white/10 text-[10px] font-mono font-bold text-[#facc15] flex items-center justify-center cursor-pointer"
-          >
-            {activeTenant.badgeCode.slice(0, 3)}
-          </button>
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile();
+                if (onSwitchToClassic) {
+                  onSwitchToClassic();
+                } else {
+                  const w = window as unknown as { setOsVersion?: (v: string) => void };
+                  w.setOsVersion?.('classic');
+                }
+              }}
+              title={state.locale === 'bn' ? 'ক্লাসিক মোড প্যানেল' : 'Switch to Classic Mode'}
+              aria-label="Switch to Classic Mode"
+              className="w-full py-2 rounded-lg bg-[#0c0c11] hover:bg-[#121219] border border-white/[0.09] text-zinc-300 hover:text-zinc-100 flex items-center justify-center cursor-pointer"
+            >
+              <Terminal className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => dispatch({ type: 'SET_AUTH_MODAL_OPEN', payload: true })}
+              title={`${activeTenant.name} · ৳${activePlan.priceBdt}`}
+              aria-label="Switch Store Tenant"
+              className="w-full py-2 rounded-lg bg-[#0c0c11] border border-white/[0.09] text-[10px] font-mono font-semibold text-zinc-300 flex items-center justify-center cursor-pointer"
+            >
+              {activeTenant.badgeCode.slice(0, 3)}
+            </button>
+          </div>
         )}
       </div>
     </aside>

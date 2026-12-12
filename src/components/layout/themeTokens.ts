@@ -21,32 +21,29 @@ export interface ShellTokens {
 }
 
 /**
- * Unified Dark Obsidian Token System (#050507, #09090e, #0e0e15).
- * Classic OS restores the original dark Shopify Admin command workspace (never light/white).
- * Cinematic OS increases border/surface depth for high-contrast visual matrix views.
+ * Subtle Matte Obsidian Token System (#07070a, #0c0c11, #121219).
+ * Restrained neutral surfaces with crisp contrast and quiet accent discipline.
  */
 export function getShellTokens(mode: OsVisualMode): ShellTokens {
-  const isCinematicOrBuilder = mode !== 'Classic OS';
+  const isExtended = mode !== 'Classic OS';
 
   return {
     isDark: true,
-    canvasBg: 'bg-[#050507] text-[#F4F4F5]',
-    surfaceBg: isCinematicOrBuilder ? 'bg-[#09090e]' : 'bg-[#09090e]',
-    surfaceElevatedBg: isCinematicOrBuilder ? 'bg-[#0e0e15]' : 'bg-[#0e0e15]',
-    railBg: 'bg-[#050507]',
-    topBarBg: 'bg-[#050507]',
-    border: isCinematicOrBuilder ? 'border-white/15' : 'border-white/10',
-    borderStrong: 'border-white/25',
-    textPrimary: 'text-[#F4F4F5]',
-    textSecondary: 'text-[#A1A1AA]',
-    textMuted: 'text-[#71717A]',
-    rowHover: 'hover:bg-[#0e0e15]',
-    inputBg: 'bg-[#0e0e15] text-[#F4F4F5] border-white/15',
-    navActiveBg: isCinematicOrBuilder
-      ? 'bg-[#0e0e15] text-white border border-[#e11d48]/50'
-      : 'bg-[#0e0e15] text-white border border-white/15',
-    navHoverBg: 'hover:bg-[#0e0e15] hover:text-white',
-    primaryBtn: 'bg-[#e11d48] hover:bg-[#be123c] text-white border border-[#e11d48]',
-    secondaryBtn: 'bg-[#0e0e15] hover:bg-[#161622] text-[#F4F4F5] border border-white/15',
+    canvasBg: 'bg-[#07070a] text-zinc-100',
+    surfaceBg: 'bg-[#0c0c11]',
+    surfaceElevatedBg: 'bg-[#121219]',
+    railBg: 'bg-[#08080c]',
+    topBarBg: 'bg-[#08080c]',
+    border: isExtended ? 'border-white/[0.09]' : 'border-white/[0.08]',
+    borderStrong: 'border-white/[0.16]',
+    textPrimary: 'text-zinc-100',
+    textSecondary: 'text-zinc-400',
+    textMuted: 'text-zinc-500',
+    rowHover: 'hover:bg-white/[0.04]',
+    inputBg: 'bg-[#121219] text-zinc-100 border-white/[0.10]',
+    navActiveBg: 'bg-white/[0.09] text-zinc-100 border border-white/[0.12]',
+    navHoverBg: 'hover:bg-white/[0.05] hover:text-zinc-100',
+    primaryBtn: 'bg-zinc-100 hover:bg-white text-zinc-950 border border-zinc-200',
+    secondaryBtn: 'bg-[#121219] hover:bg-white/[0.07] text-zinc-200 border border-white/[0.10]',
   };
 }

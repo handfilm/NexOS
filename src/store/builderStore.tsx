@@ -79,6 +79,15 @@ import {
   createSectionInstance,
 } from '../data/sectionsCatalog';
 import {
+  DEFAULT_RAWX_TOKENS,
+  RAWX_18_STAGES,
+  RAWX_MOOD_PRESETS,
+  RawxDesignTokens,
+  RawxMoodId,
+  buildRawxHeavyPackPayload,
+  publishRawxLiveSchema,
+} from '../data/rawxHeavyTheme';
+import {
   cycleSectionGallerySlot,
   shuffleSingleSectionMedia,
   shuffleTemplateSectionsDramatic,
@@ -209,6 +218,16 @@ export interface PlatformState {
   jsonDrawerOpen: boolean;
   swarmDockOpen: boolean;
   swarm: SwarmExecutionState;
+  rawxDesignTokens: RawxDesignTokens;
+  rawxMoodId: RawxMoodId;
+  rawxActiveStageId: string;
+  autoShuffleIntervalSec: 0 | 15 | 30;
+  lastPublishedRawxAt: string | null;
+  androidMode: boolean;
+  liveBrowserOpen: boolean;
+  liveBrowserSiteId: string;
+  soundAlertEnabled: boolean;
+  floatingDeckOpen: boolean;
 }
 
 type Action =
@@ -321,6 +340,15 @@ type Action =
   | { type: 'DELETE_VISUAL_MEMORY'; payload: string }
   | { type: 'TOGGLE_VISUAL_MEMORY_TRAINING'; payload: string }
   | { type: 'SPAWN_PRODUCT_FROM_VISION'; payload: VisualMemoryRecord }
+  | { type: 'UPDATE_RAWX_TOKENS'; payload: Partial<RawxDesignTokens> }
+  | { type: 'APPLY_RAWX_MOOD'; payload: RawxMoodId }
+  | { type: 'SET_RAWX_STAGE'; payload: string }
+  | { type: 'SET_AUTOPILOT_INTERVAL'; payload: 0 | 15 | 30 }
+  | { type: 'PUBLISH_RAWX_LIVE' }
+  | { type: 'SET_ANDROID_MODE'; payload: boolean }
+  | { type: 'OPEN_LIVE_BROWSER'; payload: { open: boolean; siteId?: string } }
+  | { type: 'SET_SOUND_ALERT'; payload: boolean }
+  | { type: 'SET_FLOATING_DECK_OPEN'; payload: boolean }
   | { type: 'SET_TOAST'; payload: string | null };
 
 function normalizeOsMode(raw: unknown): OsVisualMode {
@@ -351,7 +379,7 @@ function getInitialState(): PlatformState {
     osVisualMode: 'AI Command Stage',
     activeBranch: 'ALL',
     activeNav: 'Home',
-    onlineStoreSubView: 'Section Library',
+    onlineStoreSubView: 'Live Customizer',
     activeTemplateKey: 'Home',
     viewport: 'Desktop',
     sidebarCollapsed: false,
@@ -398,6 +426,16 @@ function getInitialState(): PlatformState {
     jsonDrawerOpen: false,
     swarmDockOpen: false,
     swarm: createInitialSwarmState(defaultTemplates.Home),
+    rawxDesignTokens: { ...DEFAULT_RAWX_TOKENS },
+    rawxMoodId: 'obsidian_brutalist',
+    rawxActiveStageId: RAWX_18_STAGES[0].id,
+    autoShuffleIntervalSec: 0,
+    lastPublishedRawxAt: null,
+    androidMode: false,
+    liveBrowserOpen: false,
+    liveBrowserSiteId: 'rawx_storefront',
+    soundAlertEnabled: true,
+    floatingDeckOpen: false,
   };
 
   if (typeof window === 'undefined') return base;
@@ -409,6 +447,27 @@ function getInitialState(): PlatformState {
     const parsed = JSON.parse(raw);
     if (parsed && parsed.templates && parsed.templates.Home) {
       const loadedTemplates: Record<TemplatePageKey, SectionInstance[]> = parsed.templates;
+      const hasAnyHeavy = (loadedTemplates.Home || []).some((s) =>
+        [
+          'HERO_CINEMA_STAGE',
+          '3_REEL_SYNC_THEATER',
+          '5_RAIL_SLIDER_CINEMA',
+          '3D_TILT_STORY_GRID',
+          'ASYMMETRIC_MAGAZINE_GRID',
+          'ATELIER_SPEC_MATRIX',
+          'LIVE_SKU_DROP_GRID',
+        ].includes(s.type)
+      );
+      const hydratedTemplates: Record<TemplatePageKey, SectionInstance[]> =
+        !hasAnyHeavy && !parsed.rawxHeavySeededV4
+          ? {
+              ...loadedTemplates,
+              Home: [
+                ...defaultTemplates.Home.slice(0, 7),
+                ...(loadedTemplates.Home || []),
+              ],
+            }
+          : loadedTemplates;
       const tenants: StoreTenant[] =
         Array.isArray(parsed.tenants) && parsed.tenants.length > 0 ? parsed.tenants : base.tenants;
       const activeTenantId =
@@ -420,7 +479,7 @@ function getInitialState(): PlatformState {
         locale: parsed.locale === 'bn' ? 'bn' : 'en',
         osVisualMode: parsed.osVisualMode ? normalizeOsMode(parsed.osVisualMode) : base.osVisualMode,
         activeBranch: parsed.activeBranch || base.activeBranch,
-        templates: loadedTemplates,
+        templates: hydratedTemplates,
         orders: mergeWithLockedAdminOrders(parsed.orders),
         products: mergeWithLockedAdminProducts(parsed.products),
         customers: INITIAL_CUSTOMERS,
@@ -434,13 +493,23 @@ function getInitialState(): PlatformState {
         metaobjects: Array.isArray(parsed.metaobjects) ? parsed.metaobjects : base.metaobjects,
         visualMemories: Array.isArray(parsed.visualMemories) && parsed.visualMemories.length > 0 ? parsed.visualMemories : base.visualMemories,
         snapshots: Array.isArray(parsed.snapshots) && parsed.snapshots.length > 0 ? parsed.snapshots : base.snapshots,
+        rawxDesignTokens: parsed.rawxDesignTokens
+          ? { ...DEFAULT_RAWX_TOKENS, ...parsed.rawxDesignTokens }
+          : base.rawxDesignTokens,
+        rawxMoodId: parsed.rawxMoodId || base.rawxMoodId,
+        rawxActiveStageId: parsed.rawxActiveStageId || base.rawxActiveStageId,
+        autoShuffleIntervalSec:
+          parsed.autoShuffleIntervalSec === 15 || parsed.autoShuffleIntervalSec === 30
+            ? parsed.autoShuffleIntervalSec
+            : 0,
+        lastPublishedRawxAt: parsed.lastPublishedRawxAt || null,
         swarm: {
-          ...createInitialSwarmState(loadedTemplates.Home),
+          ...createInitialSwarmState(hydratedTemplates.Home),
           brainMode: parsed.brainMode === 'cloud' ? 'cloud' : 'local',
           workflowHistory: Array.isArray(parsed.swarmWorkflows) ? parsed.swarmWorkflows : [],
           config: parsed.swarmConfig
-            ? { ...createInitialSwarmState(loadedTemplates.Home).config, ...parsed.swarmConfig }
-            : createInitialSwarmState(loadedTemplates.Home).config,
+            ? { ...createInitialSwarmState(hydratedTemplates.Home).config, ...parsed.swarmConfig }
+            : createInitialSwarmState(hydratedTemplates.Home).config,
         },
       };
     }
@@ -1531,6 +1600,8 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         brainMode: state.swarm.brainMode,
         agentsTouched: ['ORCHESTRATOR', 'SECTION-ARCHITECT', 'QA-SENTINEL'],
         templates: state.templates,
+        designTokens: { ...state.rawxDesignTokens },
+        moodId: state.rawxMoodId,
       };
       return {
         ...state,
@@ -1545,6 +1616,8 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
       return {
         ...state,
         ...pushTemplateHistory(state, snap.templates),
+        rawxDesignTokens: snap.designTokens ? { ...snap.designTokens } : state.rawxDesignTokens,
+        rawxMoodId: snap.moodId || state.rawxMoodId,
         toastMessage:
           state.locale === 'bn' ? `স্ন্যাপশট পুনরুদ্ধার: ${snap.label}` : `Restored ${snap.label}`,
       };
@@ -1650,6 +1723,103 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
       };
     }
 
+    case 'UPDATE_RAWX_TOKENS':
+      return {
+        ...state,
+        rawxDesignTokens: { ...state.rawxDesignTokens, ...action.payload },
+      };
+
+    case 'APPLY_RAWX_MOOD': {
+      const preset = RAWX_MOOD_PRESETS.find((m) => m.id === action.payload);
+      if (!preset) return state;
+      return {
+        ...state,
+        rawxMoodId: preset.id,
+        rawxDesignTokens: { ...preset.tokens },
+        toastMessage: `Mood Morphed: ${preset.name} (Copy & SKUs preserved)`,
+      };
+    }
+
+    case 'SET_RAWX_STAGE': {
+      const stage = RAWX_18_STAGES.find((s) => s.id === action.payload);
+      if (!stage) return state;
+      const list = state.templates[stage.templateKey] || [];
+      const matching = list.find((s) => s.type === stage.highlightSectionType);
+      return {
+        ...state,
+        rawxActiveStageId: stage.id,
+        activeTemplateKey: stage.templateKey,
+        selectedSectionId: matching?.id || list[0]?.id || state.selectedSectionId,
+      };
+    }
+
+    case 'SET_AUTOPILOT_INTERVAL':
+      return {
+        ...state,
+        autoShuffleIntervalSec: action.payload,
+        toastMessage:
+          action.payload === 0
+            ? 'Living Autopilot paused'
+            : `Living Autopilot active: every ${action.payload}s`,
+      };
+
+    case 'PUBLISH_RAWX_LIVE': {
+      const payload = buildRawxHeavyPackPayload({
+        activeStageId: state.rawxActiveStageId,
+        activeTemplateKey: state.activeTemplateKey,
+        moodId: state.rawxMoodId,
+        designTokens: state.rawxDesignTokens,
+        shuffleIteration: state.shuffleIteration,
+        templates: state.templates,
+      });
+      publishRawxLiveSchema(payload);
+      const publishedAt = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+      return {
+        ...state,
+        lastPublishedRawxAt: publishedAt,
+        toastMessage: `PUBLISH LIVE ⚡ synced to rawx_active_schema_v1 (${publishedAt})`,
+      };
+    }
+
+    case 'SET_ANDROID_MODE':
+      return {
+        ...state,
+        androidMode: action.payload,
+        toastMessage: action.payload
+          ? state.locale === 'bn'
+            ? 'Shopify-Android মোবাইল কমার্স OS চালু'
+            : 'Android Mobile Commerce OS view active'
+          : state.locale === 'bn'
+            ? 'ডেস্কটপ ওয়ার্কস্পেসে ফিরে আসা হয়েছে'
+            : 'Returned to Desktop Commerce OS',
+      };
+
+    case 'OPEN_LIVE_BROWSER':
+      return {
+        ...state,
+        liveBrowserOpen: action.payload.open,
+        liveBrowserSiteId: action.payload.siteId || state.liveBrowserSiteId,
+      };
+
+    case 'SET_SOUND_ALERT':
+      return {
+        ...state,
+        soundAlertEnabled: action.payload,
+        toastMessage: action.payload
+          ? 'Dopamine Order & Webhook Ring 🔔 Armed'
+          : 'Order Ring muted',
+      };
+
+    case 'SET_FLOATING_DECK_OPEN':
+      return {
+        ...state,
+        floatingDeckOpen: action.payload,
+      };
+
     case 'SET_TOAST':
       return { ...state, toastMessage: action.payload };
 
@@ -1712,6 +1882,11 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
         metaobjects: state.metaobjects,
         visualMemories: state.visualMemories,
         snapshots: state.snapshots,
+        rawxDesignTokens: state.rawxDesignTokens,
+        rawxMoodId: state.rawxMoodId,
+        rawxActiveStageId: state.rawxActiveStageId,
+        autoShuffleIntervalSec: state.autoShuffleIntervalSec,
+        lastPublishedRawxAt: state.lastPublishedRawxAt,
         brainMode: state.swarm.brainMode,
         swarmWorkflows: state.swarm.workflowHistory,
         swarmConfig: state.swarm.config,
@@ -1739,10 +1914,25 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
     state.metaobjects,
     state.visualMemories,
     state.snapshots,
+    state.rawxDesignTokens,
+    state.rawxMoodId,
+    state.rawxActiveStageId,
+    state.autoShuffleIntervalSec,
+    state.lastPublishedRawxAt,
     state.swarm.brainMode,
     state.swarm.workflowHistory,
     state.swarm.config,
   ]);
+
+  // Living Autopilot timed distant reel rotation
+  useEffect(() => {
+    if (!state.autoShuffleIntervalSec) return;
+    const ms = state.autoShuffleIntervalSec * 1000;
+    const timer = window.setInterval(() => {
+      dispatch({ type: 'SHUFFLE_TEMPLATE_DRAMATIC' });
+    }, ms);
+    return () => window.clearInterval(timer);
+  }, [state.autoShuffleIntervalSec]);
 
   // Cross-tab instant synchronization via storage event + BroadcastChannel
   useEffect(() => {
