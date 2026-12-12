@@ -3,13 +3,12 @@ import {
   ArrowRight,
   Clock,
   Layers,
-  Maximize2,
   Play,
-  Plus,
   RefreshCw,
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { resolveLocalizedSectionProps, tr, trSectionName } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { SectionInstance, ViewportMode } from '../../types/builder';
 
@@ -30,7 +29,8 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
   onSelect,
   onShuffleSection,
 }) => {
-  const { state, resolveMedia } = useBuilderStore();
+  const { state, catalog, resolveMedia } = useBuilderStore();
+  const locale = state.locale;
   const [activeHotspot, setActiveHotspot] = useState<number>(0);
   const [lookbookOpen, setLookbookOpen] = useState(false);
 
@@ -76,14 +76,14 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
         className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1 opacity-0 group-hover/sec:opacity-100 transition-opacity"
       >
         <span className="px-2 py-1 rounded bg-black/85 border border-white/15 text-[10px] font-mono text-zinc-300">
-          {section.name}
+          {trSectionName(locale, section.type, section.name)}
         </span>
         {onShuffleSection && (
           <button
             type="button"
             onClick={onShuffleSection}
-            title="Shuffle section media"
-            aria-label="Shuffle section media"
+            title={tr(locale, 'dramaticShuffleTitle')}
+            aria-label={tr(locale, 'dramaticShuffleTitle')}
             className="w-7 h-7 rounded bg-black/85 border border-white/20 text-[#facc15] hover:bg-[#e11d48] hover:text-white flex items-center justify-center cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -93,7 +93,8 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
     );
   };
 
-  const p = section.props;
+  const defRef = catalog.find((c) => c.type === section.type)?.defaultProps;
+  const p = resolveLocalizedSectionProps(section, locale, defRef);
 
   // 1. FULL-BLEED REEL HERO
   if (section.type === 'full_bleed_reel_hero') {
@@ -240,7 +241,9 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
             <div className="text-[11px] font-mono text-[#e11d48]">{p.eyebrow}</div>
             <h3 className="text-xl font-bold tracking-tight mt-0.5">{p.heading}</h3>
           </div>
-          <span className="text-[11px] font-mono text-zinc-400">{frames.length} Reels · 9:16</span>
+          <span className="text-[11px] font-mono text-zinc-400">
+            {frames.length} {tr(locale, 'reelsSuffix')}
+          </span>
         </div>
 
         <div className={`grid ${isMobile ? 'grid-cols-2' : isTablet ? 'grid-cols-2' : 'grid-cols-4'} gap-3`}>
@@ -303,7 +306,9 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
             <div className="text-[11px] font-mono text-[#e11d48]">{p.eyebrow}</div>
             <h3 className="text-xl font-bold tracking-tight">{p.heading}</h3>
           </div>
-          <span className="text-[11px] font-mono text-zinc-400">4 Plates</span>
+          <span className="text-[11px] font-mono text-zinc-400">
+            4 {tr(locale, 'platesSuffix')}
+          </span>
         </div>
 
         <div className={`grid ${isMobile ? 'grid-cols-1' : 'grid-cols-12'} gap-3`}>
@@ -353,6 +358,22 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
   if (section.type === 'featured_drop_grid') {
     const cols = isMobile ? 2 : isTablet ? 2 : p.columns || 4;
     const products = state.products.slice(0, cols);
+    const boundCurrency = String(p.customJsonMeta?.currency || 'BDT');
+    const boundMarkup = Number(p.customJsonMeta?.markupPct || 0);
+    const formatPrice = (bdt: number, usdFob: number) => {
+      if (boundCurrency === 'EUR') {
+        const eur = Math.round(usdFob * 1.95 * (1 + boundMarkup / 100));
+        return `€${eur}`;
+      }
+      if (boundCurrency === 'JPY') {
+        const jpy = Math.round(usdFob * 310 * (1 + boundMarkup / 100));
+        return `¥${jpy.toLocaleString()}`;
+      }
+      if (boundCurrency === 'USD') {
+        return `$${Math.round(usdFob * 2.1 * (1 + boundMarkup / 100))}`;
+      }
+      return `৳${Math.round(bdt * (1 + boundMarkup / 100)).toLocaleString()}`;
+    };
     return (
       <section onClick={onSelect} className={`${wrapperClass} bg-[#050507] text-white border-b border-white/10 ${densityPad}`}>
         {renderOverlayControls()}
@@ -361,7 +382,10 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
             <div className="text-[11px] font-mono text-[#e11d48]">{p.eyebrow}</div>
             <h3 className="text-xl font-bold tracking-tight">{p.heading}</h3>
           </div>
-          <span className="text-[11px] font-mono text-zinc-400">{products.length} SKUs</span>
+          <span className="text-[11px] font-mono text-zinc-400">
+            {p.badgeCode ? `${p.badgeCode} · ` : ''}
+            {products.length} {tr(locale, 'skusBadgeSuffix')}
+          </span>
         </div>
 
         <div className={`grid gap-3`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
@@ -379,7 +403,7 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
                   <div className="text-xs font-bold truncate">{prod.title}</div>
                   {p.showPrices !== false && (
                     <div className="text-xs font-mono tabular-nums text-zinc-300">
-                      ৳{prod.priceBdt.toLocaleString()}
+                      {formatPrice(prod.priceBdt, prod.fobUsd)}
                     </div>
                   )}
                   <div className={`mt-1 text-center py-1.5 rounded text-[11px] font-bold ${accentBg}`}>
@@ -408,10 +432,10 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-white/10 bg-[#050507] text-[11px] font-mono text-zinc-400">
-                <th className="py-2.5 px-3">Item</th>
-                <th className="py-2.5 px-3">Weight / Caliper</th>
-                <th className="py-2.5 px-3">Hardware</th>
-                <th className="py-2.5 px-3 text-right">Lead Time</th>
+                <th className="py-2.5 px-3">{tr(locale, 'itemCol')}</th>
+                <th className="py-2.5 px-3">{tr(locale, 'weightCol')}</th>
+                <th className="py-2.5 px-3">{tr(locale, 'hardwareCol')}</th>
+                <th className="py-2.5 px-3 text-right">{tr(locale, 'leadTimeCol')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5 font-mono">
@@ -476,7 +500,7 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
             {activeProd && (
               <div className="p-4 rounded-md border border-white/15 bg-[#0C0C10] space-y-2">
                 <div className="flex items-center justify-between text-[11px] font-mono text-[#facc15]">
-                  <span>PIN 0{activeHotspot + 1} · {activeProd.sku}</span>
+                  <span>{tr(locale, 'pinPrefix')} 0{activeHotspot + 1} · {activeProd.sku}</span>
                   <span>{activeProd.gsmOrMm}</span>
                 </div>
                 <div className="text-sm font-bold">{activeProd.title}</div>
@@ -527,12 +551,20 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
 
   // 13. PRECISION TELEMETRY STRIP
   if (section.type === 'precision_telemetry_strip') {
-    const metrics = [
-      { label: 'AQL Inspection', val: '1.5 Pass' },
-      { label: 'Tannery Grade', val: 'LWG Gold' },
-      { label: 'Heavy Jersey', val: '420 GSM' },
-      { label: 'Export Dispatch', val: '48h Air' },
-    ];
+    const metrics =
+      locale === 'bn'
+        ? [
+            { label: 'AQL মান যাচাই', val: '১.৫ পাস' },
+            { label: 'ট্যানারি গ্রেড', val: 'LWG গোল্ড' },
+            { label: 'হেভি জার্সি', val: '৪২০ GSM' },
+            { label: 'এক্সপোর্ট ডিসপ্যাচ', val: '৪৮ ঘণ্টা এয়ার' },
+          ]
+        : [
+            { label: 'AQL Inspection', val: '1.5 Pass' },
+            { label: 'Tannery Grade', val: 'LWG Gold' },
+            { label: 'Heavy Jersey', val: '420 GSM' },
+            { label: 'Export Dispatch', val: '48h Air' },
+          ];
     return (
       <section onClick={onSelect} className={`${wrapperClass} bg-[#050507] text-white border-b border-white/10 py-5 px-5 sm:px-8`}>
         {renderOverlayControls()}
@@ -710,6 +742,40 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
     );
   }
 
+  // 17B. SELLABLE THEME PACK CARD
+  if (section.type === 'sellable_theme_pack_card') {
+    return (
+      <section onClick={onSelect} className={`${wrapperClass} bg-[#09090e] text-white border-b border-white/10 ${densityPad}`}>
+        {renderOverlayControls()}
+        <div className="p-5 rounded-lg border border-white/15 bg-[#050507] flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <img
+              src={primary.url}
+              alt={p.heading}
+              referrerPolicy="no-referrer"
+              className="w-20 h-16 rounded object-cover border border-white/15 shrink-0"
+            />
+            <div className="space-y-1 min-w-0">
+              <div className="text-[11px] font-mono text-[#facc15]">
+                {p.eyebrow} · {p.badgeCode || 'PACK $149'}
+              </div>
+              <h3 className="text-base font-extrabold tracking-tight truncate">{p.heading}</h3>
+              <p className="text-xs text-zinc-400 truncate">{p.subheading}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className={`px-4 py-2 rounded text-xs font-bold ${accentBg}`}>{p.ctaLabel}</span>
+            {p.secondaryCtaLabel && (
+              <span className="px-3 py-2 rounded border border-white/20 text-xs font-mono text-zinc-300">
+                {p.secondaryCtaLabel}
+              </span>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   // 18. CLEAN FOOTER MATRIX
   return (
     <footer onClick={onSelect} className={`${wrapperClass} bg-[#050507] text-white ${densityPad}`}>
@@ -720,19 +786,19 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
           <div className="text-zinc-400 text-[11px]">{p.subheading}</div>
         </div>
         <div className="space-y-1.5 text-zinc-400">
-          <div className="font-mono text-[11px] text-white">Collections</div>
+          <div className="font-mono text-[11px] text-white">{tr(locale, 'collectionsTitle')}</div>
           <div>RAWx 420 GSM</div>
           <div>Full-Grain Carry</div>
           <div>316L Hardware</div>
         </div>
         <div className="space-y-1.5 text-zinc-400">
-          <div className="font-mono text-[11px] text-white">Export Desk</div>
+          <div className="font-mono text-[11px] text-white">{tr(locale, 'exportDeskTitle')}</div>
           <div>EU REACH / EUDR</div>
           <div>Japan JIS Spec</div>
           <div>Dhaka B2B Portal</div>
         </div>
         <div className="space-y-2">
-          <div className="font-mono text-[11px] text-white">Vault Dispatch</div>
+          <div className="font-mono text-[11px] text-white">{tr(locale, 'vaultDispatchTitle')}</div>
           <div className="flex gap-1.5">
             <span className="flex-1 h-8 px-2.5 rounded bg-[#0C0C10] border border-white/15 flex items-center text-[11px] text-zinc-500">
               buyer@domain.com
@@ -744,7 +810,7 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
         </div>
       </div>
       <div className="pt-4 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-zinc-500">
-        <span>HANDS &amp; HEAD · DHAKA ATELIER</span>
+        <span>{tr(locale, 'footerAtelier')}</span>
         <span>ARCH // RAKIB HIMON</span>
       </div>
     </footer>

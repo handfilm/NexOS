@@ -1,18 +1,20 @@
 import React from 'react';
 import { Globe, Minus, Plus, Power } from 'lucide-react';
+import { tr } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { getShellTokens } from '../layout/themeTokens';
 
 export const MarketsPanel: React.FC = () => {
   const { state, dispatch } = useBuilderStore();
+  const locale = state.locale;
   const t = getShellTokens(state.osVisualMode);
 
   return (
     <div className="space-y-4">
       <div>
-        <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>Markets</h1>
+        <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>{tr(locale, 'marketsTitle')}</h1>
         <div className={`text-xs font-mono mt-0.5 ${t.textMuted}`}>
-          Regional catalogs · Currency &amp; Export Markup Controls
+          {tr(locale, 'marketsSubtitle')}
         </div>
       </div>
 
@@ -55,12 +57,14 @@ export const MarketsPanel: React.FC = () => {
 
             <div className={`pt-3 border-t ${t.border} space-y-2.5 text-xs font-mono`}>
               <div className="flex items-center justify-between">
-                <span className={t.textSecondary}>Active Catalog</span>
-                <span className={`font-bold tabular-nums ${t.textPrimary}`}>{mkt.activeSkus} SKUs</span>
+                <span className={t.textSecondary}>{tr(locale, 'activeCatalogLabel')}</span>
+                <span className={`font-bold tabular-nums ${t.textPrimary}`}>
+                  {mkt.activeSkus} {tr(locale, 'skusCountSuffix')}
+                </span>
               </div>
 
               <div className="flex items-center justify-between">
-                <span className={t.textSecondary}>Price Markup</span>
+                <span className={t.textSecondary}>{tr(locale, 'priceMarkupLabel')}</span>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"

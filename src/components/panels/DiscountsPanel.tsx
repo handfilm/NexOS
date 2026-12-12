@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Copy, Plus, Power, X } from 'lucide-react';
+import { tr } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { DiscountRule } from '../../types/admin';
 import { getShellTokens } from '../layout/themeTokens';
 
 export const DiscountsPanel: React.FC = () => {
   const { state, dispatch } = useBuilderStore();
+  const locale = state.locale;
   const t = getShellTokens(state.osVisualMode);
   const [modalOpen, setModalOpen] = useState(false);
   const [code, setCode] = useState('');
@@ -36,9 +38,9 @@ export const DiscountsPanel: React.FC = () => {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>Discounts</h1>
+          <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>{tr(locale, 'discountsTitle')}</h1>
           <div className={`text-xs font-mono mt-0.5 ${t.textMuted}`}>
-            Promo Codes · B2B Volume Rebates &amp; Drop Allocations
+            {tr(locale, 'discountsSubtitle')}
           </div>
         </div>
 
@@ -48,7 +50,7 @@ export const DiscountsPanel: React.FC = () => {
           className={`px-3.5 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.primaryBtn}`}
         >
           <Plus className="w-3.5 h-3.5" />
-          New Code
+          {tr(locale, 'newCodeBtn')}
         </button>
       </div>
 
@@ -56,12 +58,12 @@ export const DiscountsPanel: React.FC = () => {
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className={`border-b ${t.border} text-[11px] font-mono ${t.textMuted}`}>
-              <th className="py-2.5 px-4">Code</th>
-              <th className="py-2.5 px-3">Campaign</th>
-              <th className="py-2.5 px-3">Value</th>
-              <th className="py-2.5 px-3">Requirement</th>
-              <th className="py-2.5 px-3 text-right">Redemptions</th>
-              <th className="py-2.5 px-4 text-right">Actions</th>
+              <th className="py-2.5 px-4">{tr(locale, 'thCode')}</th>
+              <th className="py-2.5 px-3">{tr(locale, 'thCampaign')}</th>
+              <th className="py-2.5 px-3">{tr(locale, 'thValue')}</th>
+              <th className="py-2.5 px-3">{tr(locale, 'thRequirement')}</th>
+              <th className="py-2.5 px-3 text-right">{tr(locale, 'thRedemptions')}</th>
+              <th className="py-2.5 px-4 text-right">{tr(locale, 'thActions')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/5 text-xs">
@@ -125,7 +127,7 @@ export const DiscountsPanel: React.FC = () => {
             className="w-full max-w-md bg-[#0C0C10] border border-white/15 rounded-xl p-5 text-white space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold">Create Promo Code</h3>
+              <h3 className="text-sm font-bold">{tr(locale, 'createPromoTitle')}</h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
@@ -138,7 +140,7 @@ export const DiscountsPanel: React.FC = () => {
             </div>
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-mono text-zinc-400 mb-1">Code</label>
+                <label className="block font-mono text-zinc-400 mb-1">{tr(locale, 'codeField')}</label>
                 <input
                   type="text"
                   required
@@ -149,7 +151,7 @@ export const DiscountsPanel: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block font-mono text-zinc-400 mb-1">Title</label>
+                <label className="block font-mono text-zinc-400 mb-1">{tr(locale, 'titleField')}</label>
                 <input
                   type="text"
                   required
@@ -160,7 +162,7 @@ export const DiscountsPanel: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block font-mono text-zinc-400 mb-1">Value Label</label>
+                <label className="block font-mono text-zinc-400 mb-1">{tr(locale, 'valueLabelField')}</label>
                 <input
                   type="text"
                   value={valueLabel}
@@ -175,13 +177,13 @@ export const DiscountsPanel: React.FC = () => {
                 onClick={() => setModalOpen(false)}
                 className="px-3.5 py-2 rounded bg-[#14141B] border border-white/15 text-xs font-semibold cursor-pointer"
               >
-                Cancel
+                {tr(locale, 'cancelBtn')}
               </button>
               <button
                 type="submit"
                 className="px-4 py-2 rounded bg-[#e11d48] text-white text-xs font-semibold cursor-pointer"
               >
-                Save Code
+                {tr(locale, 'saveCodeBtn')}
               </button>
             </div>
           </form>

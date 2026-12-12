@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { Check, Code2, Copy, Download, Save, Upload } from 'lucide-react';
+import { Check, Code2, Copy, Download, Save, Upload, Zap } from 'lucide-react';
+import { tr } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { getShellTokens } from '../layout/themeTokens';
 
 export const SettingsPanel: React.FC = () => {
   const { state, dispatch, exportJsonString, importJsonString } = useBuilderStore();
+  const locale = state.locale;
   const t = getShellTokens(state.osVisualMode);
 
   const [storeName, setStoreName] = useState(state.settings.storeName);
@@ -54,9 +56,9 @@ export const SettingsPanel: React.FC = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>Settings</h1>
+        <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>{tr(locale, 'settingsTitle')}</h1>
         <div className={`text-xs font-mono mt-0.5 ${t.textMuted}`}>
-          Store Domains · Dhaka Atelier Config · Builder JSON Schema Export / Import
+          {tr(locale, 'settingsSubtitle')}
         </div>
       </div>
 
@@ -66,10 +68,10 @@ export const SettingsPanel: React.FC = () => {
           onSubmit={handleSave}
           className={`lg:col-span-6 p-5 rounded-lg border ${t.border} ${t.surfaceBg} space-y-4`}
         >
-          <div className={`text-xs font-bold ${t.textPrimary}`}>Storefront &amp; Domain Registry</div>
+          <div className={`text-xs font-bold ${t.textPrimary}`}>{tr(locale, 'storeDomainRegistry')}</div>
           <div className="space-y-3 text-xs">
             <div>
-              <label className={`block font-mono mb-1 ${t.textMuted}`}>Store Brand Name</label>
+              <label className={`block font-mono mb-1 ${t.textMuted}`}>{tr(locale, 'storeBrandNameLabel')}</label>
               <input
                 type="text"
                 value={storeName}
@@ -78,7 +80,7 @@ export const SettingsPanel: React.FC = () => {
               />
             </div>
             <div>
-              <label className={`block font-mono mb-1 ${t.textMuted}`}>Primary Admin Domain</label>
+              <label className={`block font-mono mb-1 ${t.textMuted}`}>{tr(locale, 'primaryAdminDomainLabel')}</label>
               <input
                 type="text"
                 value={primaryDomain}
@@ -87,7 +89,7 @@ export const SettingsPanel: React.FC = () => {
               />
             </div>
             <div>
-              <label className={`block font-mono mb-1 ${t.textMuted}`}>Operations Email</label>
+              <label className={`block font-mono mb-1 ${t.textMuted}`}>{tr(locale, 'opsEmailLabel')}</label>
               <input
                 type="email"
                 value={supportEmail}
@@ -96,7 +98,7 @@ export const SettingsPanel: React.FC = () => {
               />
             </div>
             <div>
-              <label className={`block font-mono mb-1 ${t.textMuted}`}>Dhaka Atelier &amp; Tannery Hub</label>
+              <label className={`block font-mono mb-1 ${t.textMuted}`}>{tr(locale, 'dhakaHubLabel')}</label>
               <input
                 type="text"
                 value={dhakaHubAddress}
@@ -111,7 +113,7 @@ export const SettingsPanel: React.FC = () => {
             className={`px-4 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.primaryBtn}`}
           >
             <Save className="w-3.5 h-3.5" />
-            Save Configuration
+            {tr(locale, 'saveConfigBtn')}
           </button>
         </form>
 
@@ -120,26 +122,26 @@ export const SettingsPanel: React.FC = () => {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Code2 className="w-4 h-4 text-[#facc15]" />
-              <span className={`text-xs font-bold ${t.textPrimary}`}>Builder Layout JSON Schema</span>
+              <span className={`text-xs font-bold ${t.textPrimary}`}>{tr(locale, 'builderJsonTitle')}</span>
             </div>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={handleCopyJson}
-                title="Copy JSON"
+                title={tr(locale, 'copyBtn')}
                 className={`px-2.5 py-1.5 rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${t.secondaryBtn}`}
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-[#10b981]" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? 'Copied' : 'Copy'}
+                {copied ? tr(locale, 'copiedBtn') : tr(locale, 'copyBtn')}
               </button>
               <button
                 type="button"
                 onClick={handleDownloadJson}
-                title="Download JSON"
+                title={tr(locale, 'exportBtn')}
                 className={`px-2.5 py-1.5 rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${t.secondaryBtn}`}
               >
                 <Download className="w-3.5 h-3.5" />
-                Export
+                {tr(locale, 'exportBtn')}
               </button>
             </div>
           </div>
@@ -148,7 +150,7 @@ export const SettingsPanel: React.FC = () => {
             rows={6}
             value={importDraft}
             onChange={(e) => setImportDraft(e.target.value)}
-            placeholder="Paste exported HANDS & HEAD layout JSON here to restore templates..."
+            placeholder={tr(locale, 'pasteJsonPlaceholder')}
             className={`w-full p-3 rounded border font-mono text-[11px] ${t.inputBg}`}
           />
 
@@ -158,7 +160,7 @@ export const SettingsPanel: React.FC = () => {
 
           <div className="flex items-center justify-between">
             <span className={`text-[11px] font-mono ${t.textMuted}`}>
-              4 templates · {Object.values(state.templates).flat().length} active sections
+              4 {tr(locale, 'templatesSummary')} · {Object.values(state.templates).flat().length} {tr(locale, 'activeSectionsSummary')}
             </span>
             <button
               type="button"
@@ -167,10 +169,81 @@ export const SettingsPanel: React.FC = () => {
               className={`px-3.5 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 ${t.primaryBtn}`}
             >
               <Upload className="w-3.5 h-3.5" />
-              Import Schema
+              {tr(locale, 'importSchemaBtn')}
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Swarm Config */}
+      <div className={`p-5 rounded-lg border ${t.border} ${t.surfaceBg} space-y-4`}>
+        <div className="flex items-center gap-2">
+          <Zap className="w-4 h-4 text-[#facc15]" />
+          <span className={`text-xs font-bold ${t.textPrimary}`}>{tr(locale, 'swarmConfigTitle')}</span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div>
+            <label className={`block font-mono mb-1 ${t.textMuted}`}>{tr(locale, 'strideSeedLabel')}</label>
+            <input
+              type="number"
+              min={1}
+              max={99}
+              value={state.swarm.config.distantStrideSeed}
+              onChange={(e) =>
+                dispatch({
+                  type: 'UPDATE_SWARM_CONFIG',
+                  payload: { distantStrideSeed: Math.max(1, Number(e.target.value) || 1) },
+                })
+              }
+              className={`w-full h-9 px-3 rounded border font-mono ${t.inputBg}`}
+            />
+          </div>
+
+          <div>
+            <label className={`block font-mono mb-1 ${t.textMuted}`}>{tr(locale, 'packAuthorLabel')}</label>
+            <input
+              type="text"
+              value={state.swarm.config.packAuthor}
+              onChange={(e) =>
+                dispatch({
+                  type: 'UPDATE_SWARM_CONFIG',
+                  payload: { packAuthor: e.target.value },
+                })
+              }
+              className={`w-full h-9 px-3 rounded border font-mono ${t.inputBg}`}
+            />
+          </div>
+
+          <div>
+            <label className={`block font-mono mb-1 ${t.textMuted}`}>{tr(locale, 'packLicenseLabel')}</label>
+            <input
+              type="text"
+              value={state.swarm.config.packLicense}
+              onChange={(e) =>
+                dispatch({
+                  type: 'UPDATE_SWARM_CONFIG',
+                  payload: { packLicense: e.target.value },
+                })
+              }
+              className={`w-full h-9 px-3 rounded border font-mono ${t.inputBg}`}
+            />
+          </div>
+        </div>
+
+        <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
+          <input
+            type="checkbox"
+            checked={state.swarm.config.autoQaFix}
+            onChange={(e) =>
+              dispatch({
+                type: 'UPDATE_SWARM_CONFIG',
+                payload: { autoQaFix: e.target.checked },
+              })
+            }
+          />
+          <span className={t.textPrimary}>{tr(locale, 'autoQaFixLabel')}</span>
+        </label>
       </div>
     </div>
   );

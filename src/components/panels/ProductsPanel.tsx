@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Eye, LayoutGrid, List, Minus, Plus, Search, X } from 'lucide-react';
+import { Eye, Layers, LayoutGrid, List, Minus, Plus, Search, X } from 'lucide-react';
+import { tr, trProductCategory } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { AdminProduct } from '../../types/admin';
 import { getShellTokens } from '../layout/themeTokens';
 
 export const ProductsPanel: React.FC = () => {
   const { state, dispatch, resolveMedia } = useBuilderStore();
+  const locale = state.locale;
   const t = getShellTokens(state.osVisualMode);
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
@@ -35,9 +37,9 @@ export const ProductsPanel: React.FC = () => {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>Products</h1>
+          <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>{tr(locale, 'productsTitle')}</h1>
           <div className={`text-xs font-mono mt-0.5 ${t.textMuted}`}>
-            {filtered.length} SKUs · GSM / Full-Grain Caliper &amp; MOQ Specs
+            {filtered.length} {tr(locale, 'productsSubtitle')}
           </div>
         </div>
 
@@ -48,7 +50,7 @@ export const ProductsPanel: React.FC = () => {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search SKU or GSM..."
+              placeholder={tr(locale, 'searchSkuPlaceholder')}
               className="bg-transparent text-xs outline-none w-40"
             />
           </div>
@@ -57,8 +59,8 @@ export const ProductsPanel: React.FC = () => {
             <button
               type="button"
               onClick={() => setViewMode('table')}
-              title="Table view"
-              aria-label="Table view"
+              title={tr(locale, 'tableViewTitle')}
+              aria-label={tr(locale, 'tableViewTitle')}
               className={`p-1.5 rounded cursor-pointer ${viewMode === 'table' ? 'bg-[#e11d48] text-white' : t.textMuted}`}
             >
               <List className="w-3.5 h-3.5" />
@@ -66,8 +68,8 @@ export const ProductsPanel: React.FC = () => {
             <button
               type="button"
               onClick={() => setViewMode('grid')}
-              title="Grid view"
-              aria-label="Grid view"
+              title={tr(locale, 'gridViewTitle')}
+              aria-label={tr(locale, 'gridViewTitle')}
               className={`p-1.5 rounded cursor-pointer ${viewMode === 'grid' ? 'bg-[#e11d48] text-white' : t.textMuted}`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
@@ -89,7 +91,7 @@ export const ProductsPanel: React.FC = () => {
                 : `${t.surfaceBg} border ${t.border} ${t.textSecondary}`
             }`}
           >
-            {cat}
+            {trProductCategory(locale, cat)}
           </button>
         ))}
       </div>
@@ -100,14 +102,14 @@ export const ProductsPanel: React.FC = () => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className={`border-b ${t.border} text-[11px] font-mono ${t.textMuted}`}>
-                  <th className="py-2.5 px-4">Product</th>
-                  <th className="py-2.5 px-3">SKU</th>
-                  <th className="py-2.5 px-3">GSM / Hide</th>
-                  <th className="py-2.5 px-3">Hardware</th>
-                  <th className="py-2.5 px-3 text-right">MOQ</th>
-                  <th className="py-2.5 px-3 text-right">D2C / FOB</th>
-                  <th className="py-2.5 px-3 text-right">Stock</th>
-                  <th className="py-2.5 px-4 text-right">Quick</th>
+                  <th className="py-2.5 px-4">{tr(locale, 'thProduct')}</th>
+                  <th className="py-2.5 px-3">{tr(locale, 'thSku')}</th>
+                  <th className="py-2.5 px-3">{tr(locale, 'thGsmHide')}</th>
+                  <th className="py-2.5 px-3">{tr(locale, 'thHardware')}</th>
+                  <th className="py-2.5 px-3 text-right">{tr(locale, 'thMoq')}</th>
+                  <th className="py-2.5 px-3 text-right">{tr(locale, 'thPriceFob')}</th>
+                  <th className="py-2.5 px-3 text-right">{tr(locale, 'thStock')}</th>
+                  <th className="py-2.5 px-4 text-right">{tr(locale, 'thQuick')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5 text-xs">
@@ -141,7 +143,7 @@ export const ProductsPanel: React.FC = () => {
                         {p.hardwareGrade}
                       </td>
                       <td className={`py-2.5 px-3 text-right font-mono tabular-nums ${t.textSecondary}`}>
-                        {p.moq} pcs
+                        {p.moq} {tr(locale, 'pcsLabel')}
                       </td>
                       <td className={`py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap ${t.textPrimary}`}>
                         ৳{p.priceBdt.toLocaleString()} / ${p.fobUsd.toFixed(2)}
@@ -170,6 +172,20 @@ export const ProductsPanel: React.FC = () => {
                             className={`w-6 h-6 rounded border ${t.border} flex items-center justify-center cursor-pointer`}
                           >
                             <Plus className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              dispatch({
+                                type: 'BIND_SKU_TO_TEMPLATE',
+                                payload: { sku: p.sku, title: p.title },
+                              })
+                            }
+                            title={tr(locale, 'bindSkuTitle')}
+                            aria-label={tr(locale, 'bindSkuTitle')}
+                            className="w-6 h-6 rounded border border-[#facc15]/40 text-[#facc15] hover:bg-[#facc15] hover:text-[#050507] flex items-center justify-center cursor-pointer transition-colors"
+                          >
+                            <Layers className="w-3 h-3" />
                           </button>
                           <button
                             type="button"
@@ -229,7 +245,7 @@ export const ProductsPanel: React.FC = () => {
                   <div className="flex items-center justify-between pt-1 text-xs font-mono tabular-nums">
                     <span className={t.textPrimary}>৳{p.priceBdt.toLocaleString()}</span>
                     <span className={p.stock <= 20 ? 'text-[#e11d48] font-bold' : t.textSecondary}>
-                      {p.stock} in stock
+                      {p.stock} {tr(locale, 'inStockLabel')}
                     </span>
                   </div>
                 </div>
@@ -275,18 +291,32 @@ export const ProductsPanel: React.FC = () => {
               <div className="text-xs text-zinc-400">{previewProd.specLabel}</div>
               <div className="grid grid-cols-3 gap-3 pt-2 border-t border-white/10 text-xs font-mono tabular-nums">
                 <div>
-                  <div className="text-zinc-500">D2C Price</div>
+                  <div className="text-zinc-500">{tr(locale, 'd2cPriceLabel')}</div>
                   <div className="font-bold mt-0.5">৳{previewProd.priceBdt.toLocaleString()}</div>
                 </div>
                 <div>
-                  <div className="text-zinc-500">FOB Export</div>
+                  <div className="text-zinc-500">{tr(locale, 'fobExportLabel')}</div>
                   <div className="font-bold mt-0.5">${previewProd.fobUsd.toFixed(2)}</div>
                 </div>
                 <div>
-                  <div className="text-zinc-500">MOQ / Lead</div>
+                  <div className="text-zinc-500">{tr(locale, 'moqLeadLabel')}</div>
                   <div className="font-bold mt-0.5">{previewProd.moq} · {previewProd.leadTimeDays}d</div>
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  dispatch({
+                    type: 'BIND_SKU_TO_TEMPLATE',
+                    payload: { sku: previewProd.sku, title: previewProd.title },
+                  });
+                  setPreviewProd(null);
+                }}
+                className="w-full py-2 rounded bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                {tr(locale, 'bindSkuTitle')}
+              </button>
             </div>
           </div>
         </div>

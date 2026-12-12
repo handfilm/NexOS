@@ -20,6 +20,8 @@ export type ShellMode =
 
 export type OsVisualMode = 'Classic OS' | 'Cinematic OS' | 'Builder Studio';
 
+export type LocaleCode = 'en' | 'bn';
+
 export type BranchId = 'ALL' | 'BD_D2C' | 'EU_WHOLESALE' | 'JP_EXPORT';
 
 export type PrimaryNavId =
@@ -39,7 +41,8 @@ export type OnlineStoreSubView =
   | 'Pages'
   | 'Preferences'
   | 'Section Library'
-  | 'Live Customizer';
+  | 'Live Customizer'
+  | 'AI Swarm';
 
 export interface MediaAssetItem {
   id: string;
@@ -128,4 +131,14 @@ export interface BuilderTemplateExportPayload {
   exportedAt: string;
   activeTemplateKey: TemplatePageKey;
   templates: Record<TemplatePageKey, SectionInstance[]>;
+  swarmPack?: {
+    workflowsCount: number;
+    recentWorkflows: unknown[];
+    lastQaSummary?: {
+      passedCount: number;
+      totalChecks: number;
+      zeroItalicsCompliant: boolean;
+      schemaValid: boolean;
+    };
+  };
 }

@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { Check, Eye, Maximize2, Play, Save } from 'lucide-react';
+import { tr, trSubView, trTemplateKey } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { OnlineStoreSubView } from '../../types/builder';
 import { getShellTokens } from '../layout/themeTokens';
+import { AiSwarmDeck } from './AiSwarmDeck';
 import { LiveTemplateCustomizer } from './LiveTemplateCustomizer';
 import { SectionMarketplaceView } from './SectionMarketplaceView';
 
@@ -12,10 +14,12 @@ const SUB_VIEWS: OnlineStoreSubView[] = [
   'Preferences',
   'Section Library',
   'Live Customizer',
+  'AI Swarm',
 ];
 
 export const OnlineStoreHub: React.FC = () => {
   const { state, dispatch, resolveMedia } = useBuilderStore();
+  const locale = state.locale;
   const t = getShellTokens(state.osVisualMode);
 
   const [seoTitle, setSeoTitle] = useState(state.settings.seoTitle);
@@ -38,7 +42,7 @@ export const OnlineStoreHub: React.FC = () => {
                 sub === view ? 'bg-[#e11d48] text-white' : `${t.textSecondary} ${t.rowHover}`
               }`}
             >
-              {view}
+              {trSubView(locale, view)}
             </button>
           ))}
         </div>
@@ -50,7 +54,7 @@ export const OnlineStoreHub: React.FC = () => {
             className={`px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.primaryBtn}`}
           >
             <Maximize2 className="w-3.5 h-3.5" />
-            Launch Customizer
+            {tr(locale, 'launchCustomizer')}
           </button>
         )}
       </div>
@@ -77,7 +81,7 @@ export const OnlineStoreHub: React.FC = () => {
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
                   <div className="absolute top-2.5 left-2.5 text-[10px] font-mono px-2 py-0.5 rounded bg-black/80 text-white">
-                    {thm.status} · {thm.version}
+                    {isLive ? tr(locale, 'liveBadge') : tr(locale, 'draftBadge')} · {thm.version}
                   </div>
                   <div className="absolute bottom-2.5 left-3 right-3 text-white">
                     <div className="text-sm font-bold truncate">{thm.name}</div>
@@ -94,7 +98,7 @@ export const OnlineStoreHub: React.FC = () => {
                     className={`px-3 py-1.5 rounded text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.secondaryBtn}`}
                   >
                     <Eye className="w-3.5 h-3.5" />
-                    Customize
+                    {tr(locale, 'customizeBtn')}
                   </button>
                   {!isLive ? (
                     <button
@@ -103,11 +107,11 @@ export const OnlineStoreHub: React.FC = () => {
                       className={`px-3 py-1.5 rounded text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.primaryBtn}`}
                     >
                       <Play className="w-3.5 h-3.5" />
-                      Publish
+                      {tr(locale, 'publishBtn')}
                     </button>
                   ) : (
                     <span className="text-xs font-mono text-[#10b981] inline-flex items-center gap-1">
-                      <Check className="w-3.5 h-3.5" /> Live
+                      <Check className="w-3.5 h-3.5" /> {tr(locale, 'liveBadge')}
                     </span>
                   )}
                 </div>
@@ -123,11 +127,11 @@ export const OnlineStoreHub: React.FC = () => {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className={`border-b ${t.border} text-[11px] font-mono ${t.textMuted}`}>
-                <th className="py-2.5 px-4">Page</th>
-                <th className="py-2.5 px-3">Handle</th>
-                <th className="py-2.5 px-3">Template</th>
-                <th className="py-2.5 px-3">Status</th>
-                <th className="py-2.5 px-4 text-right">Edit</th>
+                <th className="py-2.5 px-4">{tr(locale, 'thPage')}</th>
+                <th className="py-2.5 px-3">{tr(locale, 'thHandle')}</th>
+                <th className="py-2.5 px-3">{tr(locale, 'thTemplate')}</th>
+                <th className="py-2.5 px-3">{tr(locale, 'thStatus')}</th>
+                <th className="py-2.5 px-4 text-right">{tr(locale, 'thEdit')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5 text-xs">
@@ -138,7 +142,7 @@ export const OnlineStoreHub: React.FC = () => {
                     <div className={`text-[11px] ${t.textMuted}`}>{pg.summary}</div>
                   </td>
                   <td className={`py-3 px-3 font-mono ${t.textSecondary}`}>{pg.handle}</td>
-                  <td className="py-3 px-3 font-mono text-[#facc15]">{pg.template}</td>
+                  <td className="py-3 px-3 font-mono text-[#facc15]">{trTemplateKey(locale, pg.template)}</td>
                   <td className="py-3 px-3 font-mono text-[#10b981]">{pg.visibility}</td>
                   <td className="py-3 px-4 text-right">
                     <button
@@ -149,7 +153,7 @@ export const OnlineStoreHub: React.FC = () => {
                       }}
                       className={`px-3 py-1 rounded text-xs font-semibold cursor-pointer ${t.secondaryBtn}`}
                     >
-                      Open Builder
+                      {tr(locale, 'openBuilderBtn')}
                     </button>
                   </td>
                 </tr>
@@ -171,9 +175,9 @@ export const OnlineStoreHub: React.FC = () => {
           }}
           className={`max-w-2xl p-5 rounded-lg border ${t.border} ${t.surfaceBg} space-y-4 text-xs`}
         >
-          <div className={`text-sm font-bold ${t.textPrimary}`}>Storefront SEO &amp; Access</div>
+          <div className={`text-sm font-bold ${t.textPrimary}`}>{tr(locale, 'seoAccessTitle')}</div>
           <div>
-            <label className={`block font-mono mb-1 ${t.textMuted}`}>Homepage Title</label>
+            <label className={`block font-mono mb-1 ${t.textMuted}`}>{tr(locale, 'homepageTitleLabel')}</label>
             <input
               type="text"
               value={seoTitle}
@@ -182,7 +186,7 @@ export const OnlineStoreHub: React.FC = () => {
             />
           </div>
           <div>
-            <label className={`block font-mono mb-1 ${t.textMuted}`}>Meta Description</label>
+            <label className={`block font-mono mb-1 ${t.textMuted}`}>{tr(locale, 'metaDescLabel')}</label>
             <textarea
               rows={3}
               value={seoDesc}
@@ -196,14 +200,14 @@ export const OnlineStoreHub: React.FC = () => {
               checked={pwdLocked}
               onChange={(e) => setPwdLocked(e.target.checked)}
             />
-            <span className={t.textPrimary}>Enable private drop password gate</span>
+            <span className={t.textPrimary}>{tr(locale, 'pwdGateLabel')}</span>
           </label>
           <button
             type="submit"
             className={`px-4 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.primaryBtn}`}
           >
             <Save className="w-3.5 h-3.5" />
-            Save Preferences
+            {tr(locale, 'savePrefsBtn')}
           </button>
         </form>
       )}
@@ -213,6 +217,9 @@ export const OnlineStoreHub: React.FC = () => {
 
       {/* 5. Live Customizer */}
       {sub === 'Live Customizer' && <LiveTemplateCustomizer />}
+
+      {/* 6. AI Swarm Control Deck */}
+      {sub === 'AI Swarm' && <AiSwarmDeck variant="panel" />}
     </div>
   );
 };

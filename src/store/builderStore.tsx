@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useReducer } from 'react';
+import React, { createContext, useContext, useEffect, useReducer, useRef } from 'react';
 import {
   AdminCustomer,
   AdminOrder,
@@ -13,6 +13,7 @@ import {
   BranchId,
   BuilderTemplateExportPayload,
   LayoutDensity,
+  LocaleCode,
   MediaAssetItem,
   MotionPreset,
   OnlineStoreSubView,
@@ -49,10 +50,63 @@ import {
   shuffleSingleSectionMedia,
   shuffleTemplateSectionsDramatic,
 } from '../engine/shuffler';
+import {
+  SWARM_DIRECTIVE_PRESETS,
+  auditTemplateQa,
+  autoFixTemplateQa,
+  buildSwarmPipelinePlan,
+  executeAgentStepOnSections,
+} from '../engine/swarmEngine';
+import {
+  AgentExecutionStatus,
+  QaAuditReport,
+  SwarmAgentId,
+  SwarmConfigState,
+  SwarmDirectiveId,
+  SwarmExecutionState,
+  SwarmPipelineStep,
+  SwarmTraceEvent,
+  SwarmWorkflowRecord,
+} from '../types/swarm';
 
 const STORAGE_KEY = 'hh_nexus_builder_platform_v1';
 
+function createInitialSwarmState(initialSections: SectionInstance[]): SwarmExecutionState {
+  return {
+    running: false,
+    activeDirective: null,
+    customPrompt: '',
+    agentStatuses: {
+      ORCHESTRATOR: 'Idle',
+      'SECTION-ARCHITECT': 'Idle',
+      'RHYTHM-SHUFFLER': 'Idle',
+      'COMMERCE-BINDER': 'Idle',
+      'MOTION-CHOREOGRAPHER': 'Idle',
+      'QA-CRITIC': 'Idle',
+    },
+    agentOutputs: {
+      ORCHESTRATOR: 'Ready to parse directives & coordinate handoffs',
+      'SECTION-ARCHITECT': '18+ modular JSON packs loaded',
+      'RHYTHM-SHUFFLER': 'Offsets +1, +200, +30, +137, +89, +241 ready',
+      'COMMERCE-BINDER': '4 branch catalogs · USD/BDT/EUR/JPY standby',
+      'MOTION-CHOREOGRAPHER': 'Crisp / Glide / Cinema Reel presets armed',
+      'QA-CRITIC': 'Zero-italics & low-density schema gate armed',
+    },
+    pipelineSteps: [],
+    executionLog: [],
+    lastQaReport: auditTemplateQa(initialSections),
+    workflowHistory: [],
+    config: {
+      autoQaFix: true,
+      distantStrideSeed: 1,
+      packAuthor: 'HANDS & HEAD // RAKIB HIMON',
+      packLicense: 'Commercial Builder Pack v2.1',
+    },
+  };
+}
+
 export interface PlatformState {
+  locale: LocaleCode;
   shellMode: ShellMode;
   osVisualMode: OsVisualMode;
   activeBranch: BranchId;
@@ -79,9 +133,13 @@ export interface PlatformState {
   toastMessage: string | null;
   commandOpen: boolean;
   jsonDrawerOpen: boolean;
+  swarmDockOpen: boolean;
+  swarm: SwarmExecutionState;
 }
 
 type Action =
+  | { type: 'SET_LOCALE'; payload: LocaleCode }
+  | { type: 'TOGGLE_LOCALE' }
   | { type: 'SET_SHELL_MODE'; payload: ShellMode }
   | { type: 'SET_OS_VISUAL_MODE'; payload: OsVisualMode }
   | { type: 'SET_BRANCH'; payload: BranchId }
@@ -117,11 +175,27 @@ type Action =
   | { type: 'UPDATE_SETTINGS'; payload: Partial<StoreSettingsState> }
   | { type: 'SET_COMMAND_OPEN'; payload: boolean }
   | { type: 'SET_JSON_DRAWER_OPEN'; payload: boolean }
+  | { type: 'SET_SWARM_DOCK_OPEN'; payload: boolean }
+  | { type: 'TOGGLE_SWARM_DOCK' }
+  | { type: 'SET_SWARM_PROMPT'; payload: string }
+  | {
+      type: 'SWARM_START_RUN';
+      payload: { directiveId: SwarmDirectiveId; steps: SwarmPipelineStep[]; customPrompt: string };
+    }
+  | { type: 'SWARM_MARK_AGENT_ACTIVE'; payload: { stepIndex: number; agentId: SwarmAgentId } }
+  | { type: 'SWARM_EXECUTE_AGENT'; payload: { stepIndex: number; agentId: SwarmAgentId; directiveId: SwarmDirectiveId; customPrompt: string } }
+  | { type: 'SWARM_FINISH_RUN'; payload: { workflow: SwarmWorkflowRecord } }
+  | { type: 'RUN_QA_AUTO_FIX' }
+  | { type: 'UPDATE_SWARM_CONFIG'; payload: Partial<SwarmConfigState> }
+  | { type: 'BIND_SKU_TO_TEMPLATE'; payload: { sku: string; title: string } }
+  | { type: 'CLEAR_SWARM_LOG' }
+  | { type: 'IMPORT_SWARM_WORKFLOWS'; payload: SwarmWorkflowRecord[] }
   | { type: 'SET_TOAST'; payload: string | null };
 
 function getInitialState(): PlatformState {
   const defaultTemplates = createInitialTemplates();
   const base: PlatformState = {
+    locale: 'en',
     shellMode: 'Admin Overview',
     osVisualMode: 'Cinematic OS',
     activeBranch: 'ALL',
@@ -148,6 +222,8 @@ function getInitialState(): PlatformState {
     toastMessage: null,
     commandOpen: false,
     jsonDrawerOpen: false,
+    swarmDockOpen: false,
+    swarm: createInitialSwarmState(defaultTemplates.Home),
   };
 
   if (typeof window === 'undefined') return base;
@@ -156,14 +232,23 @@ function getInitialState(): PlatformState {
     if (!raw) return base;
     const parsed = JSON.parse(raw);
     if (parsed && parsed.templates && parsed.templates.Home) {
+      const loadedTemplates: Record<TemplatePageKey, SectionInstance[]> = parsed.templates;
       return {
         ...base,
+        locale: parsed.locale === 'bn' ? 'bn' : 'en',
         osVisualMode: parsed.osVisualMode || base.osVisualMode,
         activeBranch: parsed.activeBranch || base.activeBranch,
-        templates: parsed.templates,
+        templates: loadedTemplates,
         settings: parsed.settings ? { ...base.settings, ...parsed.settings } : base.settings,
         discounts: Array.isArray(parsed.discounts) ? parsed.discounts : base.discounts,
         markets: Array.isArray(parsed.markets) ? parsed.markets : base.markets,
+        swarm: {
+          ...createInitialSwarmState(loadedTemplates.Home),
+          workflowHistory: Array.isArray(parsed.swarmWorkflows) ? parsed.swarmWorkflows : [],
+          config: parsed.swarmConfig
+            ? { ...createInitialSwarmState(loadedTemplates.Home).config, ...parsed.swarmConfig }
+            : createInitialSwarmState(loadedTemplates.Home).config,
+        },
       };
     }
   } catch {
@@ -185,6 +270,28 @@ function pushTemplateHistory(
 
 function platformReducer(state: PlatformState, action: Action): PlatformState {
   switch (action.type) {
+    case 'SET_LOCALE':
+      return {
+        ...state,
+        locale: action.payload,
+        toastMessage:
+          action.payload === 'bn'
+            ? 'বাংলা ভাষা সক্রিয় করা হয়েছে'
+            : 'English language active',
+      };
+
+    case 'TOGGLE_LOCALE': {
+      const next: LocaleCode = state.locale === 'en' ? 'bn' : 'en';
+      return {
+        ...state,
+        locale: next,
+        toastMessage:
+          next === 'bn'
+            ? 'বাংলা ভাষা সক্রিয় করা হয়েছে'
+            : 'English language active',
+      };
+    }
+
     case 'SET_SHELL_MODE': {
       const mode = action.payload;
       if (mode === 'Section Marketplace') {
@@ -219,13 +326,17 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
           shellMode: 'Theme & Section Customizer',
           activeNav: 'Online Store',
           onlineStoreSubView: 'Live Customizer',
-          toastMessage: 'Builder Studio active',
+          toastMessage:
+            state.locale === 'bn' ? 'বিল্ডার স্টুডিও সক্রিয়' : 'Builder Studio active',
         };
       }
       return {
         ...state,
         osVisualMode: nextOs,
-        toastMessage: `${nextOs} active`,
+        toastMessage:
+          state.locale === 'bn'
+            ? `${nextOs === 'Classic OS' ? 'ক্লাসিক ওএস' : 'সিনেম্যাটিক ওএস'} সক্রিয়`
+            : `${nextOs} active`,
       };
     }
 
@@ -311,7 +422,10 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         ...pushTemplateHistory(state, nextTemplates),
         activeTemplateKey: targetKey,
         selectedSectionId: newSection.id,
-        toastMessage: `Added ${newSection.name} to ${targetKey}`,
+        toastMessage:
+          state.locale === 'bn'
+            ? `${targetKey} টেমপ্লেটে সেকশন যোগ হয়েছে`
+            : `Added ${newSection.name} to ${targetKey}`,
       };
     }
 
@@ -351,7 +465,10 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         ...state,
         ...pushTemplateHistory(state, nextTemplates),
         selectedSectionId: copy.id,
-        toastMessage: `Duplicated ${orig.name}`,
+        toastMessage:
+          state.locale === 'bn'
+            ? `${orig.name} অনুলিপি করা হয়েছে`
+            : `Duplicated ${orig.name}`,
       };
     }
 
@@ -479,7 +596,10 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
           ...state.templates,
           [state.activeTemplateKey]: shuffled,
         }),
-        toastMessage: `Dramatic media shuffle applied (${state.activeTemplateKey})`,
+        toastMessage:
+          state.locale === 'bn'
+            ? `ড্রামাটিক মিডিয়া শাফল সম্পন্ন (${state.activeTemplateKey})`
+            : `Dramatic media shuffle applied (${state.activeTemplateKey})`,
       };
     }
 
@@ -511,7 +631,10 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         ...state,
         ...pushTemplateHistory(state, action.payload),
         selectedSectionId: nextFirst,
-        toastMessage: 'Layout JSON imported cleanly',
+        toastMessage:
+          state.locale === 'bn'
+            ? 'লেআউট JSON সফলভাবে ইম্পোর্ট হয়েছে'
+            : 'Layout JSON imported cleanly',
       };
     }
 
@@ -521,7 +644,10 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         orders: state.orders.map((o) =>
           o.id === action.payload.id ? { ...o, fulfillmentStatus: action.payload.status } : o
         ),
-        toastMessage: `Order status set to ${action.payload.status}`,
+        toastMessage:
+          state.locale === 'bn'
+            ? `অর্ডার অবস্থা আপডেট হয়েছে: ${action.payload.status}`
+            : `Order status set to ${action.payload.status}`,
       };
 
     case 'ADJUST_PRODUCT_STOCK':
@@ -550,7 +676,10 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
       return {
         ...state,
         discounts: [action.payload, ...state.discounts],
-        toastMessage: `Created code ${action.payload.code}`,
+        toastMessage:
+          state.locale === 'bn'
+            ? `কোড তৈরি হয়েছে: ${action.payload.code}`
+            : `Created code ${action.payload.code}`,
       };
 
     case 'UPDATE_MARKET':
@@ -575,14 +704,16 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
           status: t.id === action.payload ? 'Live' : 'Draft',
           updatedAt: t.id === action.payload ? 'Published just now' : t.updatedAt,
         })),
-        toastMessage: 'Theme published to storefront',
+        toastMessage:
+          state.locale === 'bn' ? 'থিম স্টোরফ্রন্টে প্রকাশিত হয়েছে' : 'Theme published to storefront',
       };
 
     case 'UPDATE_SETTINGS':
       return {
         ...state,
         settings: { ...state.settings, ...action.payload },
-        toastMessage: 'Store settings saved',
+        toastMessage:
+          state.locale === 'bn' ? 'স্টোর সেটিংস সংরক্ষিত হয়েছে' : 'Store settings saved',
       };
 
     case 'SET_COMMAND_OPEN':
@@ -590,6 +721,249 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
 
     case 'SET_JSON_DRAWER_OPEN':
       return { ...state, jsonDrawerOpen: action.payload };
+
+    case 'SET_SWARM_DOCK_OPEN':
+      return { ...state, swarmDockOpen: action.payload };
+
+    case 'TOGGLE_SWARM_DOCK':
+      return { ...state, swarmDockOpen: !state.swarmDockOpen };
+
+    case 'SET_SWARM_PROMPT':
+      return {
+        ...state,
+        swarm: { ...state.swarm, customPrompt: action.payload },
+      };
+
+    case 'SWARM_START_RUN': {
+      const nextStatuses: Record<SwarmAgentId, AgentExecutionStatus> = {
+        ORCHESTRATOR: 'Idle',
+        'SECTION-ARCHITECT': 'Idle',
+        'RHYTHM-SHUFFLER': 'Idle',
+        'COMMERCE-BINDER': 'Idle',
+        'MOTION-CHOREOGRAPHER': 'Idle',
+        'QA-CRITIC': 'Idle',
+      };
+      const startEvent: SwarmTraceEvent = {
+        id: `evt-start-${Date.now()}`,
+        timestamp: new Date().toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
+        agentId: 'ORCHESTRATOR',
+        status: 'Running',
+        messageEn: `Initialized ${action.payload.steps.length}-agent pipeline for ${state.activeTemplateKey}`,
+        messageBn: `${state.activeTemplateKey}-এর জন্য ${action.payload.steps.length}-এজেন্ট পাইপলাইন শুরু`,
+        patchTag: action.payload.directiveId.toUpperCase(),
+      };
+      return {
+        ...state,
+        swarm: {
+          ...state.swarm,
+          running: true,
+          activeDirective: action.payload.directiveId,
+          customPrompt: action.payload.customPrompt,
+          agentStatuses: nextStatuses,
+          pipelineSteps: action.payload.steps,
+          executionLog: [startEvent, ...state.swarm.executionLog].slice(0, 30),
+        },
+      };
+    }
+
+    case 'SWARM_MARK_AGENT_ACTIVE': {
+      const { stepIndex, agentId } = action.payload;
+      return {
+        ...state,
+        swarm: {
+          ...state.swarm,
+          agentStatuses: {
+            ...state.swarm.agentStatuses,
+            [agentId]: 'Running',
+          },
+          pipelineSteps: state.swarm.pipelineSteps.map((s, idx) =>
+            idx === stepIndex ? { ...s, status: 'Running' } : s
+          ),
+        },
+      };
+    }
+
+    case 'SWARM_EXECUTE_AGENT': {
+      const { stepIndex, agentId, directiveId, customPrompt } = action.payload;
+      const currentList = state.templates[state.activeTemplateKey] || [];
+      const res = executeAgentStepOnSections({
+        agentId,
+        directiveId,
+        customPrompt,
+        sections: currentList,
+        mediaPool: state.mediaPool,
+        products: state.products,
+        markets: state.markets,
+        activeBranch: state.activeBranch,
+        iteration: state.shuffleIteration + state.swarm.config.distantStrideSeed,
+        autoQaFix: state.swarm.config.autoQaFix,
+      });
+      const changed = res.sections !== currentList;
+      const nextTemplates = changed
+        ? { ...state.templates, [state.activeTemplateKey]: res.sections }
+        : state.templates;
+      const outputMsg = state.locale === 'bn' ? res.outputBn : res.outputEn;
+
+      const traceEvent: SwarmTraceEvent = {
+        id: `evt-${agentId}-${Date.now()}-${stepIndex}`,
+        timestamp: new Date().toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
+        agentId,
+        status: res.finalStatus,
+        messageEn: res.outputEn,
+        messageBn: res.outputBn,
+        patchTag: res.patchTag,
+      };
+
+      return {
+        ...state,
+        ...(changed ? pushTemplateHistory(state, nextTemplates) : {}),
+        selectedSectionId: res.selectedSectionId ?? state.selectedSectionId,
+        shuffleIteration: res.nextIteration ?? state.shuffleIteration,
+        swarm: {
+          ...state.swarm,
+          lastQaReport: res.qaReport,
+          agentStatuses: {
+            ...state.swarm.agentStatuses,
+            [agentId]: res.finalStatus,
+          },
+          agentOutputs: {
+            ...state.swarm.agentOutputs,
+            [agentId]: outputMsg,
+          },
+          pipelineSteps: state.swarm.pipelineSteps.map((s, idx) =>
+            idx === stepIndex
+              ? { ...s, status: res.finalStatus, summaryEn: res.outputEn, summaryBn: res.outputBn }
+              : s
+          ),
+          executionLog: [traceEvent, ...state.swarm.executionLog].slice(0, 30),
+        },
+      };
+    }
+
+    case 'SWARM_FINISH_RUN':
+      return {
+        ...state,
+        swarm: {
+          ...state.swarm,
+          running: false,
+          workflowHistory: [action.payload.workflow, ...state.swarm.workflowHistory].slice(0, 12),
+        },
+        toastMessage:
+          state.locale === 'bn'
+            ? action.payload.workflow.summaryBn
+            : action.payload.workflow.summaryEn,
+      };
+
+    case 'RUN_QA_AUTO_FIX': {
+      const currentList = state.templates[state.activeTemplateKey] || [];
+      const fixed = autoFixTemplateQa(currentList, state.mediaPool, state.shuffleIteration + 1);
+      const report: QaAuditReport = auditTemplateQa(fixed);
+      const nextTemplates = { ...state.templates, [state.activeTemplateKey]: fixed };
+      const fixEvent: SwarmTraceEvent = {
+        id: `evt-qafix-${Date.now()}`,
+        timestamp: new Date().toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
+        agentId: 'QA-CRITIC',
+        status: 'Patched',
+        messageEn: `Auto-fixed violations · ${report.passedCount}/${report.totalChecks} checks valid`,
+        messageBn: `স্বয়ংক্রিয় সংশোধন সম্পন্ন · ${report.passedCount}/${report.totalChecks}`,
+        patchTag: 'QA:AUTO-FIX',
+      };
+      return {
+        ...state,
+        ...pushTemplateHistory(state, nextTemplates),
+        shuffleIteration: state.shuffleIteration + 1,
+        swarm: {
+          ...state.swarm,
+          lastQaReport: report,
+          agentStatuses: { ...state.swarm.agentStatuses, 'QA-CRITIC': 'Patched' },
+          agentOutputs: {
+            ...state.swarm.agentOutputs,
+            'QA-CRITIC':
+              state.locale === 'bn'
+                ? `স্বয়ংক্রিয় ঠিক সম্পন্ন · ${report.passedCount}/${report.totalChecks}`
+                : `Auto-fix complete · ${report.passedCount}/${report.totalChecks} verified`,
+          },
+          executionLog: [fixEvent, ...state.swarm.executionLog].slice(0, 30),
+        },
+        toastMessage:
+          state.locale === 'bn'
+            ? `QA-CRITIC স্বয়ংক্রিয় সমাধান সম্পন্ন (${report.passedCount}/${report.totalChecks})`
+            : `QA-CRITIC auto-fix applied (${report.passedCount}/${report.totalChecks})`,
+      };
+    }
+
+    case 'UPDATE_SWARM_CONFIG':
+      return {
+        ...state,
+        swarm: {
+          ...state.swarm,
+          config: { ...state.swarm.config, ...action.payload },
+        },
+        toastMessage:
+          state.locale === 'bn' ? 'সোয়ার্ম কনফিগ সংরক্ষিত হয়েছে' : 'Swarm config updated',
+      };
+
+    case 'BIND_SKU_TO_TEMPLATE': {
+      const currentList = state.templates[state.activeTemplateKey] || [];
+      const nextList = currentList.map((sec) => {
+        if (sec.category !== 'commerce_merch' && sec.category !== 'cinema_hero') return sec;
+        const prevSkus = String(sec.props.customJsonMeta?.boundSkus || '');
+        const merged = prevSkus.includes(action.payload.sku)
+          ? prevSkus
+          : [action.payload.sku, ...prevSkus.split(',').map((s) => s.trim()).filter(Boolean)]
+              .slice(0, 4)
+              .join(', ');
+        return {
+          ...sec,
+          props: {
+            ...sec.props,
+            badgeCode: action.payload.sku,
+            customJsonMeta: {
+              ...(sec.props.customJsonMeta || {}),
+              pinnedSku: action.payload.sku,
+              pinnedTitle: action.payload.title,
+              boundSkus: merged,
+            },
+          },
+        };
+      });
+      const nextTemplates = { ...state.templates, [state.activeTemplateKey]: nextList };
+      return {
+        ...state,
+        ...pushTemplateHistory(state, nextTemplates),
+        toastMessage:
+          state.locale === 'bn'
+            ? `${action.payload.sku} সক্রিয় সেকশনে যুক্ত হয়েছে`
+            : `Bound ${action.payload.sku} to ${state.activeTemplateKey} sections`,
+      };
+    }
+
+    case 'CLEAR_SWARM_LOG':
+      return {
+        ...state,
+        swarm: { ...state.swarm, executionLog: [] },
+      };
+
+    case 'IMPORT_SWARM_WORKFLOWS':
+      return {
+        ...state,
+        swarm: {
+          ...state.swarm,
+          workflowHistory: action.payload.slice(0, 12),
+        },
+      };
 
     case 'SET_TOAST':
       return { ...state, toastMessage: action.payload };
@@ -606,39 +980,56 @@ interface BuilderContextValue {
   exportJsonString: () => string;
   importJsonString: (raw: string) => { ok: boolean; error?: string };
   resolveMedia: (id?: string) => MediaAssetItem;
+  executeSwarmDirective: (directiveId: SwarmDirectiveId, customPromptOverride?: string) => void;
 }
 
 const BuilderContext = createContext<BuilderContextValue | null>(null);
 
 export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, dispatch] = useReducer(platformReducer, undefined, getInitialState);
+  const swarmTimersRef = useRef<number[]>([]);
+
+  const clearSwarmTimers = () => {
+    swarmTimersRef.current.forEach((id) => window.clearTimeout(id));
+    swarmTimersRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => clearSwarmTimers();
+  }, []);
 
   useEffect(() => {
     try {
       const payload = {
+        locale: state.locale,
         osVisualMode: state.osVisualMode,
         activeBranch: state.activeBranch,
         templates: state.templates,
         settings: state.settings,
         discounts: state.discounts,
         markets: state.markets,
+        swarmWorkflows: state.swarm.workflowHistory,
+        swarmConfig: state.swarm.config,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore quota errors
     }
   }, [
+    state.locale,
     state.osVisualMode,
     state.activeBranch,
     state.templates,
     state.settings,
     state.discounts,
     state.markets,
+    state.swarm.workflowHistory,
+    state.swarm.config,
   ]);
 
   useEffect(() => {
     if (!state.toastMessage) return;
-    const t = setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 2400);
+    const t = setTimeout(() => dispatch({ type: 'SET_TOAST', payload: null }), 2600);
     return () => clearTimeout(t);
   }, [state.toastMessage]);
 
@@ -653,17 +1044,105 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
     return () => window.removeEventListener('keydown', onKey);
   }, [state.commandOpen]);
 
+  const executeSwarmDirective = (
+    directiveId: SwarmDirectiveId,
+    customPromptOverride?: string
+  ) => {
+    clearSwarmTimers();
+    const promptText = customPromptOverride ?? state.swarm.customPrompt;
+    const plan = buildSwarmPipelinePlan(
+      directiveId,
+      promptText,
+      state.activeTemplateKey,
+      state.activeBranch
+    );
+
+    dispatch({
+      type: 'SWARM_START_RUN',
+      payload: { directiveId, steps: plan, customPrompt: promptText },
+    });
+
+    const preset = SWARM_DIRECTIVE_PRESETS.find((p) => p.id === directiveId);
+    const stepDurationMs = 280;
+
+    plan.forEach((step, idx) => {
+      const activateAt = idx * stepDurationMs + 50;
+      const verifyAt = (idx + 1) * stepDurationMs;
+
+      const tActive = window.setTimeout(() => {
+        dispatch({
+          type: 'SWARM_MARK_AGENT_ACTIVE',
+          payload: { stepIndex: idx, agentId: step.agentId },
+        });
+      }, activateAt);
+
+      const tExec = window.setTimeout(() => {
+        dispatch({
+          type: 'SWARM_EXECUTE_AGENT',
+          payload: {
+            stepIndex: idx,
+            agentId: step.agentId,
+            directiveId,
+            customPrompt: promptText,
+          },
+        });
+      }, verifyAt);
+
+      swarmTimersRef.current.push(tActive, tExec);
+    });
+
+    const finishAt = plan.length * stepDurationMs + 90;
+    const tFinish = window.setTimeout(() => {
+      const labelEn = preset ? preset.labelEn : promptText.trim() || 'Custom Swarm Workflow';
+      const labelBn = preset ? preset.labelBn : promptText.trim() || 'কাস্টম সোয়ার্ম ওয়ার্কফ্লো';
+      dispatch({
+        type: 'SWARM_FINISH_RUN',
+        payload: {
+          workflow: {
+            id: `wf-${Date.now().toString(36)}`,
+            directiveId,
+            labelEn,
+            labelBn,
+            targetTemplate: state.activeTemplateKey,
+            branchId: state.activeBranch,
+            agentsExecuted: plan.map((p) => p.agentId),
+            timestamp: new Date().toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+            }),
+            summaryEn: `Swarm verified: ${labelEn} (${state.activeTemplateKey})`,
+            summaryBn: `সোয়ার্ম যাচাইকৃত: ${labelBn} (${state.activeTemplateKey})`,
+          },
+        },
+      });
+    }, finishAt);
+    swarmTimersRef.current.push(tFinish);
+  };
+
   const resolveMedia = (id?: string): MediaAssetItem => {
     return state.mediaPool.find((m) => m.id === id) || state.mediaPool[0];
   };
 
   const exportJsonString = (): string => {
     const payload: BuilderTemplateExportPayload = {
-      schemaVersion: '2.0.0',
+      schemaVersion: '2.1.0',
       brand: 'HANDS & HEAD',
       exportedAt: new Date().toISOString(),
       activeTemplateKey: state.activeTemplateKey,
       templates: state.templates,
+      swarmPack: {
+        workflowsCount: state.swarm.workflowHistory.length,
+        recentWorkflows: state.swarm.workflowHistory,
+        lastQaSummary: state.swarm.lastQaReport
+          ? {
+              passedCount: state.swarm.lastQaReport.passedCount,
+              totalChecks: state.swarm.lastQaReport.totalChecks,
+              zeroItalicsCompliant: state.swarm.lastQaReport.zeroItalicsCompliant,
+              schemaValid: state.swarm.lastQaReport.schemaValid,
+            }
+          : undefined,
+      },
     };
     return JSON.stringify(payload, null, 2);
   };
@@ -677,13 +1156,24 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
       if (!valid) {
         return {
           ok: false,
-          error: 'JSON must include templates for Home, Collection, Product, and Story.',
+          error:
+            state.locale === 'bn'
+              ? 'JSON-এ Home, Collection, Product এবং Story টেমপ্লেট থাকতে হবে।'
+              : 'JSON must include templates for Home, Collection, Product, and Story.',
         };
       }
       dispatch({ type: 'IMPORT_TEMPLATES_JSON', payload: templatesObj });
+      if (Array.isArray(parsed?.swarmPack?.recentWorkflows)) {
+        dispatch({ type: 'IMPORT_SWARM_WORKFLOWS', payload: parsed.swarmPack.recentWorkflows });
+      }
       return { ok: true };
     } catch (err: any) {
-      return { ok: false, error: err?.message || 'Invalid JSON syntax' };
+      return {
+        ok: false,
+        error:
+          err?.message ||
+          (state.locale === 'bn' ? 'অবৈধ JSON সিনট্যাক্স' : 'Invalid JSON syntax'),
+      };
     }
   };
 
@@ -696,6 +1186,7 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
         exportJsonString,
         importJsonString,
         resolveMedia,
+        executeSwarmDirective,
       }}
     >
       {children}

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Command, Plus, Search, X } from 'lucide-react';
+import { tr, trCategory, trDensity, trNav, trSectionName } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { PrimaryNavId } from '../../types/builder';
 
@@ -32,10 +33,13 @@ export const CommandSearchModal: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [state.commandOpen, dispatch]);
 
+  const locale = state.locale;
+
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list: {
       id: string;
+      isSection?: boolean;
       group: string;
       title: string;
       meta: string;
@@ -43,24 +47,32 @@ export const CommandSearchModal: React.FC = () => {
     }[] = [];
 
     NAV_COMMANDS.forEach((nav) => {
-      if (!q || nav.toLowerCase().includes(q)) {
+      const navLabel = trNav(locale, nav);
+      if (!q || nav.toLowerCase().includes(q) || navLabel.toLowerCase().includes(q)) {
         list.push({
           id: `nav-${nav}`,
-          group: 'Navigation',
-          title: nav,
-          meta: 'Admin Workspace',
+          group: tr(locale, 'grpNavigation'),
+          title: navLabel,
+          meta: tr(locale, 'adminWorkspace'),
           action: () => dispatch({ type: 'SET_NAV', payload: { nav } }),
         });
       }
     });
 
     catalog.forEach((sec) => {
-      if (!q || sec.name.toLowerCase().includes(q) || sec.categoryLabel.toLowerCase().includes(q)) {
+      const secLabel = trSectionName(locale, sec.type, sec.name);
+      if (
+        !q ||
+        sec.name.toLowerCase().includes(q) ||
+        secLabel.toLowerCase().includes(q) ||
+        sec.categoryLabel.toLowerCase().includes(q)
+      ) {
         list.push({
           id: `sec-${sec.type}`,
-          group: 'Section Preset',
-          title: sec.name,
-          meta: `${sec.categoryLabel} · ${sec.defaultDensity}`,
+          isSection: true,
+          group: tr(locale, 'grpSectionPreset'),
+          title: secLabel,
+          meta: `${trCategory(locale, sec.category, sec.categoryLabel)} · ${trDensity(locale, sec.defaultDensity)}`,
           action: () => {
             dispatch({ type: 'ADD_SECTION', payload: { def: sec } });
             dispatch({ type: 'SET_SHELL_MODE', payload: 'Theme & Section Customizer' });
@@ -73,7 +85,7 @@ export const CommandSearchModal: React.FC = () => {
       if (!q || p.title.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)) {
         list.push({
           id: `prd-${p.id}`,
-          group: 'SKU',
+          group: tr(locale, 'grpSku'),
           title: p.title,
           meta: `${p.sku} · ${p.gsmOrMm} · ৳${p.priceBdt.toLocaleString()}`,
           action: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Products' } }),
@@ -85,7 +97,7 @@ export const CommandSearchModal: React.FC = () => {
       if (!q || o.orderNumber.toLowerCase().includes(q) || o.customerName.toLowerCase().includes(q)) {
         list.push({
           id: `ord-${o.id}`,
-          group: 'Order',
+          group: tr(locale, 'grpOrder'),
           title: `${o.orderNumber} · ${o.customerName}`,
           meta: `${o.channel} · ${o.totalDisplay} · ${o.fulfillmentStatus}`,
           action: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Orders' } }),
@@ -97,7 +109,7 @@ export const CommandSearchModal: React.FC = () => {
       if (!q || c.name.toLowerCase().includes(q) || (c.company || '').toLowerCase().includes(q)) {
         list.push({
           id: `cust-${c.id}`,
-          group: 'Buyer',
+          group: tr(locale, 'grpBuyer'),
           title: c.company ? `${c.company} (${c.name})` : c.name,
           meta: `${c.city}, ${c.country} · ${c.segment}`,
           action: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Customers' } }),
@@ -106,7 +118,7 @@ export const CommandSearchModal: React.FC = () => {
     });
 
     return list.slice(0, 14);
-  }, [query, catalog, state.products, state.orders, state.customers, dispatch]);
+  }, [query, catalog, state.products, state.orders, state.customers, dispatch, locale]);
 
   if (!state.commandOpen) return null;
 
@@ -126,7 +138,7 @@ export const CommandSearchModal: React.FC = () => {
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search SKUs, orders, buyers, sections, presets..."
+            placeholder={tr(locale, 'searchPlaceholder')}
             className="flex-1 bg-transparent text-sm text-white placeholder-zinc-500 outline-none"
           />
           <button
@@ -143,7 +155,7 @@ export const CommandSearchModal: React.FC = () => {
         <div className="max-h-96 overflow-y-auto divide-y divide-white/5">
           {results.length === 0 && (
             <div className="p-6 text-center text-xs text-zinc-500">
-              No matching records or section presets.
+              {tr(locale, 'commandEmpty')}
             </div>
           )}
           {results.map((item) => (
@@ -162,7 +174,7 @@ export const CommandSearchModal: React.FC = () => {
                   {item.group} · {item.meta}
                 </div>
               </div>
-              {item.group === 'Section Preset' ? (
+              {item.isSection ? (
                 <Plus className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
               ) : (
                 <ArrowRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
@@ -173,9 +185,9 @@ export const CommandSearchModal: React.FC = () => {
 
         <div className="px-4 py-2 bg-[#050507] border-t border-white/10 flex items-center justify-between text-[11px] font-mono text-zinc-500">
           <span className="flex items-center gap-1.5">
-            <Command className="w-3 h-3" /> Command Index
+            <Command className="w-3 h-3" /> {tr(locale, 'commandIndex')}
           </span>
-          <span>ESC to close</span>
+          <span>{tr(locale, 'escToClose')}</span>
         </div>
       </div>
     </div>

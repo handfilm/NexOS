@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Check, Code2, Copy, Download, Upload, X } from 'lucide-react';
+import { tr } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 
 export const JsonSchemaDrawer: React.FC = () => {
   const { state, dispatch, exportJsonString, importJsonString } = useBuilderStore();
+  const locale = state.locale;
   const [mode, setMode] = useState<'export' | 'import'>('export');
   const [importText, setImportText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -27,13 +29,21 @@ export const JsonSchemaDrawer: React.FC = () => {
     a.download = `handsandhead-${state.activeTemplateKey.toLowerCase()}-schema.json`;
     a.click();
     URL.revokeObjectURL(url);
-    dispatch({ type: 'SET_TOAST', payload: 'Downloaded JSON layout schema' });
+    dispatch({
+      type: 'SET_TOAST',
+      payload:
+        locale === 'bn'
+          ? 'JSON লেআউট স্কিমা ডাউনলোড হয়েছে'
+          : 'Downloaded JSON layout schema',
+    });
   };
 
   const handleImport = () => {
     const res = importJsonString(importText);
     if (!res.ok) {
-      setError(res.error || 'Invalid layout JSON');
+      setError(
+        res.error || (locale === 'bn' ? 'অবৈধ লেআউট JSON' : 'Invalid layout JSON')
+      );
       return;
     }
     setError(null);
@@ -53,7 +63,7 @@ export const JsonSchemaDrawer: React.FC = () => {
         <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Code2 className="w-4 h-4 text-[#facc15]" />
-            <span className="text-sm font-bold">JSON Layout Schema Inspector</span>
+            <span className="text-sm font-bold">{tr(locale, 'jsonDrawerTitle')}</span>
           </div>
           <button
             type="button"
@@ -75,7 +85,7 @@ export const JsonSchemaDrawer: React.FC = () => {
                 mode === 'export' ? 'bg-[#e11d48] text-white' : 'text-zinc-400'
               }`}
             >
-              Export JSON
+              {tr(locale, 'exportJsonTab')}
             </button>
             <button
               type="button"
@@ -84,7 +94,7 @@ export const JsonSchemaDrawer: React.FC = () => {
                 mode === 'import' ? 'bg-[#e11d48] text-white' : 'text-zinc-400'
               }`}
             >
-              Import JSON
+              {tr(locale, 'importJsonTab')}
             </button>
           </div>
 
@@ -96,7 +106,7 @@ export const JsonSchemaDrawer: React.FC = () => {
                 className="px-3 py-1.5 rounded bg-[#14141B] border border-white/15 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-[#10b981]" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? 'Copied' : 'Copy'}
+                {copied ? tr(locale, 'copiedBtn') : tr(locale, 'copyBtn')}
               </button>
               <button
                 type="button"
@@ -104,7 +114,7 @@ export const JsonSchemaDrawer: React.FC = () => {
                 className="px-3 py-1.5 rounded bg-[#facc15] text-[#050507] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                Download
+                {tr(locale, 'downloadBtn')}
               </button>
             </div>
           )}
@@ -120,7 +130,7 @@ export const JsonSchemaDrawer: React.FC = () => {
               <textarea
                 value={importText}
                 onChange={(e) => setImportText(e.target.value)}
-                placeholder="Paste exported HANDS & HEAD layout JSON schema..."
+                placeholder={tr(locale, 'pasteDrawerPlaceholder')}
                 className="flex-1 p-4 rounded-lg bg-[#050507] border border-white/15 font-mono text-[11px] text-zinc-200 outline-none resize-none"
               />
               {error && <div className="text-xs font-mono text-[#e11d48]">{error}</div>}
@@ -132,7 +142,7 @@ export const JsonSchemaDrawer: React.FC = () => {
                   className="px-4 py-2 rounded bg-[#e11d48] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  Load Template JSON
+                  {tr(locale, 'loadTemplateJsonBtn')}
                 </button>
               </div>
             </div>

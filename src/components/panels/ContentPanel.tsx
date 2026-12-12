@@ -1,21 +1,23 @@
 import React, { useState } from 'react';
 import { Maximize2, Play, Shuffle, X } from 'lucide-react';
+import { tr } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { MediaAssetItem } from '../../types/builder';
 import { getShellTokens } from '../layout/themeTokens';
 
 export const ContentPanel: React.FC = () => {
   const { state, dispatch } = useBuilderStore();
+  const locale = state.locale;
   const t = getShellTokens(state.osVisualMode);
   const [kindFilter, setKindFilter] = useState<'all' | MediaAssetItem['kind']>('all');
   const [inspectMedia, setInspectMedia] = useState<MediaAssetItem | null>(null);
 
   const kinds: { id: 'all' | MediaAssetItem['kind']; label: string }[] = [
-    { id: 'all', label: 'All Media' },
-    { id: 'reel', label: 'Cinema Reels' },
-    { id: 'editorial', label: 'Lookbooks' },
-    { id: 'product', label: 'Studio Products' },
-    { id: 'hardware', label: 'Hardware Plates' },
+    { id: 'all', label: tr(locale, 'mediaAll') },
+    { id: 'reel', label: tr(locale, 'mediaReels') },
+    { id: 'editorial', label: tr(locale, 'mediaLookbooks') },
+    { id: 'product', label: tr(locale, 'mediaProducts') },
+    { id: 'hardware', label: tr(locale, 'mediaHardware') },
   ];
 
   const filtered = state.mediaPool.filter((m) => kindFilter === 'all' || m.kind === kindFilter);
@@ -24,9 +26,9 @@ export const ContentPanel: React.FC = () => {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>Content</h1>
+          <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>{tr(locale, 'contentTitle')}</h1>
           <div className={`text-xs font-mono mt-0.5 ${t.textMuted}`}>
-            {filtered.length} studio assets · HANDFILM Reels, Lookbooks &amp; Metaobjects
+            {filtered.length} {tr(locale, 'contentSubtitle')}
           </div>
         </div>
 
@@ -36,7 +38,7 @@ export const ContentPanel: React.FC = () => {
           className={`px-3.5 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.primaryBtn}`}
         >
           <Shuffle className="w-3.5 h-3.5" />
-          Shuffle Storefront Media
+          {tr(locale, 'shuffleMediaBtn')}
         </button>
       </div>
 

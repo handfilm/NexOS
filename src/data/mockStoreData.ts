@@ -29,7 +29,7 @@ export const BRANCH_DEFINITIONS: BranchDefinition[] = [
   },
   {
     id: 'EU_WHOLESALE',
-    label: 'EU Wholesale',
+    label: 'EU Wholesale & Boutique',
     shortLabel: 'EU Wholesale',
     domain: 'eu.handsandhead.com',
     currency: 'EUR',
@@ -37,7 +37,7 @@ export const BRANCH_DEFINITIONS: BranchDefinition[] = [
   },
   {
     id: 'JP_EXPORT',
-    label: 'Japan Export',
+    label: 'Japan Export Capsule',
     shortLabel: 'Japan Export',
     domain: 'jp.handsandhead.com',
     currency: 'JPY',

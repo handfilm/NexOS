@@ -1,12 +1,12 @@
 import { MediaAssetItem, SectionInstance, SectionSlotMedia } from '../types/builder';
 
 /**
- * Dramatic Non-Repeating Media / Reel Shuffler Engine
- * Uses coprime/golden-ratio stride indexing and adjacency memory so
- * adjacent section slots and adjacent template sections never repeat lazily.
+ * Dramatic Non-Repeating Distant-Step Media / Reel Shuffler Engine
+ * Cycles through distant offsets (+1, +200, +30, +137, +89, +241) with
+ * adjacency memory so neighboring slots and adjacent sections never repeat lazily.
  */
 
-const GOLDEN_PRIME = 7;
+export const DISTANT_OFFSETS = [1, 200, 30, 137, 89, 241] as const;
 
 function positiveMod(n: number, m: number): number {
   if (m <= 0) return 0;
@@ -14,8 +14,8 @@ function positiveMod(n: number, m: number): number {
 }
 
 /**
- * Picks a sequence of non-repeating asset IDs using a stepped stride through the pool,
- * avoiding any IDs present in `forbiddenIds`.
+ * Picks a sequence of non-repeating asset IDs stepping across distant offsets
+ * (+1, +200, +30, +137, +89, +241), avoiding any IDs present in `forbiddenIds`.
  */
 export function pickDramaticMediaSequence(
   pool: MediaAssetItem[],
@@ -26,22 +26,22 @@ export function pickDramaticMediaSequence(
 ): string[] {
   if (pool.length === 0 || count <= 0) return [];
 
-  // Reorder pool gently so preferred kinds lead when available, while keeping full diversity
-  const orderedPool = preferredKinds && preferredKinds.length > 0
-    ? [
-        ...pool.filter((a) => preferredKinds.includes(a.kind)),
-        ...pool.filter((a) => !preferredKinds.includes(a.kind)),
-      ]
-    : [...pool];
+  const orderedPool =
+    preferredKinds && preferredKinds.length > 0
+      ? [
+          ...pool.filter((a) => preferredKinds.includes(a.kind)),
+          ...pool.filter((a) => !preferredKinds.includes(a.kind)),
+        ]
+      : [...pool];
 
   const len = orderedPool.length;
-  const stride = len > 3 ? (len % GOLDEN_PRIME === 0 ? 3 : GOLDEN_PRIME) : 1;
   const chosen: string[] = [];
   const usedLocal = new Set<string>(forbiddenIds);
 
   let cursor = positiveMod(seedOffset, len);
+  let offsetStep = 0;
   let attempts = 0;
-  const maxAttempts = len * 3;
+  const maxAttempts = len * 4;
 
   while (chosen.length < count && attempts < maxAttempts) {
     const candidate = orderedPool[cursor];
@@ -49,19 +49,23 @@ export function pickDramaticMediaSequence(
       chosen.push(candidate.id);
       usedLocal.add(candidate.id);
     }
-    cursor = positiveMod(cursor + stride, len);
+    const hop = DISTANT_OFFSETS[offsetStep % DISTANT_OFFSETS.length];
+    cursor = positiveMod(cursor + hop + (attempts % 2), len);
+    offsetStep += 1;
     attempts += 1;
   }
 
-  // Fallback if pool is smaller than requested count: cycle with stride ensuring no adjacent duplicate
-  let fallbackIdx = positiveMod(seedOffset + 1, len);
+  let fallbackIdx = positiveMod(seedOffset + DISTANT_OFFSETS[1], len);
+  let fallbackStep = 0;
   while (chosen.length < count) {
     const candidate = orderedPool[fallbackIdx];
     const lastChosen = chosen[chosen.length - 1];
     if (candidate && (candidate.id !== lastChosen || len === 1)) {
       chosen.push(candidate.id);
     }
-    fallbackIdx = positiveMod(fallbackIdx + stride, len);
+    const hop = DISTANT_OFFSETS[fallbackStep % DISTANT_OFFSETS.length];
+    fallbackIdx = positiveMod(fallbackIdx + hop + 1, len);
+    fallbackStep += 1;
   }
 
   return chosen;
@@ -95,8 +99,8 @@ export function shuffleSingleSectionMedia(
 }
 
 /**
- * Dramatically shuffles an entire template's sections using distant pool indices
- * so every section's primary frame and gallery strips are maximally distinct from its neighbors.
+ * Dramatically shuffles an entire template's sections using distant pool offsets
+ * (+1, +200, +30, +137, +89, +241) so every primary frame and gallery strip stays distinct.
  */
 export function shuffleTemplateSectionsDramatic(
   sections: SectionInstance[],
@@ -112,12 +116,12 @@ export function shuffleTemplateSectionsDramatic(
     const forbidden = new Set<string>();
     if (prevPrimaryId) forbidden.add(prevPrimaryId);
     if (prevSecondaryId) forbidden.add(prevSecondaryId);
-    // Also avoid keeping exact same primary if pool has >= 3 items
     if (pool.length >= 3 && sec.media.primaryId) {
       forbidden.add(sec.media.primaryId);
     }
 
-    const sectionSeed = iterationSeed * 11 + idx * 5 + 3;
+    const offset = DISTANT_OFFSETS[idx % DISTANT_OFFSETS.length];
+    const sectionSeed = iterationSeed * 13 + offset + idx * 5;
     const nextMedia = shuffleSingleSectionMedia(sec, pool, sectionSeed, forbidden);
 
     prevPrimaryId = nextMedia.primaryId;
@@ -131,7 +135,7 @@ export function shuffleTemplateSectionsDramatic(
 }
 
 /**
- * Cycles a single slot inside a section gallery without colliding with neighboring slots.
+ * Cycles a single slot inside a section gallery across distant offsets without colliding with neighbors.
  */
 export function cycleSectionGallerySlot(
   section: SectionInstance,
@@ -148,9 +152,11 @@ export function cycleSectionGallerySlot(
     ...(slotIndex >= 0 && slotIndex < gallery.length - 1 ? [gallery[slotIndex + 1]] : []),
   ]);
 
-  let nextAsset = pool[positiveMod(currentPoolIdx + 3, pool.length)];
-  for (let step = 1; step <= pool.length; step++) {
-    const candidate = pool[positiveMod(currentPoolIdx + step * 3, pool.length)];
+  const primaryJump = DISTANT_OFFSETS[Math.abs(slotIndex + 1) % DISTANT_OFFSETS.length];
+  let nextAsset = pool[positiveMod(currentPoolIdx + primaryJump, pool.length)];
+  for (let step = 0; step < pool.length; step++) {
+    const hop = DISTANT_OFFSETS[(Math.abs(slotIndex) + step) % DISTANT_OFFSETS.length];
+    const candidate = pool[positiveMod(currentPoolIdx + hop + step, pool.length)];
     if (!neighborIds.has(candidate.id)) {
       nextAsset = candidate;
       break;

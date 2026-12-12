@@ -11,6 +11,14 @@ import {
   X,
 } from 'lucide-react';
 import { SECTION_CATEGORIES, createSectionInstance } from '../../data/sectionsCatalog';
+import {
+  tr,
+  trCategory,
+  trDensity,
+  trMotion,
+  trSectionName,
+  trTemplateKey,
+} from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import {
   LayoutDensity,
@@ -28,6 +36,7 @@ const TARGET_TEMPLATES: TemplatePageKey[] = ['Home', 'Collection', 'Product', 'S
 
 export const SectionMarketplaceView: React.FC = () => {
   const { state, dispatch, catalog, resolveMedia } = useBuilderStore();
+  const locale = state.locale;
   const t = getShellTokens(state.osVisualMode);
 
   const [categoryFilter, setCategoryFilter] = useState<'all' | SectionCategory>('all');
@@ -66,10 +75,10 @@ export const SectionMarketplaceView: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>
-            Section Marketplace
+            {tr(locale, 'marketplaceTitle')}
           </h1>
           <div className={`text-xs font-mono mt-0.5 ${t.textMuted}`}>
-            {filtered.length} of {catalog.length} modular sections · Target: {state.activeTemplateKey}
+            {filtered.length} / {catalog.length} {tr(locale, 'modularSectionsOf')} {trTemplateKey(locale, state.activeTemplateKey)}
           </div>
         </div>
 
@@ -87,7 +96,7 @@ export const SectionMarketplaceView: React.FC = () => {
                     : `${t.textSecondary} ${t.rowHover}`
                 }`}
               >
-                {tpl}
+                {trTemplateKey(locale, tpl)}
               </button>
             ))}
           </div>
@@ -95,8 +104,8 @@ export const SectionMarketplaceView: React.FC = () => {
           <button
             type="button"
             onClick={() => setPreviewSeed((s) => s + 1)}
-            title="Shuffle marketplace previews"
-            aria-label="Shuffle marketplace previews"
+            title={tr(locale, 'dramaticShuffleTitle')}
+            aria-label={tr(locale, 'dramaticShuffleTitle')}
             className={`w-9 h-9 rounded-md border flex items-center justify-center cursor-pointer ${t.secondaryBtn}`}
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -110,7 +119,7 @@ export const SectionMarketplaceView: React.FC = () => {
             className={`px-3.5 h-9 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.primaryBtn}`}
           >
             <Maximize2 className="w-3.5 h-3.5" />
-            Open Builder ({state.templates[state.activeTemplateKey].length})
+            {tr(locale, 'openBuilderCount')} ({state.templates[state.activeTemplateKey].length})
           </button>
         </div>
       </div>
@@ -130,7 +139,7 @@ export const SectionMarketplaceView: React.FC = () => {
                     : `${t.textSecondary} ${t.rowHover}`
                 }`}
               >
-                {cat.label}
+                {trCategory(locale, cat.id, cat.label)}
               </button>
             ))}
           </div>
@@ -141,7 +150,7 @@ export const SectionMarketplaceView: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search sections..."
+              placeholder={tr(locale, 'searchSectionsPlaceholder')}
               className="bg-transparent text-xs outline-none w-36"
             />
           </div>
@@ -149,7 +158,7 @@ export const SectionMarketplaceView: React.FC = () => {
 
         <div className={`pt-2.5 border-t ${t.border} flex flex-wrap items-center justify-between gap-3 text-xs`}>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`text-[11px] font-mono mr-1 ${t.textMuted}`}>Density:</span>
+            <span className={`text-[11px] font-mono mr-1 ${t.textMuted}`}>{tr(locale, 'densityLabel')}</span>
             {DENSITIES.map((d) => (
               <button
                 key={d}
@@ -161,13 +170,13 @@ export const SectionMarketplaceView: React.FC = () => {
                     : `${t.textSecondary} ${t.rowHover}`
                 }`}
               >
-                {d}
+                {trDensity(locale, d)}
               </button>
             ))}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`text-[11px] font-mono mr-1 ${t.textMuted}`}>Motion:</span>
+            <span className={`text-[11px] font-mono mr-1 ${t.textMuted}`}>{tr(locale, 'motionLabel')}</span>
             {MOTIONS.map((m) => (
               <button
                 key={m}
@@ -179,7 +188,7 @@ export const SectionMarketplaceView: React.FC = () => {
                     : `${t.textSecondary} ${t.rowHover}`
                 }`}
               >
-                {m}
+                {trMotion(locale, m)}
               </button>
             ))}
           </div>
@@ -189,7 +198,7 @@ export const SectionMarketplaceView: React.FC = () => {
       {/* Envato-Grade Section Tile Grid */}
       {filtered.length === 0 ? (
         <div className={`p-10 rounded-lg border ${t.border} ${t.surfaceBg} text-center space-y-2`}>
-          <div className={`text-sm font-semibold ${t.textPrimary}`}>No sections match filters</div>
+          <div className={`text-sm font-semibold ${t.textPrimary}`}>{tr(locale, 'noSectionsMatch')}</div>
           <button
             type="button"
             onClick={() => {
@@ -200,7 +209,7 @@ export const SectionMarketplaceView: React.FC = () => {
             }}
             className={`px-3 py-1.5 rounded text-xs font-semibold cursor-pointer ${t.secondaryBtn}`}
           >
-            Reset Filters
+            {tr(locale, 'resetFiltersBtn')}
           </button>
         </div>
       ) : (
@@ -275,13 +284,13 @@ export const SectionMarketplaceView: React.FC = () => {
                   <div className="absolute bottom-2.5 left-3 right-3 flex items-end justify-between gap-2 text-white">
                     <div className="min-w-0">
                       <div className="text-[10px] font-mono text-zinc-300">
-                        {def.categoryLabel}
+                        {trCategory(locale, def.category, def.categoryLabel)}
                       </div>
-                      <h3 className="text-sm font-bold truncate">{def.name}</h3>
+                      <h3 className="text-sm font-bold truncate">{trSectionName(locale, def.type, def.name)}</h3>
                     </div>
                     {activeCountInTarget > 0 && (
                       <span className="text-[10px] font-mono text-[#10b981] shrink-0">
-                        ×{activeCountInTarget} active
+                        ×{activeCountInTarget} {tr(locale, 'activeTimes')}
                       </span>
                     )}
                   </div>
@@ -290,15 +299,15 @@ export const SectionMarketplaceView: React.FC = () => {
                 {/* Compact Spec Bar */}
                 <div className="p-3.5 flex items-center justify-between gap-2">
                   <div className={`text-[11px] font-mono truncate ${t.textMuted}`}>
-                    {def.defaultDensity} · {def.defaultMotion} · {def.slotsCount} slots
+                    {trDensity(locale, def.defaultDensity)} · {trMotion(locale, def.defaultMotion)} · {def.slotsCount} {tr(locale, 'slotsLabel')}
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() => setModalDef(def)}
-                      title="Inspect section"
-                      aria-label="Inspect section"
+                      title={trSectionName(locale, def.type, def.name)}
+                      aria-label={trSectionName(locale, def.type, def.name)}
                       className={`w-7 h-7 rounded border ${t.border} flex items-center justify-center ${t.textSecondary} hover:text-[#facc15] cursor-pointer`}
                     >
                       <Layers className="w-3.5 h-3.5" />
@@ -306,7 +315,7 @@ export const SectionMarketplaceView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => dispatch({ type: 'ADD_SECTION', payload: { def } })}
-                      title={`Add to ${state.activeTemplateKey}`}
+                      title={`${tr(locale, 'addToBtn')} ${trTemplateKey(locale, state.activeTemplateKey)}`}
                       aria-label="Add section"
                       className="w-7 h-7 rounded bg-[#e11d48] text-white flex items-center justify-center cursor-pointer hover:scale-105 transition-transform"
                     >
@@ -334,10 +343,10 @@ export const SectionMarketplaceView: React.FC = () => {
               <div>
                 <div className="text-sm font-bold flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[#facc15]" />
-                  {modalDef.name}
+                  {trSectionName(locale, modalDef.type, modalDef.name)}
                 </div>
                 <div className="text-[11px] font-mono text-zinc-400">
-                  {modalDef.categoryLabel} · {modalDef.defaultDensity} · {modalDef.defaultMotion}
+                  {trCategory(locale, modalDef.category, modalDef.categoryLabel)} · {trDensity(locale, modalDef.defaultDensity)} · {trMotion(locale, modalDef.defaultMotion)}
                 </div>
               </div>
 
@@ -345,8 +354,8 @@ export const SectionMarketplaceView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setPreviewSeed((s) => s + 1)}
-                  title="Shuffle preview frames"
-                  aria-label="Shuffle preview frames"
+                  title={tr(locale, 'dramaticShuffleTitle')}
+                  aria-label={tr(locale, 'dramaticShuffleTitle')}
                   className="w-8 h-8 rounded bg-[#14141B] border border-white/15 text-[#facc15] flex items-center justify-center cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -364,7 +373,7 @@ export const SectionMarketplaceView: React.FC = () => {
                   className="px-3.5 py-1.5 rounded bg-[#e11d48] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Add to {state.activeTemplateKey}
+                  {tr(locale, 'addToBtn')} {trTemplateKey(locale, state.activeTemplateKey)}
                 </button>
                 <button
                   type="button"

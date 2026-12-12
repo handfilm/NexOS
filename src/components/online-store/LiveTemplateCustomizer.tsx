@@ -18,7 +18,17 @@ import {
   Trash2,
   Undo2,
   X,
+  Zap,
 } from 'lucide-react';
+import {
+  tr,
+  trAccentTone,
+  trDensity,
+  trMotion,
+  trSectionName,
+  trTemplateKey,
+  trViewport,
+} from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import {
   LayoutDensity,
@@ -27,7 +37,6 @@ import {
   TemplatePageKey,
   ViewportMode,
 } from '../../types/builder';
-import { getShellTokens } from '../layout/themeTokens';
 import { SectionRenderer } from './SectionRenderer';
 
 const TEMPLATE_KEYS: TemplatePageKey[] = ['Home', 'Collection', 'Product', 'Story'];
@@ -39,7 +48,7 @@ const VIEWPORTS: { id: ViewportMode; icon: React.ReactNode }[] = [
 
 export const LiveTemplateCustomizer: React.FC = () => {
   const { state, dispatch, catalog, resolveMedia } = useBuilderStore();
-  const t = getShellTokens(state.osVisualMode);
+  const locale = state.locale;
 
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
@@ -66,8 +75,8 @@ export const LiveTemplateCustomizer: React.FC = () => {
           <button
             type="button"
             onClick={() => dispatch({ type: 'SET_ONLINE_STORE_SUBVIEW', payload: 'Section Library' })}
-            title="Back to Section Library"
-            aria-label="Back to Section Library"
+            title={tr(locale, 'backToLibrary')}
+            aria-label={tr(locale, 'backToLibrary')}
             className="w-8 h-8 rounded bg-[#14141B] border border-white/10 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -85,7 +94,7 @@ export const LiveTemplateCustomizer: React.FC = () => {
                     : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                {key}
+                {trTemplateKey(locale, key)}
               </button>
             ))}
           </div>
@@ -98,8 +107,8 @@ export const LiveTemplateCustomizer: React.FC = () => {
               key={vp.id}
               type="button"
               onClick={() => dispatch({ type: 'SET_VIEWPORT', payload: vp.id })}
-              title={vp.id}
-              aria-label={`${vp.id} viewport`}
+              title={trViewport(locale, vp.id)}
+              aria-label={`${trViewport(locale, vp.id)}`}
               className={`px-2.5 py-1 rounded text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                 state.viewport === vp.id
                   ? 'bg-white text-[#050507]'
@@ -107,7 +116,7 @@ export const LiveTemplateCustomizer: React.FC = () => {
               }`}
             >
               {vp.icon}
-              <span className="hidden sm:inline">{vp.id}</span>
+              <span className="hidden sm:inline">{trViewport(locale, vp.id)}</span>
             </button>
           ))}
         </div>
@@ -138,18 +147,32 @@ export const LiveTemplateCustomizer: React.FC = () => {
           <button
             type="button"
             onClick={() => dispatch({ type: 'SHUFFLE_TEMPLATE_DRAMATIC' })}
-            title="Dramatic Non-Repeating Media Shuffle"
+            title={tr(locale, 'dramaticShuffleTitle')}
             className="px-3 h-8 rounded bg-[#facc15] text-[#050507] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90"
           >
             <Shuffle className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Shuffle</span>
+            <span className="hidden md:inline">{tr(locale, 'shuffleBtn')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'TOGGLE_SWARM_DOCK' })}
+            title={tr(locale, 'swarmDockToggleTitle')}
+            aria-label={tr(locale, 'swarmDockToggleTitle')}
+            className={`w-8 h-8 rounded border flex items-center justify-center cursor-pointer ${
+              state.swarmDockOpen || state.swarm.running
+                ? 'bg-[#e11d48] border-[#e11d48] text-white'
+                : 'bg-[#14141B] border-white/15 text-[#facc15] hover:border-[#facc15]/50'
+            }`}
+          >
+            <Zap className="w-3.5 h-3.5" />
           </button>
 
           <button
             type="button"
             onClick={() => dispatch({ type: 'SET_JSON_DRAWER_OPEN', payload: true })}
-            title="JSON Schema Export / Import"
-            aria-label="JSON Schema"
+            title={tr(locale, 'jsonSchemaTitle')}
+            aria-label={tr(locale, 'jsonSchemaTitle')}
             className="w-8 h-8 rounded bg-[#14141B] border border-white/15 text-zinc-200 hover:text-white flex items-center justify-center cursor-pointer"
           >
             <Code2 className="w-3.5 h-3.5" />
@@ -163,7 +186,7 @@ export const LiveTemplateCustomizer: React.FC = () => {
         <aside className="w-64 shrink-0 bg-[#0C0C10] border-r border-white/10 flex flex-col">
           <div className="p-3 border-b border-white/10 flex items-center justify-between">
             <span className="text-[11px] font-mono text-zinc-400 uppercase">
-              {state.activeTemplateKey} ({activeSections.length})
+              {trTemplateKey(locale, state.activeTemplateKey)} ({activeSections.length})
             </span>
             <button
               type="button"
@@ -189,7 +212,7 @@ export const LiveTemplateCustomizer: React.FC = () => {
                   }}
                   className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[#14141B] flex items-center justify-between gap-2 cursor-pointer"
                 >
-                  <span className="truncate text-zinc-200">{def.name}</span>
+                  <span className="truncate text-zinc-200">{trSectionName(locale, def.type, def.name)}</span>
                   <Plus className="w-3 h-3 text-[#facc15] shrink-0" />
                 </button>
               ))}
@@ -225,7 +248,7 @@ export const LiveTemplateCustomizer: React.FC = () => {
                   <div className="flex items-center gap-1.5 min-w-0">
                     <GripVertical className="w-3 h-3 text-zinc-600 shrink-0" />
                     <span className={`truncate ${!sec.visible ? 'opacity-40 line-through' : ''}`}>
-                      {sec.name}
+                      {trSectionName(locale, sec.type, sec.name)}
                     </span>
                   </div>
 
@@ -281,21 +304,21 @@ export const LiveTemplateCustomizer: React.FC = () => {
           >
             {/* Preview Top Chrome */}
             <div className="px-4 py-2 bg-[#0C0C10] border-b border-white/10 flex items-center justify-between text-[11px] font-mono text-zinc-400">
-              <span>HANDS &amp; HEAD · {state.activeTemplateKey}</span>
-              <span>{state.viewport} · {state.activeBranch}</span>
+              <span>HANDS &amp; HEAD · {trTemplateKey(locale, state.activeTemplateKey)}</span>
+              <span>{trViewport(locale, state.viewport)} · {state.activeBranch}</span>
             </div>
 
             {activeSections.filter((s) => s.visible).length === 0 ? (
               <div className="p-16 text-center space-y-3">
                 <div className="text-sm font-semibold text-zinc-300">
-                  No visible sections on {state.activeTemplateKey}
+                  {tr(locale, 'noVisibleSections')} {trTemplateKey(locale, state.activeTemplateKey)}
                 </div>
                 <button
                   type="button"
                   onClick={() => setAddDrawerOpen(true)}
                   className="px-3.5 py-2 rounded bg-[#e11d48] text-white text-xs font-bold cursor-pointer"
                 >
-                  + Add First Section
+                  {tr(locale, 'addFirstSectionBtn')}
                 </button>
               </div>
             ) : (
@@ -321,7 +344,7 @@ export const LiveTemplateCustomizer: React.FC = () => {
         {/* Right: Section Inspector */}
         <aside className="hidden lg:flex w-72 shrink-0 bg-[#0C0C10] border-l border-white/10 flex-col overflow-y-auto">
           {!selectedSection ? (
-            <div className="p-5 text-xs text-zinc-500">Select a section to configure properties.</div>
+            <div className="p-5 text-xs text-zinc-500">{tr(locale, 'selectToConfig')}</div>
           ) : (
             <div className="p-4 space-y-5 text-xs">
               <div className="flex items-start justify-between gap-2 pb-3 border-b border-white/10">
@@ -329,7 +352,9 @@ export const LiveTemplateCustomizer: React.FC = () => {
                   <div className="text-[10px] font-mono text-[#facc15] uppercase">
                     {selectedSection.type}
                   </div>
-                  <div className="text-sm font-bold truncate mt-0.5">{selectedSection.name}</div>
+                  <div className="text-sm font-bold truncate mt-0.5">
+                    {trSectionName(locale, selectedSection.type, selectedSection.name)}
+                  </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <button
@@ -360,7 +385,7 @@ export const LiveTemplateCustomizer: React.FC = () => {
               {/* Copy Fields */}
               <div className="space-y-3">
                 <div>
-                  <label className="block font-mono text-[10px] text-zinc-400 mb-1">Eyebrow</label>
+                  <label className="block font-mono text-[10px] text-zinc-400 mb-1">{tr(locale, 'eyebrowField')}</label>
                   <input
                     type="text"
                     value={selectedSection.props.eyebrow}
@@ -374,7 +399,7 @@ export const LiveTemplateCustomizer: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-mono text-[10px] text-zinc-400 mb-1">Heading</label>
+                  <label className="block font-mono text-[10px] text-zinc-400 mb-1">{tr(locale, 'headingField')}</label>
                   <input
                     type="text"
                     value={selectedSection.props.heading}
@@ -388,7 +413,7 @@ export const LiveTemplateCustomizer: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-mono text-[10px] text-zinc-400 mb-1">Subheading</label>
+                  <label className="block font-mono text-[10px] text-zinc-400 mb-1">{tr(locale, 'subheadingField')}</label>
                   <textarea
                     rows={2}
                     value={selectedSection.props.subheading}
@@ -402,7 +427,7 @@ export const LiveTemplateCustomizer: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-mono text-[10px] text-zinc-400 mb-1">Action Label</label>
+                  <label className="block font-mono text-[10px] text-zinc-400 mb-1">{tr(locale, 'actionLabelField')}</label>
                   <input
                     type="text"
                     value={selectedSection.props.ctaLabel}
@@ -420,7 +445,7 @@ export const LiveTemplateCustomizer: React.FC = () => {
               {/* Density & Motion */}
               <div className="space-y-3 pt-2 border-t border-white/10">
                 <div>
-                  <label className="block font-mono text-[10px] text-zinc-400 mb-1">Layout Density</label>
+                  <label className="block font-mono text-[10px] text-zinc-400 mb-1">{tr(locale, 'layoutDensityField')}</label>
                   <div className="grid grid-cols-3 gap-1">
                     {(['Compact', 'Balanced', 'Expansive'] as LayoutDensity[]).map((d) => (
                       <button
@@ -438,14 +463,14 @@ export const LiveTemplateCustomizer: React.FC = () => {
                             : 'bg-[#14141B] text-zinc-400'
                         }`}
                       >
-                        {d}
+                        {trDensity(locale, d)}
                       </button>
                     ))}
                   </div>
                 </div>
 
                 <div>
-                  <label className="block font-mono text-[10px] text-zinc-400 mb-1">Motion Preset</label>
+                  <label className="block font-mono text-[10px] text-zinc-400 mb-1">{tr(locale, 'motionPresetField')}</label>
                   <select
                     value={selectedSection.motionPreset}
                     onChange={(e) =>
@@ -459,14 +484,14 @@ export const LiveTemplateCustomizer: React.FC = () => {
                     }
                     className="w-full h-8 px-2.5 rounded bg-[#14141B] border border-white/15 text-xs text-white"
                   >
-                    <option value="Crisp Static">Crisp Static</option>
-                    <option value="Subtle Glide">Subtle Glide</option>
-                    <option value="Cinema Reel">Cinema Reel</option>
+                    <option value="Crisp Static">{trMotion(locale, 'Crisp Static')}</option>
+                    <option value="Subtle Glide">{trMotion(locale, 'Subtle Glide')}</option>
+                    <option value="Cinema Reel">{trMotion(locale, 'Cinema Reel')}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-mono text-[10px] text-zinc-400 mb-1">Accent Tone</label>
+                  <label className="block font-mono text-[10px] text-zinc-400 mb-1">{tr(locale, 'accentToneField')}</label>
                   <div className="grid grid-cols-4 gap-1">
                     {(['crimson', 'gold', 'obsidian', 'chalk'] as SectionPropsData['accentTone'][]).map(
                       (tone) => (
@@ -485,7 +510,7 @@ export const LiveTemplateCustomizer: React.FC = () => {
                               : 'border-white/10 bg-[#050507] text-zinc-400'
                           }`}
                         >
-                          {tone}
+                          {trAccentTone(locale, tone)}
                         </button>
                       )
                     )}
@@ -496,16 +521,16 @@ export const LiveTemplateCustomizer: React.FC = () => {
               {/* Media Slots with Non-Repeating Shuffler */}
               <div className="space-y-2.5 pt-2 border-t border-white/10">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] text-zinc-400 uppercase">Media Slots</span>
+                  <span className="font-mono text-[10px] text-zinc-400 uppercase">{tr(locale, 'mediaSlotsField')}</span>
                   <button
                     type="button"
                     onClick={() =>
                       dispatch({ type: 'SHUFFLE_SECTION_MEDIA', payload: selectedSection.id })
                     }
-                    title="Shuffle all slots in this section"
+                    title={tr(locale, 'dramaticShuffleTitle')}
                     className="text-[11px] font-mono text-[#facc15] inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <RefreshCw className="w-3 h-3" /> Shuffle
+                    <RefreshCw className="w-3 h-3" /> {tr(locale, 'shuffleBtn')}
                   </button>
                 </div>
 

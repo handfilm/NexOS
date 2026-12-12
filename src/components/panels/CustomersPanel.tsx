@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
+import { tr, trSegment } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { getShellTokens } from '../layout/themeTokens';
 
 export const CustomersPanel: React.FC = () => {
   const { state } = useBuilderStore();
+  const locale = state.locale;
   const t = getShellTokens(state.osVisualMode);
   const [segment, setSegment] = useState<string>('All');
   const [query, setQuery] = useState('');
@@ -32,9 +34,9 @@ export const CustomersPanel: React.FC = () => {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>Customers</h1>
+          <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>{tr(locale, 'customersTitle')}</h1>
           <div className={`text-xs font-mono mt-0.5 ${t.textMuted}`}>
-            {filtered.length} accounts · D2C Patrons &amp; B2B Export Buyers
+            {filtered.length} {tr(locale, 'customersSubtitle')}
           </div>
         </div>
 
@@ -44,7 +46,7 @@ export const CustomersPanel: React.FC = () => {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search buyer or city..."
+            placeholder={tr(locale, 'searchBuyerPlaceholder')}
             className="bg-transparent text-xs outline-none w-44"
           />
         </div>
@@ -62,7 +64,7 @@ export const CustomersPanel: React.FC = () => {
                 : `${t.surfaceBg} border ${t.border} ${t.textSecondary}`
             }`}
           >
-            {seg}
+            {trSegment(locale, seg)}
           </button>
         ))}
       </div>
@@ -72,12 +74,12 @@ export const CustomersPanel: React.FC = () => {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className={`border-b ${t.border} text-[11px] font-mono ${t.textMuted}`}>
-                <th className="py-2.5 px-4">Account</th>
-                <th className="py-2.5 px-3">Segment</th>
-                <th className="py-2.5 px-3">Location</th>
-                <th className="py-2.5 px-3 text-right">Orders</th>
-                <th className="py-2.5 px-3 text-right">Lifetime Volume</th>
-                <th className="py-2.5 px-4 text-right">Last Active</th>
+                <th className="py-2.5 px-4">{tr(locale, 'thAccount')}</th>
+                <th className="py-2.5 px-3">{tr(locale, 'thSegment')}</th>
+                <th className="py-2.5 px-3">{tr(locale, 'thLocation')}</th>
+                <th className="py-2.5 px-3 text-right">{tr(locale, 'thOrdersCount')}</th>
+                <th className="py-2.5 px-3 text-right">{tr(locale, 'thLifetimeVol')}</th>
+                <th className="py-2.5 px-4 text-right">{tr(locale, 'thLastActive')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5 text-xs">
@@ -87,7 +89,7 @@ export const CustomersPanel: React.FC = () => {
                     <div className={`font-semibold ${t.textPrimary}`}>{c.company || c.name}</div>
                     {c.company && <div className={`text-[11px] ${t.textMuted}`}>{c.name}</div>}
                   </td>
-                  <td className="py-3 px-3 font-mono text-[#facc15]">{c.segment}</td>
+                  <td className="py-3 px-3 font-mono text-[#facc15]">{trSegment(locale, c.segment)}</td>
                   <td className={`py-3 px-3 ${t.textSecondary}`}>
                     {c.city}, {c.country}
                   </td>

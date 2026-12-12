@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
+import { tr } from '../i18n/translations';
 import { BuilderStoreProvider, useBuilderStore } from '../store/builderStore';
 import { CommandSearchModal } from './layout/CommandSearchModal';
 import { PrimaryNavRail } from './layout/PrimaryNavRail';
 import { TopUtilityBar } from './layout/TopUtilityBar';
 import { getShellTokens } from './layout/themeTokens';
+import { AiSwarmDeck } from './online-store/AiSwarmDeck';
 import { JsonSchemaDrawer } from './online-store/JsonSchemaDrawer';
 import { OnlineStoreHub } from './online-store/OnlineStoreHub';
 import { AnalyticsPanel } from './panels/AnalyticsPanel';
@@ -80,6 +82,15 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
             {renderPanel()}
           </div>
         </main>
+
+        {state.swarmDockOpen && (
+          <aside className="fixed inset-y-14 right-0 w-full max-w-[420px] xl:static xl:w-[420px] shrink-0 border-l border-white/10 bg-[#050507] z-30 shadow-2xl xl:shadow-none overflow-hidden">
+            <AiSwarmDeck
+              variant="dock"
+              onCloseDock={() => dispatch({ type: 'SET_SWARM_DOCK_OPEN', payload: false })}
+            />
+          </aside>
+        )}
       </div>
 
       {/* Subtle Legacy Bridge Trigger only when Classic OS fallback is passed */}
@@ -91,7 +102,7 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
             title="Switch to Classic Nexus Shell"
             className={`px-2.5 py-1 rounded text-[10px] font-mono border ${t.border} ${t.surfaceBg} ${t.textMuted} hover:text-[#facc15] cursor-pointer`}
           >
-            Classic Terminal
+            {tr(state.locale, 'classicTerminal')}
           </button>
         </div>
       )}

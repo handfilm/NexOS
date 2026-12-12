@@ -8,12 +8,12 @@ import { MEDIA_POOL } from './mockStoreData';
 import { pickDramaticMediaSequence } from '../engine/shuffler';
 
 export const SECTION_CATEGORIES: { id: 'all' | SectionCategory; label: string; count: number }[] = [
-  { id: 'all', label: 'All Sections', count: 18 },
+  { id: 'all', label: 'All Sections', count: 19 },
   { id: 'cinema_hero', label: 'Cinema & Hero', count: 4 },
   { id: 'story_theater', label: 'Story & Vertical Theater', count: 4 },
   { id: 'commerce_merch', label: 'Commerce & Merchandising', count: 4 },
   { id: 'social_telemetry', label: 'Social Proof & Telemetry', count: 3 },
-  { id: 'conversion_utility', label: 'Conversion & Utility', count: 3 },
+  { id: 'conversion_utility', label: 'Conversion & Utility', count: 4 },
 ];
 
 export const SECTIONS_CATALOG: SectionDefinition[] = [
@@ -403,6 +403,27 @@ export const SECTIONS_CATALOG: SectionDefinition[] = [
       ctaLabel: 'Subscribe',
       accentTone: 'obsidian',
       badgeCode: 'FOOTER',
+    },
+  },
+  {
+    type: 'sellable_theme_pack_card',
+    name: 'Sellable Theme Pack Card',
+    category: 'conversion_utility',
+    categoryLabel: 'Conversion & Utility',
+    defaultDensity: 'Compact',
+    defaultMotion: 'Subtle Glide',
+    slotsCount: 3,
+    aspectHint: 'Commercial Pack',
+    specSummary: 'Exportable JSON theme bundle · Swarm workflow manifest · Commercial license',
+    version: '2.2',
+    defaultProps: {
+      eyebrow: 'ENVATO × SHOPIFY COMMERCIAL PACK',
+      heading: 'HANDFILM × RAWx Builder Kit',
+      subheading: '19 modular JSON blocks + 6-agent Swarm layout bundle ready for licensing.',
+      ctaLabel: 'Export Pack JSON',
+      secondaryCtaLabel: 'Preview Live Schema',
+      accentTone: 'gold',
+      badgeCode: 'PACK $149',
     },
   },
 ];

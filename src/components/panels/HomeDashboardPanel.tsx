@@ -9,12 +9,15 @@ import {
   ShoppingBag,
   Shuffle,
   Sparkles,
+  Zap,
 } from 'lucide-react';
+import { tr, trCategory, trDensity, trOrderStatus, trSectionName } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { getShellTokens } from '../layout/themeTokens';
 
 export const HomeDashboardPanel: React.FC = () => {
   const { state, dispatch, catalog, resolveMedia } = useBuilderStore();
+  const locale = state.locale;
   const t = getShellTokens(state.osVisualMode);
 
   const scopedOrders = useMemo(
@@ -44,21 +47,32 @@ export const HomeDashboardPanel: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>
-            Command Overview
+            {tr(locale, 'commandOverview')}
           </h1>
           <div className={`text-xs font-mono mt-0.5 ${t.textMuted}`}>
-            {state.settings.primaryDomain} · {state.activeBranch} · {homeSections.length} Active Home Sections
+            {state.settings.primaryDomain} · {state.activeBranch} · {homeSections.length} {tr(locale, 'activeHomeSections')}
           </div>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
+            onClick={() =>
+              dispatch({ type: 'SET_NAV', payload: { nav: 'Online Store', subView: 'AI Swarm' } })
+            }
+            title={tr(locale, 'swarmDeckTitle')}
+            className={`px-3 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${t.secondaryBtn}`}
+          >
+            <Zap className="w-3.5 h-3.5 text-[#facc15]" />
+            <span>{tr(locale, 'swarmDeckTitle')}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => dispatch({ type: 'SET_SHELL_MODE', payload: 'Section Marketplace' })}
             className={`px-3.5 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${t.secondaryBtn}`}
           >
             <Layers className="w-3.5 h-3.5 text-[#facc15]" />
-            Section Marketplace
+            {tr(locale, 'sectionMarketplaceBtn')}
           </button>
           <button
             type="button"
@@ -66,7 +80,7 @@ export const HomeDashboardPanel: React.FC = () => {
             className={`px-3.5 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${t.primaryBtn}`}
           >
             <Maximize2 className="w-3.5 h-3.5" />
-            Live Customizer
+            {tr(locale, 'liveCustomizerBtn')}
           </button>
         </div>
       </div>
@@ -74,42 +88,42 @@ export const HomeDashboardPanel: React.FC = () => {
       {/* KPI Pulse */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className={`p-4 rounded-lg border ${t.border} ${t.surfaceBg}`}>
-          <div className={`text-[11px] font-mono ${t.textMuted}`}>Gross Pipeline</div>
+          <div className={`text-[11px] font-mono ${t.textMuted}`}>{tr(locale, 'grossPipeline')}</div>
           <div className={`text-2xl font-bold tabular-nums mt-1 ${t.textPrimary}`}>
             ৳{grossRevenue.toLocaleString()}
           </div>
           <div className="text-[11px] font-mono text-[#10b981] mt-1">
-            +18.4% · {scopedOrders.length} active orders
+            +18.4% · {scopedOrders.length} {tr(locale, 'activeOrdersSuffix')}
           </div>
         </div>
 
         <div className={`p-4 rounded-lg border ${t.border} ${t.surfaceBg}`}>
-          <div className={`text-[11px] font-mono ${t.textMuted}`}>Fulfillment Queue</div>
+          <div className={`text-[11px] font-mono ${t.textMuted}`}>{tr(locale, 'fulfillmentQueue')}</div>
           <div className={`text-2xl font-bold tabular-nums mt-1 ${t.textPrimary}`}>
             {unfulfilled.length}
           </div>
           <div className="text-[11px] font-mono text-[#facc15] mt-1">
-            Awaiting Dhaka / EU dispatch
+            {tr(locale, 'awaitingDispatch')}
           </div>
         </div>
 
         <div className={`p-4 rounded-lg border ${t.border} ${t.surfaceBg}`}>
-          <div className={`text-[11px] font-mono ${t.textMuted}`}>Conversion Rate</div>
+          <div className={`text-[11px] font-mono ${t.textMuted}`}>{tr(locale, 'conversionRate')}</div>
           <div className={`text-2xl font-bold tabular-nums mt-1 ${t.textPrimary}`}>
             {state.analytics.conversionRatePct}%
           </div>
           <div className={`text-[11px] font-mono mt-1 ${t.textSecondary}`}>
-            {state.analytics.sessions30d.toLocaleString()} sessions · 30d
+            {state.analytics.sessions30d.toLocaleString()} {tr(locale, 'sessions30dSuffix')}
           </div>
         </div>
 
         <div className={`p-4 rounded-lg border ${t.border} ${t.surfaceBg}`}>
-          <div className={`text-[11px] font-mono ${t.textMuted}`}>Low Stock Alerts</div>
+          <div className={`text-[11px] font-mono ${t.textMuted}`}>{tr(locale, 'lowStockAlerts')}</div>
           <div className={`text-2xl font-bold tabular-nums mt-1 ${lowStock.length > 0 ? 'text-[#e11d48]' : t.textPrimary}`}>
             {lowStock.length}
           </div>
           <div className={`text-[11px] font-mono mt-1 ${t.textSecondary}`}>
-            Threshold ≤ 20 units
+            {tr(locale, 'thresholdUnits')}
           </div>
         </div>
       </div>
@@ -121,13 +135,13 @@ export const HomeDashboardPanel: React.FC = () => {
           <div className={`px-4 py-3 border-b ${t.border} flex items-center justify-between`}>
             <div className="flex items-center gap-2">
               <ShoppingBag className="w-4 h-4 text-[#e11d48]" />
-              <span className={`text-xs font-bold ${t.textPrimary}`}>Order &amp; Fulfillment Snapshot</span>
+              <span className={`text-xs font-bold ${t.textPrimary}`}>{tr(locale, 'orderSnapshotTitle')}</span>
             </div>
             <button
               type="button"
               onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Orders' } })}
-              title="Open Orders"
-              aria-label="Open Orders"
+              title={tr(locale, 'ordersTitle')}
+              aria-label={tr(locale, 'ordersTitle')}
               className={`p-1.5 rounded ${t.rowHover} ${t.textSecondary} cursor-pointer`}
             >
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -150,7 +164,7 @@ export const HomeDashboardPanel: React.FC = () => {
                     </span>
                   </div>
                   <div className={`text-[11px] font-mono mt-0.5 ${t.textMuted} truncate`}>
-                    {ord.channel} · {ord.destination} · {ord.fulfillmentStatus}
+                    {ord.channel} · {ord.destination} · {trOrderStatus(locale, ord.fulfillmentStatus)}
                   </div>
                 </div>
 
@@ -169,7 +183,7 @@ export const HomeDashboardPanel: React.FC = () => {
                         },
                       })
                     }
-                    title={ord.fulfillmentStatus === 'Fulfilled' ? 'Mark In Transit' : 'Mark Fulfilled'}
+                    title={trOrderStatus(locale, ord.fulfillmentStatus === 'Fulfilled' ? 'In Transit' : 'Fulfilled')}
                     aria-label="Toggle fulfillment"
                     className="opacity-70 group-hover:opacity-100 w-7 h-7 rounded border border-white/15 flex items-center justify-center text-[#facc15] hover:bg-[#e11d48] hover:text-white hover:border-[#e11d48] cursor-pointer transition-all"
                   >
@@ -186,14 +200,14 @@ export const HomeDashboardPanel: React.FC = () => {
           <div className={`px-4 py-3 border-b ${t.border} flex items-center justify-between`}>
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#facc15]" />
-              <span className={`text-xs font-bold ${t.textPrimary}`}>Quick Section Jumps</span>
+              <span className={`text-xs font-bold ${t.textPrimary}`}>{tr(locale, 'quickSectionJumps')}</span>
             </div>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'SHUFFLE_TEMPLATE_DRAMATIC' })}
-                title="Dramatic media shuffle"
-                aria-label="Dramatic media shuffle"
+                title={tr(locale, 'dramaticShuffleTitle')}
+                aria-label={tr(locale, 'dramaticShuffleTitle')}
                 className={`p-1.5 rounded ${t.rowHover} ${t.textSecondary} hover:text-[#facc15] cursor-pointer`}
               >
                 <Shuffle className="w-3.5 h-3.5" />
@@ -201,8 +215,8 @@ export const HomeDashboardPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'SET_SHELL_MODE', payload: 'Section Marketplace' })}
-                title="Browse all 18 sections"
-                aria-label="Browse all sections"
+                title={tr(locale, 'sectionMarketplaceBtn')}
+                aria-label={tr(locale, 'sectionMarketplaceBtn')}
                 className={`p-1.5 rounded ${t.rowHover} ${t.textSecondary} hover:text-[#e11d48] cursor-pointer`}
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -213,6 +227,7 @@ export const HomeDashboardPanel: React.FC = () => {
           <div className="p-3 space-y-2">
             {catalog.slice(0, 5).map((sec, idx) => {
               const media = resolveMedia(state.mediaPool[idx % state.mediaPool.length].id);
+              const secTitle = trSectionName(locale, sec.type, sec.name);
               return (
                 <div
                   key={sec.type}
@@ -221,14 +236,14 @@ export const HomeDashboardPanel: React.FC = () => {
                   <div className="flex items-center gap-3 min-w-0">
                     <img
                       src={media.url}
-                      alt={sec.name}
+                      alt={secTitle}
                       referrerPolicy="no-referrer"
                       className="w-12 h-9 rounded object-cover shrink-0 bg-black"
                     />
                     <div className="min-w-0">
-                      <div className={`text-xs font-semibold truncate ${t.textPrimary}`}>{sec.name}</div>
+                      <div className={`text-xs font-semibold truncate ${t.textPrimary}`}>{secTitle}</div>
                       <div className={`text-[11px] font-mono truncate ${t.textMuted}`}>
-                        {sec.categoryLabel} · {sec.defaultDensity}
+                        {trCategory(locale, sec.category, sec.categoryLabel)} · {trDensity(locale, sec.defaultDensity)}
                       </div>
                     </div>
                   </div>
@@ -240,8 +255,8 @@ export const HomeDashboardPanel: React.FC = () => {
                         dispatch({ type: 'ADD_SECTION', payload: { def: sec, targetTemplate: 'Home' } });
                         dispatch({ type: 'SET_SHELL_MODE', payload: 'Theme & Section Customizer' });
                       }}
-                      title={`Insert ${sec.name} and edit`}
-                      aria-label={`Insert ${sec.name}`}
+                      title={secTitle}
+                      aria-label={secTitle}
                       className="w-7 h-7 rounded bg-[#e11d48] text-white flex items-center justify-center cursor-pointer hover:scale-105 transition-transform"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -259,13 +274,13 @@ export const HomeDashboardPanel: React.FC = () => {
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <Package className="w-4 h-4 text-[#e11d48]" />
-            <span className={`text-xs font-bold ${t.textPrimary}`}>RAWx &amp; Leather Inventory Pulse</span>
+            <span className={`text-xs font-bold ${t.textPrimary}`}>{tr(locale, 'inventoryPulse')}</span>
           </div>
           <button
             type="button"
             onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Products' } })}
-            title="Open Products"
-            aria-label="Open Products"
+            title={tr(locale, 'productsTitle')}
+            aria-label={tr(locale, 'productsTitle')}
             className={`p-1.5 rounded ${t.rowHover} ${t.textSecondary} cursor-pointer`}
           >
             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -297,7 +312,7 @@ export const HomeDashboardPanel: React.FC = () => {
                   <div className="min-w-0">
                     <div className={`text-xs font-semibold truncate ${t.textPrimary}`}>{prod.title}</div>
                     <div className={`text-[11px] font-mono tabular-nums ${t.textMuted}`}>
-                      ৳{prod.priceBdt.toLocaleString()} · {prod.stock} units
+                      ৳{prod.priceBdt.toLocaleString()} · {prod.stock} {tr(locale, 'unitsLabel')}
                     </div>
                   </div>
                 </div>

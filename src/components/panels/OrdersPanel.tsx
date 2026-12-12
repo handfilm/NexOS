@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Filter, Play, Search, Truck } from 'lucide-react';
+import { Check, Eye, Filter, Play, Search, Truck, X } from 'lucide-react';
+import { tr, trChannel, trOrderStatus } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
-import { OrderExportChannel, OrderFulfillmentStatus } from '../../types/admin';
+import { AdminOrder, OrderExportChannel, OrderFulfillmentStatus } from '../../types/admin';
 import { getShellTokens } from '../layout/themeTokens';
 
 const STATUS_FILTERS: ('All' | OrderFulfillmentStatus)[] = [
@@ -22,10 +23,15 @@ const CHANNEL_FILTERS: ('All' | OrderExportChannel)[] = [
 
 export const OrdersPanel: React.FC = () => {
   const { state, dispatch } = useBuilderStore();
+  const locale = state.locale;
   const t = getShellTokens(state.osVisualMode);
   const [statusFilter, setStatusFilter] = useState<'All' | OrderFulfillmentStatus>('All');
   const [channelFilter, setChannelFilter] = useState<'All' | OrderExportChannel>('All');
   const [query, setQuery] = useState('');
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+
+  const selectedOrder: AdminOrder | null =
+    state.orders.find((o) => o.id === selectedOrderId) || null;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -57,9 +63,9 @@ export const OrdersPanel: React.FC = () => {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>Orders</h1>
+          <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>{tr(locale, 'ordersTitle')}</h1>
           <div className={`text-xs font-mono mt-0.5 ${t.textMuted}`}>
-            {filtered.length} records · D2C Dhaka COD &amp; B2B Export Queue
+            {filtered.length} {tr(locale, 'ordersSubtitle')}
           </div>
         </div>
 
@@ -70,7 +76,7 @@ export const OrdersPanel: React.FC = () => {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter order # or buyer..."
+              placeholder={tr(locale, 'filterOrdersPlaceholder')}
               className="bg-transparent text-xs outline-none w-44"
             />
           </div>
@@ -89,7 +95,7 @@ export const OrdersPanel: React.FC = () => {
                 statusFilter === st ? 'bg-[#e11d48] text-white' : `${t.textSecondary} ${t.rowHover}`
               }`}
             >
-              {st}
+              {trOrderStatus(locale, st)}
             </button>
           ))}
         </div>
@@ -105,7 +111,7 @@ export const OrdersPanel: React.FC = () => {
                 channelFilter === ch ? 'bg-[#facc15] text-[#050507] font-bold' : `${t.textMuted} ${t.rowHover}`
               }`}
             >
-              {ch}
+              {trChannel(locale, ch)}
             </button>
           ))}
         </div>
@@ -117,26 +123,30 @@ export const OrdersPanel: React.FC = () => {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className={`border-b ${t.border} text-[11px] font-mono ${t.textMuted}`}>
-                <th className="py-2.5 px-4">Order</th>
-                <th className="py-2.5 px-3">Buyer &amp; Destination</th>
-                <th className="py-2.5 px-3">Channel</th>
-                <th className="py-2.5 px-3">SKUs</th>
-                <th className="py-2.5 px-3">Payment</th>
-                <th className="py-2.5 px-3">Fulfillment</th>
-                <th className="py-2.5 px-3 text-right">Total</th>
-                <th className="py-2.5 px-4 text-right">Action</th>
+                <th className="py-2.5 px-4">{tr(locale, 'thOrder')}</th>
+                <th className="py-2.5 px-3">{tr(locale, 'thBuyerDest')}</th>
+                <th className="py-2.5 px-3">{tr(locale, 'thChannel')}</th>
+                <th className="py-2.5 px-3">{tr(locale, 'thSkus')}</th>
+                <th className="py-2.5 px-3">{tr(locale, 'thPayment')}</th>
+                <th className="py-2.5 px-3">{tr(locale, 'thFulfillment')}</th>
+                <th className="py-2.5 px-3 text-right">{tr(locale, 'thTotal')}</th>
+                <th className="py-2.5 px-4 text-right">{tr(locale, 'thAction')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5 text-xs">
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={8} className={`py-8 text-center ${t.textMuted}`}>
-                    No orders match active filters.
+                    {tr(locale, 'noOrdersMatch')}
                   </td>
                 </tr>
               )}
               {filtered.map((o) => (
-                <tr key={o.id} className={`group ${t.rowHover} transition-colors`}>
+                <tr
+                  key={o.id}
+                  onClick={() => setSelectedOrderId(o.id)}
+                  className={`group ${t.rowHover} transition-colors cursor-pointer`}
+                >
                   <td className={`py-3 px-4 font-mono font-bold whitespace-nowrap ${t.textPrimary}`}>
                     {o.orderNumber}
                     <div className={`text-[10px] font-normal ${t.textMuted}`}>{o.createdAt}</div>
@@ -146,7 +156,7 @@ export const OrdersPanel: React.FC = () => {
                     <div className={`text-[11px] ${t.textMuted}`}>{o.destination}</div>
                   </td>
                   <td className={`py-3 px-3 font-mono whitespace-nowrap ${t.textSecondary}`}>
-                    {o.channel}
+                    {trChannel(locale, o.channel)}
                   </td>
                   <td className={`py-3 px-3 font-mono ${t.textSecondary}`}>
                     {o.skuSummary}
@@ -166,14 +176,26 @@ export const OrdersPanel: React.FC = () => {
                               : 'text-[#e11d48]'
                       }`}
                     >
-                      {o.fulfillmentStatus}
+                      {trOrderStatus(locale, o.fulfillmentStatus)}
                     </span>
                   </td>
                   <td className={`py-3 px-3 text-right font-mono font-bold tabular-nums whitespace-nowrap ${t.textPrimary}`}>
                     {o.totalDisplay}
                   </td>
-                  <td className="py-3 px-4 text-right whitespace-nowrap">
+                  <td
+                    onClick={(e) => e.stopPropagation()}
+                    className="py-3 px-4 text-right whitespace-nowrap"
+                  >
                     <div className="inline-flex items-center gap-1 opacity-75 group-hover:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrderId(o.id)}
+                        title={tr(locale, 'orderDrawerTitle')}
+                        aria-label={tr(locale, 'orderDrawerTitle')}
+                        className="w-7 h-7 rounded border border-white/15 flex items-center justify-center hover:bg-white/10 cursor-pointer transition-colors"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={() =>
@@ -182,7 +204,7 @@ export const OrdersPanel: React.FC = () => {
                             payload: { id: o.id, status: nextStatus(o.fulfillmentStatus) },
                           })
                         }
-                        title={`Advance to ${nextStatus(o.fulfillmentStatus)}`}
+                        title={`${tr(locale, 'advanceTo')} ${trOrderStatus(locale, nextStatus(o.fulfillmentStatus))}`}
                         aria-label="Advance fulfillment stage"
                         className="w-7 h-7 rounded border border-white/15 flex items-center justify-center hover:bg-[#e11d48] hover:text-white hover:border-[#e11d48] cursor-pointer transition-colors"
                       >
@@ -202,6 +224,102 @@ export const OrdersPanel: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Order Detail Drawer */}
+      {selectedOrder && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex justify-end"
+          onClick={() => setSelectedOrderId(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md h-full bg-[#09090e] border-l border-white/15 text-white p-5 flex flex-col justify-between overflow-y-auto shadow-2xl"
+          >
+            <div className="space-y-5">
+              <div className="flex items-center justify-between pb-3 border-b border-white/10">
+                <div>
+                  <div className="text-[10px] font-mono text-[#facc15] uppercase">
+                    {tr(locale, 'orderDrawerTitle')}
+                  </div>
+                  <div className="text-lg font-mono font-bold">{selectedOrder.orderNumber}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrderId(null)}
+                  title="Close"
+                  aria-label="Close order drawer"
+                  className="w-8 h-8 rounded bg-[#050507] border border-white/15 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div className="p-3 rounded bg-[#050507] border border-white/10 space-y-1">
+                  <div className="text-[10px] font-mono text-zinc-500">{tr(locale, 'thBuyerDest')}</div>
+                  <div className="font-bold text-sm">{selectedOrder.company || selectedOrder.customerName}</div>
+                  <div className="text-zinc-400">{selectedOrder.destination}</div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="p-3 rounded bg-[#050507] border border-white/10">
+                    <div className="text-[10px] font-mono text-zinc-500">{tr(locale, 'thChannel')}</div>
+                    <div className="font-semibold mt-0.5">{trChannel(locale, selectedOrder.channel)}</div>
+                  </div>
+                  <div className="p-3 rounded bg-[#050507] border border-white/10">
+                    <div className="text-[10px] font-mono text-zinc-500">{tr(locale, 'thTotal')}</div>
+                    <div className="font-mono font-bold text-[#facc15] tabular-nums mt-0.5">
+                      {selectedOrder.totalDisplay}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded bg-[#050507] border border-white/10 space-y-1">
+                  <div className="text-[10px] font-mono text-zinc-500">{tr(locale, 'thSkus')}</div>
+                  <div className="font-mono text-zinc-200">{selectedOrder.skuSummary}</div>
+                  <div className="text-[11px] font-mono text-zinc-400 pt-1">
+                    {tr(locale, 'thPayment')}: {selectedOrder.paymentStatus} · {selectedOrder.createdAt}
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-2">
+                  <div className="text-[10px] font-mono text-zinc-500 uppercase">
+                    {tr(locale, 'thFulfillment')}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(['Unfulfilled', 'In Production', 'In Transit', 'Fulfilled'] as OrderFulfillmentStatus[]).map(
+                      (stage) => (
+                        <button
+                          key={stage}
+                          type="button"
+                          onClick={() =>
+                            dispatch({
+                              type: 'UPDATE_ORDER_STATUS',
+                              payload: { id: selectedOrder.id, status: stage },
+                            })
+                          }
+                          className={`py-2 px-2.5 rounded border text-xs font-semibold cursor-pointer transition-colors ${
+                            selectedOrder.fulfillmentStatus === stage
+                              ? 'bg-[#e11d48] border-[#e11d48] text-white'
+                              : 'bg-[#050507] border-white/10 text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {trOrderStatus(locale, stage)}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-white/10 flex items-center justify-between text-[10px] font-mono text-zinc-500">
+              <span>HANDS &amp; HEAD · {selectedOrder.branchId}</span>
+              <span>৳{selectedOrder.totalBdt.toLocaleString()}</span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

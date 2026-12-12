@@ -11,6 +11,7 @@ import {
   Store,
   Users,
 } from 'lucide-react';
+import { trNav, trSubView } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { OnlineStoreSubView, PrimaryNavId } from '../../types/builder';
 import { getShellTokens } from './themeTokens';
@@ -38,6 +39,7 @@ const ONLINE_STORE_SUBVIEWS: OnlineStoreSubView[] = [
   'Preferences',
   'Section Library',
   'Live Customizer',
+  'AI Swarm',
 ];
 
 export const PrimaryNavRail: React.FC<PrimaryNavRailProps> = ({
@@ -80,12 +82,13 @@ export const PrimaryNavRail: React.FC<PrimaryNavRailProps> = ({
         {PRIMARY_ITEMS.map((item) => {
           const active = state.activeNav === item.id;
           const badge = badgeFor(item.id);
+          const itemLabel = trNav(state.locale, item.id);
 
           return (
             <div key={item.id}>
               <button
                 type="button"
-                title={state.sidebarCollapsed ? item.id : undefined}
+                title={state.sidebarCollapsed ? itemLabel : undefined}
                 onClick={() => handleSelectNav(item.id)}
                 className={`w-full ${
                   state.sidebarCollapsed ? 'px-2 justify-center' : 'px-2.5 justify-between'
@@ -95,7 +98,7 @@ export const PrimaryNavRail: React.FC<PrimaryNavRailProps> = ({
               >
                 <span className="flex items-center gap-2.5 min-w-0">
                   <span className={active ? 'text-[#e11d48]' : ''}>{item.icon}</span>
-                  {!state.sidebarCollapsed && <span className="truncate">{item.id}</span>}
+                  {!state.sidebarCollapsed && <span className="truncate">{itemLabel}</span>}
                 </span>
                 {!state.sidebarCollapsed && badge && (
                   <span className={`text-[11px] font-mono tabular-nums ${t.textMuted}`}>
@@ -119,7 +122,7 @@ export const PrimaryNavRail: React.FC<PrimaryNavRailProps> = ({
                             : `${t.textSecondary} ${t.navHoverBg}`
                         }`}
                       >
-                        {sub}
+                        {trSubView(state.locale, sub)}
                       </button>
                     );
                   })}
@@ -134,7 +137,7 @@ export const PrimaryNavRail: React.FC<PrimaryNavRailProps> = ({
       <div className={`pt-3 mt-3 border-t ${t.border} space-y-2`}>
         <button
           type="button"
-          title={state.sidebarCollapsed ? 'Settings' : undefined}
+          title={state.sidebarCollapsed ? trNav(state.locale, 'Settings') : undefined}
           onClick={() => handleSelectNav('Settings')}
           className={`w-full ${
             state.sidebarCollapsed ? 'px-2 justify-center' : 'px-2.5 justify-start'
@@ -145,7 +148,7 @@ export const PrimaryNavRail: React.FC<PrimaryNavRailProps> = ({
           }`}
         >
           <Settings className={`w-4 h-4 shrink-0 ${state.activeNav === 'Settings' ? 'text-[#e11d48]' : ''}`} />
-          {!state.sidebarCollapsed && <span>Settings</span>}
+          {!state.sidebarCollapsed && <span>{trNav(state.locale, 'Settings')}</span>}
         </button>
 
         {!state.sidebarCollapsed && (
