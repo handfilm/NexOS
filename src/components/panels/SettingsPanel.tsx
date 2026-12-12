@@ -3,6 +3,7 @@ import { Check, Code2, Copy, Download, Save, Upload, Zap } from 'lucide-react';
 import { tr } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { getShellTokens } from '../layout/themeTokens';
+import { ShopifyBridgePanel } from '../saas/ShopifyBridgeDrawer';
 
 export const SettingsPanel: React.FC = () => {
   const { state, dispatch, exportJsonString, importJsonString } = useBuilderStore();
@@ -245,6 +246,9 @@ export const SettingsPanel: React.FC = () => {
           <span className={t.textPrimary}>{tr(locale, 'autoQaFixLabel')}</span>
         </label>
       </div>
+
+      {/* Shopify Admin GraphQL & Headless Storefront Bridge */}
+      <ShopifyBridgePanel />
     </div>
   );
 };

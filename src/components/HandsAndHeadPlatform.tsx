@@ -23,6 +23,7 @@ import { SettingsPanel } from './panels/SettingsPanel';
 import { BillingNagadPaypalModal, BillingStudioPanel } from './saas/BillingNagadPaypalModal';
 import { GoogleAuthModal } from './saas/GoogleAuthModal';
 import { ProSyncDrawer } from './saas/ProSyncDrawer';
+import { ShopifyBridgeDrawer } from './saas/ShopifyBridgeDrawer';
 import { EyeOfAiStudio } from './vision/EyeOfAiStudio';
 
 interface HandsAndHeadPlatformProps {
@@ -133,6 +134,10 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
       <GoogleAuthModal />
       <BillingNagadPaypalModal />
       <ProSyncDrawer />
+      <ShopifyBridgeDrawer
+        open={state.shopifyDrawerOpen}
+        onClose={() => dispatch({ type: 'SET_SHOPIFY_DRAWER_OPEN', payload: false })}
+      />
 
       {state.toastMessage && (
         <div className="fixed bottom-5 right-5 z-50 px-3.5 py-2 rounded-md bg-[#0C0C10] border border-[#e11d48] text-white text-xs font-mono shadow-2xl flex items-center gap-3">

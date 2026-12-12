@@ -41,6 +41,13 @@ import {
   StoreTenant,
   VisualMemoryRecord,
 } from '../types/platform';
+import { CloudSyncTelemetry, FeatureGateEvaluation, FeatureGateKey } from '../types/saas';
+import {
+  evaluateFeatureGate,
+  fetchUserTenantsFromFirestore,
+  subscribeFirebaseAuth,
+  syncTenantWorkspaceToFirestore,
+} from '../services/tenantAuthSync';
 import {
   INITIAL_ANALYTICS,
   INITIAL_CUSTOMERS,
@@ -191,6 +198,8 @@ export interface PlatformState {
   billingModalOpen: boolean;
   billingPreselectPlanId: SaaSPlanId;
   proSyncDrawerOpen: boolean;
+  shopifyDrawerOpen: boolean;
+  cloudSync: CloudSyncTelemetry;
   toastMessage: string | null;
   commandOpen: boolean;
   jsonDrawerOpen: boolean;
@@ -279,13 +288,23 @@ type Action =
   | { type: 'SIGN_IN_ACCOUNT'; payload: GoogleAccountProfile }
   | { type: 'SIGN_OUT_TO_WORKSPACE' }
   | { type: 'SWITCH_TENANT'; payload: string }
-  | { type: 'CREATE_TENANT'; payload: { name: string; branchId: BranchId; planId?: SaaSPlanId } }
+  | { type: 'CREATE_TENANT'; payload: { name: string; domain?: string; branchId: BranchId; planId?: SaaSPlanId } }
   | { type: 'SET_BILLING_MODAL'; payload: { open: boolean; planId?: SaaSPlanId } }
   | {
       type: 'COMPLETE_PLAN_CHECKOUT';
-      payload: { planId: SaaSPlanId; gateway: PaymentGateway; trxId: string; payerAccount: string };
+      payload: {
+        planId: SaaSPlanId;
+        gateway: PaymentGateway;
+        trxId: string;
+        payerAccount: string;
+        invoiceNumber?: string;
+        expiresAt?: string;
+      };
     }
   | { type: 'SET_PRO_SYNC_DRAWER_OPEN'; payload: boolean }
+  | { type: 'SET_SHOPIFY_DRAWER_OPEN'; payload: boolean }
+  | { type: 'SET_CLOUD_SYNC'; payload: Partial<CloudSyncTelemetry> }
+  | { type: 'MERGE_FIRESTORE_TENANTS'; payload: StoreTenant[] }
   | { type: 'TRIGGER_EDGE_SYNC'; payload?: string }
   | { type: 'SAVE_SNAPSHOT'; payload?: string }
   | { type: 'RESTORE_SNAPSHOT'; payload: string }
@@ -362,6 +381,14 @@ function getInitialState(): PlatformState {
     billingModalOpen: false,
     billingPreselectPlanId: 'growth',
     proSyncDrawerOpen: false,
+    shopifyDrawerOpen: false,
+    cloudSync: {
+      status: 'local_edge',
+      uid: null,
+      lastCloudSyncAt: null,
+      syncedTenantsCount: INITIAL_TENANTS.length,
+      notice: null,
+    },
     toastMessage: null,
     commandOpen: false,
     jsonDrawerOpen: false,
@@ -618,6 +645,21 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
     case 'ADD_SECTION': {
       const targetKey = action.payload.targetTemplate || state.activeTemplateKey;
       const currentList = state.templates[targetKey] || [];
+      const curTenant =
+        state.tenants.find((t) => t.id === state.activeTenantId) || state.tenants[0];
+      const secGate = evaluateFeatureGate({
+        planId: curTenant.planId,
+        gate: 'full_sections',
+        currentSectionsCount: currentList.length,
+      });
+      if (!secGate.allowed) {
+        return {
+          ...state,
+          billingModalOpen: true,
+          billingPreselectPlanId: secGate.requiredPlan,
+          toastMessage: state.locale === 'bn' ? secGate.reasonBn : secGate.reasonEn,
+        };
+      }
       const forbidden = new Set(currentList.slice(-2).map((s) => s.media.primaryId));
       const newSection = createSectionInstance(
         action.payload.def,
@@ -1354,14 +1396,17 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
     case 'CREATE_TENANT': {
       const cleanName = action.payload.name.trim() || `Store #${state.tenants.length + 1}`;
       const handle = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'new-store';
+      const customDomain = action.payload.domain?.trim().toLowerCase().replace(/^https?:\/\//, '');
       const created: StoreTenant = {
         id: `tenant-${Date.now().toString(36)}`,
         name: cleanName,
         handle,
-        domain: `${handle}.handsandhead.com`,
+        domain: customDomain || `${handle}.handsandhead.com`,
         branchId: action.payload.branchId,
         currency: action.payload.branchId === 'EU_WHOLESALE' ? 'EUR' : action.payload.branchId === 'JP_EXPORT' ? 'JPY' : 'BDT',
         planId: action.payload.planId || 'starter',
+        subscriptionStatus: 'active',
+        ownerUid: state.account.uid,
         ownerEmail: state.account.email,
         badgeCode: cleanName.slice(0, 4).toUpperCase(),
         createdAt: new Date().toISOString().slice(0, 10),
@@ -1393,7 +1438,8 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
       const plan = SAAS_PLANS.find((p) => p.id === action.payload.planId) || SAAS_PLANS[1];
       const invoice: BillingInvoice = {
         id: `inv-${Date.now().toString(36)}`,
-        invoiceNumber: `INV-HH-${Math.floor(1000 + Math.random() * 8999)}`,
+        invoiceNumber:
+          action.payload.invoiceNumber || `INV-HH-${Math.floor(1000 + Math.random() * 8999)}`,
         planId: plan.id,
         planName: plan.name,
         gateway: action.payload.gateway,
@@ -1408,7 +1454,14 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
       return {
         ...state,
         tenants: state.tenants.map((t) =>
-          t.id === state.activeTenantId ? { ...t, planId: plan.id } : t
+          t.id === state.activeTenantId
+            ? {
+                ...t,
+                planId: plan.id,
+                subscriptionStatus: 'active',
+                expiresAt: action.payload.expiresAt || t.expiresAt,
+              }
+            : t
         ),
         invoices: [invoice, ...state.invoices],
         billingModalOpen: false,
@@ -1421,6 +1474,24 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
 
     case 'SET_PRO_SYNC_DRAWER_OPEN':
       return { ...state, proSyncDrawerOpen: action.payload };
+
+    case 'SET_SHOPIFY_DRAWER_OPEN':
+      return { ...state, shopifyDrawerOpen: action.payload };
+
+    case 'SET_CLOUD_SYNC':
+      return { ...state, cloudSync: { ...state.cloudSync, ...action.payload } };
+
+    case 'MERGE_FIRESTORE_TENANTS': {
+      const existingIds = new Set(state.tenants.map((t) => t.id));
+      const newTenants = action.payload.filter((t) => !existingIds.has(t.id));
+      if (newTenants.length === 0) return state;
+      const merged = [...state.tenants, ...newTenants];
+      return {
+        ...state,
+        tenants: merged,
+        cloudSync: { ...state.cloudSync, syncedTenantsCount: merged.length },
+      };
+    }
 
     case 'TRIGGER_EDGE_SYNC': {
       const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -1584,6 +1655,7 @@ interface BuilderContextValue {
   catalog: SectionDefinition[];
   activeTenant: StoreTenant;
   activePlan: typeof SAAS_PLANS[number];
+  canAccessFeature: (gate: FeatureGateKey) => FeatureGateEvaluation;
   exportJsonString: () => string;
   importJsonString: (raw: string) => { ok: boolean; error?: string };
   exportPortableBundleString: () => string;
@@ -1711,6 +1783,75 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
       if (bc) bc.close();
     };
   }, []);
+
+  // Subscribe to Firebase Auth & hydrate isolated multi-tenant stores from Firestore
+  useEffect(() => {
+    const unsubscribe = subscribeFirebaseAuth((fbAccount) => {
+      if (!fbAccount) {
+        dispatch({
+          type: 'SET_CLOUD_SYNC',
+          payload: { status: 'local_edge', uid: null },
+        });
+        return;
+      }
+      dispatch({ type: 'SIGN_IN_ACCOUNT', payload: fbAccount });
+      dispatch({
+        type: 'SET_CLOUD_SYNC',
+        payload: { status: 'firestore', uid: fbAccount.uid },
+      });
+      fetchUserTenantsFromFirestore(fbAccount.uid)
+        .then((remoteTenants) => {
+          if (remoteTenants.length > 0) {
+            dispatch({ type: 'MERGE_FIRESTORE_TENANTS', payload: remoteTenants });
+          }
+        })
+        .catch(() => {});
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Debounced Firestore persistence when authenticated (prevents quota thrashing)
+  useEffect(() => {
+    if (state.account.provider !== 'google' || state.account.uid === 'usr-rakib-himon-01') {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      syncTenantWorkspaceToFirestore({
+        account: state.account,
+        tenant: activeTenant,
+        metrics: {
+          productsCount: state.products.length,
+          ordersCount: state.orders.length,
+          sectionsCount: Object.values(state.templates).flat().length,
+          metaobjectsCount: state.metaobjects.length,
+          visualMemoriesCount: state.visualMemories.length,
+          invoicesCount: state.invoices.length,
+        },
+      })
+        .then((res) => {
+          dispatch({
+            type: 'SET_CLOUD_SYNC',
+            payload: {
+              status: res.mode,
+              uid: state.account.uid,
+              lastCloudSyncAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              notice: res.error || null,
+            },
+          });
+        })
+        .catch(() => {});
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [
+    state.account.uid,
+    state.account.provider,
+    activeTenant.id,
+    activeTenant.planId,
+    state.products.length,
+    state.orders.length,
+    state.invoices.length,
+    state.visualMemories.length,
+  ]);
 
   useEffect(() => {
     if (!state.toastMessage) return;
@@ -1958,6 +2099,15 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
   };
 
+  const canAccessFeature = (gate: FeatureGateKey): FeatureGateEvaluation => {
+    return evaluateFeatureGate({
+      planId: activePlan.id,
+      gate,
+      currentTenantsCount: state.tenants.length,
+      currentSectionsCount: (state.templates[state.activeTemplateKey] || []).length,
+    });
+  };
+
   return (
     <BuilderContext.Provider
       value={{
@@ -1966,6 +2116,7 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
         catalog: SECTIONS_CATALOG,
         activeTenant,
         activePlan,
+        canAccessFeature,
         exportJsonString,
         importJsonString,
         exportPortableBundleString,

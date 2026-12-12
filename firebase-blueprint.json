@@ -201,6 +201,42 @@
         "updatedAt": { "type": "string" }
       },
       "required": ["catalogId", "origin", "privateSourceUrl"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated merchant profile & active store pointer",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "provider": { "type": "string" },
+        "activeTenantId": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "email"]
+    },
+    "SaaSStoreTenant": {
+      "title": "SaaSStoreTenant",
+      "description": "Isolated merchant store workspace & SaaS subscription metadata",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "handle": { "type": "string" },
+        "domain": { "type": "string" },
+        "branchId": { "type": "string" },
+        "currency": { "type": "string" },
+        "planId": { "type": "string", "enum": ["starter", "growth", "pro_swarm"] },
+        "subscriptionStatus": { "type": "string", "enum": ["active", "trialing", "past_due"] },
+        "expiresAt": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "ownerEmail": { "type": "string" },
+        "badgeCode": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "name", "handle", "domain", "planId", "ownerUid"]
     }
   },
   "firestore": {
@@ -247,6 +283,14 @@
     "/federated_catalog_private/{catalogId}": {
       "schema": "PrivateCatalogMetadata",
       "description": "Internal isolated metadata collection protecting raw D2C URLs and supplier cost structures"
+    },
+    "/users/{uid}": {
+      "schema": "UserProfile",
+      "description": "Merchant auth profile and active store selection"
+    },
+    "/stores/{storeId}": {
+      "schema": "SaaSStoreTenant",
+      "description": "Multi-tenant merchant store workspace and subscription plan state"
     }
   }
 }

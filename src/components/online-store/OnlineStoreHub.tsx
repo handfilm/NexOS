@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Eye, Maximize2, Play, Save } from 'lucide-react';
+import { Check, Eye, Globe, Maximize2, Play, Save } from 'lucide-react';
 import { tr, trSubView, trTemplateKey } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { OnlineStoreSubView } from '../../types/builder';
@@ -47,16 +47,27 @@ export const OnlineStoreHub: React.FC = () => {
           ))}
         </div>
 
-        {sub !== 'Live Customizer' && (
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => dispatch({ type: 'SET_ONLINE_STORE_SUBVIEW', payload: 'Live Customizer' })}
-            className={`px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.primaryBtn}`}
+            onClick={() => dispatch({ type: 'SET_SHOPIFY_DRAWER_OPEN', payload: true })}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.secondaryBtn}`}
           >
-            <Maximize2 className="w-3.5 h-3.5" />
-            {tr(locale, 'launchCustomizer')}
+            <Globe className="w-3.5 h-3.5 text-[#10b981]" />
+            <span>{locale === 'bn' ? 'Shopify ব্রিজ' : 'Shopify Bridge'}</span>
           </button>
-        )}
+
+          {sub !== 'Live Customizer' && (
+            <button
+              type="button"
+              onClick={() => dispatch({ type: 'SET_ONLINE_STORE_SUBVIEW', payload: 'Live Customizer' })}
+              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.primaryBtn}`}
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              {tr(locale, 'launchCustomizer')}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 1. Themes */}

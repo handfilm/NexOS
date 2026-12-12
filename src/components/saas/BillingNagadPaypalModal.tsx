@@ -1,10 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { Check, CreditCard, Receipt, ShieldCheck, Sparkles, Wallet, X } from 'lucide-react';
+import {
+  Check,
+  CreditCard,
+  Download,
+  FileText,
+  Receipt,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Wallet,
+  X,
+} from 'lucide-react';
 import { SAAS_PLANS } from '../../data/seedPlatform';
+import {
+  NAGAD_MERCHANT_WALLET,
+  capturePayPalPayment,
+  downloadInvoiceJsonReceipt,
+  downloadPrintableInvoiceHtml,
+  generateNagadOrderRef,
+  verifyNagadPayment,
+} from '../../services/billingGateway';
 import { useBuilderStore } from '../../store/builderStore';
 import { PaymentGateway, SaaSPlanId } from '../../types/platform';
-
-const NAGAD_MERCHANT_NUMBER = '01788-420109';
+import { PaymentVerificationMode } from '../../types/saas';
 
 interface BillingCheckoutProps {
   selectedPlanId: SaaSPlanId;
@@ -22,61 +40,79 @@ const GatewayCheckoutWidget: React.FC<BillingCheckoutProps> = ({
 
   const plan = SAAS_PLANS.find((p) => p.id === selectedPlanId) || SAAS_PLANS[1];
   const [gateway, setGateway] = useState<PaymentGateway>('nagad');
+  const [verifyMode, setVerifyMode] = useState<PaymentVerificationMode>('sandbox');
+  const [orderRef, setOrderRef] = useState(() => generateNagadOrderRef(activeTenant.handle));
   const [nagadSender, setNagadSender] = useState('01711-009482');
   const [nagadTrxId, setNagadTrxId] = useState('');
   const [paypalEmail, setPaypalEmail] = useState(state.account.email);
+  const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    setOrderRef(generateNagadOrderRef(activeTenant.handle));
+  }, [activeTenant.handle, selectedPlanId]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setSubmitting(true);
 
-    if (gateway === 'nagad') {
-      const cleanPhone = nagadSender.replace(/[^0-9]/g, '');
-      const cleanTrx = nagadTrxId.trim().toUpperCase();
-      if (cleanPhone.length < 11) {
-        setFormError(
-          bn ? 'সঠিক ১১ ডিজিটের নগদ নম্বর লিখুন।' : 'Enter a valid 11-digit Nagad mobile number.'
-        );
+    try {
+      if (gateway === 'nagad') {
+        const res = await verifyNagadPayment({
+          planId: plan.id,
+          tenantId: activeTenant.id,
+          tenantName: activeTenant.name,
+          orderRef,
+          senderPhone: nagadSender,
+          trxId: nagadTrxId,
+          amountBdt: plan.priceBdt,
+          mode: verifyMode,
+        });
+
+        dispatch({
+          type: 'COMPLETE_PLAN_CHECKOUT',
+          payload: {
+            planId: plan.id,
+            gateway: 'nagad',
+            trxId: res.trxId,
+            payerAccount: res.payerAccount,
+            invoiceNumber: res.invoiceNumber,
+            expiresAt: res.expiresAt,
+          },
+        });
+        setNagadTrxId('');
+        onComplete?.();
         return;
       }
-      if (cleanTrx.length < 6) {
-        setFormError(
-          bn
-            ? 'নগদ ট্রানজেকশন আইডি (TrxID) অন্তত ৬ অক্ষরের হতে হবে।'
-            : 'Nagad TrxID must be at least 6 characters.'
-        );
-        return;
-      }
+
+      const res = await capturePayPalPayment({
+        planId: plan.id,
+        tenantId: activeTenant.id,
+        tenantName: activeTenant.name,
+        payerEmail: paypalEmail,
+        amountBdt: plan.priceBdt,
+        amountUsd: plan.priceUsd,
+        mode: verifyMode,
+      });
+
       dispatch({
         type: 'COMPLETE_PLAN_CHECKOUT',
         payload: {
           planId: plan.id,
-          gateway: 'nagad',
-          trxId: cleanTrx,
-          payerAccount: nagadSender.trim(),
+          gateway: 'paypal',
+          trxId: res.captureId,
+          payerAccount: res.payerAccount,
+          invoiceNumber: res.invoiceNumber,
+          expiresAt: res.expiresAt,
         },
       });
-      setNagadTrxId('');
       onComplete?.();
-      return;
+    } catch (err: any) {
+      setFormError(err?.message || (bn ? 'পেমেন্ট যাচাই ব্যর্থ হয়েছে।' : 'Payment verification failed.'));
+    } finally {
+      setSubmitting(false);
     }
-
-    if (!paypalEmail.includes('@')) {
-      setFormError(bn ? 'সঠিক PayPal ইমেইল দিন।' : 'Enter a valid PayPal account email.');
-      return;
-    }
-    const paypalRef = `PAYID-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
-    dispatch({
-      type: 'COMPLETE_PLAN_CHECKOUT',
-      payload: {
-        planId: plan.id,
-        gateway: 'paypal',
-        trxId: paypalRef,
-        payerAccount: paypalEmail.trim(),
-      },
-    });
-    onComplete?.();
   };
 
   return (
@@ -166,35 +202,59 @@ const GatewayCheckoutWidget: React.FC<BillingCheckoutProps> = ({
               </span>
             </div>
             <div className="text-[11px] font-mono text-zinc-400 mt-0.5">
-              ৳{plan.priceBdt.toLocaleString()} BDT · ${plan.priceUsd.toFixed(2)} USD
+              ৳{plan.priceBdt.toLocaleString()} BDT · ${plan.priceUsd.toFixed(2)} USD · REF {orderRef}
             </div>
           </div>
 
-          <div className="inline-flex p-0.5 rounded-md bg-[#09090e] border border-white/10">
-            <button
-              type="button"
-              onClick={() => {
-                setGateway('nagad');
-                setFormError(null);
-              }}
-              className={`px-3 py-1.5 rounded text-xs font-bold cursor-pointer ${
-                gateway === 'nagad' ? 'bg-[#e11d48] text-white' : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              {bn ? 'নগদ (৳ BDT)' : 'Nagad (৳ BDT)'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setGateway('paypal');
-                setFormError(null);
-              }}
-              className={`px-3 py-1.5 rounded text-xs font-bold cursor-pointer ${
-                gateway === 'paypal' ? 'bg-[#facc15] text-[#050507]' : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              PayPal ($ USD)
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Sandbox vs Live Switch */}
+            <div className="inline-flex p-0.5 rounded-md bg-[#09090e] border border-white/10 text-[10px] font-mono">
+              <button
+                type="button"
+                onClick={() => setVerifyMode('sandbox')}
+                className={`px-2 py-1 rounded font-bold cursor-pointer ${
+                  verifyMode === 'sandbox' ? 'bg-[#10b981] text-[#050507]' : 'text-zinc-400'
+                }`}
+              >
+                SANDBOX
+              </button>
+              <button
+                type="button"
+                onClick={() => setVerifyMode('live')}
+                className={`px-2 py-1 rounded font-bold cursor-pointer ${
+                  verifyMode === 'live' ? 'bg-[#e11d48] text-white' : 'text-zinc-400'
+                }`}
+              >
+                LIVE API
+              </button>
+            </div>
+
+            <div className="inline-flex p-0.5 rounded-md bg-[#09090e] border border-white/10">
+              <button
+                type="button"
+                onClick={() => {
+                  setGateway('nagad');
+                  setFormError(null);
+                }}
+                className={`px-3 py-1.5 rounded text-xs font-bold cursor-pointer ${
+                  gateway === 'nagad' ? 'bg-[#e11d48] text-white' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {bn ? 'নগদ (৳ BDT)' : 'Nagad (৳ BDT)'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setGateway('paypal');
+                  setFormError(null);
+                }}
+                className={`px-3 py-1.5 rounded text-xs font-bold cursor-pointer ${
+                  gateway === 'paypal' ? 'bg-[#facc15] text-[#050507]' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                PayPal ($ USD)
+              </button>
+            </div>
           </div>
         </div>
 
@@ -202,9 +262,11 @@ const GatewayCheckoutWidget: React.FC<BillingCheckoutProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
             <div className="p-2.5 rounded bg-[#09090e] border border-white/10 text-xs font-mono">
               <div className="text-zinc-500 text-[10px] uppercase">
-                {bn ? 'মার্চেন্ট নগদ নম্বর' : 'Merchant Nagad'}
+                {bn ? 'মার্চেন্ট নগদ ও অর্ডার রেফ' : 'Merchant Nagad & OrderRef'}
               </div>
-              <div className="text-[#facc15] font-bold mt-0.5">{NAGAD_MERCHANT_NUMBER}</div>
+              <div className="text-[#facc15] font-bold mt-0.5">
+                {NAGAD_MERCHANT_WALLET} · {orderRef}
+              </div>
             </div>
 
             <div>
@@ -243,7 +305,7 @@ const GatewayCheckoutWidget: React.FC<BillingCheckoutProps> = ({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
             <div className="p-2.5 rounded bg-[#09090e] border border-white/10 text-xs font-mono flex items-center justify-between">
-              <span className="text-zinc-400">{bn ? 'রূপান্তরিত পরিমাণ' : 'Auto-Converted Total'}</span>
+              <span className="text-zinc-400">{bn ? 'BDT→USD রূপান্তর' : 'BDT→USD Rate (120)'}</span>
               <span className="text-[#facc15] font-bold tabular-nums">${plan.priceUsd.toFixed(2)} USD</span>
             </div>
 
@@ -263,7 +325,7 @@ const GatewayCheckoutWidget: React.FC<BillingCheckoutProps> = ({
         )}
 
         {formError && (
-          <div className="p-2 rounded bg-[#e11d48]/15 border border-[#e11d48]/40 text-xs font-mono text-[#fca5a5]">
+          <div className="p-2.5 rounded bg-[#e11d48]/15 border border-[#e11d48]/40 text-xs font-mono text-[#fca5a5]">
             {formError}
           </div>
         )}
@@ -272,24 +334,29 @@ const GatewayCheckoutWidget: React.FC<BillingCheckoutProps> = ({
           <div className="text-[11px] font-mono text-zinc-500 flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-[#10b981]" />
             <span>
-              {bn
-                ? 'তাত্ক্ষণিক প্ল্যান সক্রিয়করণ ও ইনভয়েস জেনারেট'
-                : 'Instant tenant upgrade & verified invoice receipt'}
+              {verifyMode === 'sandbox'
+                ? bn
+                  ? 'সার্ভার API স্যান্ডবক্স যাচাই ও VAT ইনভয়েস'
+                  : 'Auditable server /api/payments verification + VAT receipt'
+                : bn
+                  ? 'লাইভ মার্চেন্ট API ভেরিফিকেশন'
+                  : 'Live merchant API capture & tenant unlock'}
             </span>
           </div>
           <button
             type="submit"
-            className="h-9 px-4 rounded-md bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            disabled={submitting}
+            className="h-9 px-4 rounded-md bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
-            <Wallet className="w-3.5 h-3.5" />
+            {submitting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Wallet className="w-3.5 h-3.5" />}
             <span>
               {gateway === 'nagad'
                 ? bn
                   ? `নগদ পেমেন্ট যাচাই (৳${plan.priceBdt.toLocaleString()})`
                   : `Verify Nagad (৳${plan.priceBdt.toLocaleString()})`
                 : bn
-                  ? `PayPal নিশ্চিত করুন ($${plan.priceUsd.toFixed(2)})`
-                  : `Pay with PayPal ($${plan.priceUsd.toFixed(2)})`}
+                  ? `PayPal ক্যাপচার ($${plan.priceUsd.toFixed(2)})`
+                  : `Capture PayPal ($${plan.priceUsd.toFixed(2)})`}
             </span>
           </button>
         </div>
@@ -329,7 +396,7 @@ export const BillingStudioPanel: React.FC = () => {
         onSelectPlan={setSelectedPlanId}
       />
 
-      {/* Invoice Ledger */}
+      {/* Invoice Ledger with JSON + Print-Ready VAT/Tax Receipt Downloads */}
       <div className="rounded-lg bg-[#09090e] border border-white/10 overflow-hidden">
         <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
           <div className="text-xs font-bold text-white flex items-center gap-2">
@@ -350,7 +417,8 @@ export const BillingStudioPanel: React.FC = () => {
                 <th className="py-2.5 px-3">{bn ? 'গেটওয়ে' : 'Gateway'}</th>
                 <th className="py-2.5 px-3">TrxID</th>
                 <th className="py-2.5 px-3">{bn ? 'পরিমাণ' : 'Amount'}</th>
-                <th className="py-2.5 px-4 text-right">{bn ? 'তারিখ' : 'Date'}</th>
+                <th className="py-2.5 px-3">{bn ? 'তারিখ' : 'Date'}</th>
+                <th className="py-2.5 px-4 text-right">{bn ? 'রসিদ' : 'Receipt'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5 text-xs">
@@ -365,7 +433,29 @@ export const BillingStudioPanel: React.FC = () => {
                   <td className="py-2.5 px-3 font-mono text-[#10b981] tabular-nums">
                     ৳{inv.amountBdt.toLocaleString()} · ${inv.amountUsd.toFixed(2)}
                   </td>
-                  <td className="py-2.5 px-4 text-right font-mono text-zinc-400">{inv.paidAt}</td>
+                  <td className="py-2.5 px-3 font-mono text-zinc-400">{inv.paidAt}</td>
+                  <td className="py-2.5 px-4 text-right">
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => downloadInvoiceJsonReceipt(inv, activeTenant)}
+                        title="Download VAT/GST JSON Invoice"
+                        aria-label="Download JSON Invoice"
+                        className="p-1.5 rounded bg-[#101018] border border-white/10 text-zinc-300 hover:text-[#facc15] cursor-pointer"
+                      >
+                        <Download className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadPrintableInvoiceHtml(inv, activeTenant)}
+                        title="Download Printable VAT/Tax Receipt"
+                        aria-label="Download HTML Receipt"
+                        className="p-1.5 rounded bg-[#101018] border border-white/10 text-zinc-300 hover:text-[#10b981] cursor-pointer"
+                      >
+                        <FileText className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

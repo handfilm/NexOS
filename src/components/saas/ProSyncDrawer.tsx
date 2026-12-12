@@ -83,7 +83,8 @@ export const ProSyncDrawer: React.FC = () => {
                 {bn ? 'প্রো ডেটা সিঙ্ক ও ভল্ট' : 'Pro Data Sync & Snapshot Vault'}
               </div>
               <div className="text-[11px] font-mono text-zinc-400">
-                {state.syncStatus.toUpperCase()} · {state.lastSyncAt} · Cross-Tab + IndexedDB
+                {state.syncStatus.toUpperCase()} · {state.lastSyncAt} ·{' '}
+                {state.cloudSync.status === 'firestore' ? 'FIRESTORE + IDB' : 'CROSS-TAB + IDB'}
               </div>
             </div>
           </div>

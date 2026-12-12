@@ -76,6 +76,9 @@ export interface StoreTenant {
   branchId: BranchId;
   currency: 'BDT' | 'USD' | 'EUR' | 'JPY';
   planId: SaaSPlanId;
+  subscriptionStatus?: 'active' | 'trialing' | 'past_due';
+  expiresAt?: string;
+  ownerUid?: string;
   ownerEmail: string;
   badgeCode: string;
   createdAt: string;

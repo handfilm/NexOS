@@ -1,8 +1,22 @@
 import React, { useState } from 'react';
-import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
-import { Building2, Check, Globe2, LogOut, Plus, ShieldCheck, Store, X } from 'lucide-react';
-import { auth } from '../../lib/firebase';
+import {
+  Building2,
+  Check,
+  CreditCard,
+  Globe2,
+  Lock,
+  LogOut,
+  Plus,
+  ShieldCheck,
+  Store,
+  X,
+} from 'lucide-react';
 import { SAAS_PLANS } from '../../data/seedPlatform';
+import {
+  evaluateFeatureGate,
+  signInWithGooglePopup,
+  signOutFirebaseUser,
+} from '../../services/tenantAuthSync';
 import { useBuilderStore } from '../../store/builderStore';
 import { BranchId } from '../../types/builder';
 import { SaaSPlanId } from '../../types/platform';
@@ -22,42 +36,27 @@ export const GoogleAuthModal: React.FC = () => {
   const [authError, setAuthError] = useState<string | null>(null);
   const [showCreateStore, setShowCreateStore] = useState(false);
   const [newStoreName, setNewStoreName] = useState('');
+  const [newStoreDomain, setNewStoreDomain] = useState('');
   const [newStoreBranch, setNewStoreBranch] = useState<BranchId>('BD_D2C');
   const [newStorePlan, setNewStorePlan] = useState<SaaSPlanId>('starter');
 
-  // Custom workspace quick profile state for instant offline/sandbox switching
   const [customEmail, setCustomEmail] = useState('');
   const [customName, setCustomName] = useState('');
 
   if (!state.authModalOpen) return null;
 
+  const storeGate = evaluateFeatureGate({
+    planId: activePlan.id,
+    gate: 'multi_store',
+    currentTenantsCount: state.tenants.length,
+  });
+
   const handleGoogleSignIn = async () => {
     setAuthBusy(true);
     setAuthError(null);
     try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      const cred = await signInWithPopup(auth, provider);
-      const user = cred.user;
-      const displayName = user.displayName || user.email?.split('@')[0] || 'Merchant';
-      const parts = displayName.trim().split(/\s+/);
-      const initials =
-        parts.length >= 2
-          ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-          : displayName.slice(0, 2).toUpperCase();
-
-      dispatch({
-        type: 'SIGN_IN_ACCOUNT',
-        payload: {
-          uid: user.uid,
-          email: user.email || 'merchant@handsandhead.com',
-          displayName,
-          initials,
-          photoUrl: user.photoURL || undefined,
-          provider: 'google',
-          signedInAt: new Date().toISOString(),
-        },
-      });
+      const account = await signInWithGooglePopup();
+      dispatch({ type: 'SIGN_IN_ACCOUNT', payload: account });
     } catch (err: any) {
       const code = err?.code || '';
       const msg =
@@ -74,6 +73,11 @@ export const GoogleAuthModal: React.FC = () => {
     } finally {
       setAuthBusy(false);
     }
+  };
+
+  const handleSignOut = async () => {
+    await signOutFirebaseUser().catch(() => {});
+    dispatch({ type: 'SIGN_OUT_TO_WORKSPACE' });
   };
 
   const handleWorkspaceSignIn = (e: React.FormEvent) => {
@@ -104,15 +108,24 @@ export const GoogleAuthModal: React.FC = () => {
   const handleCreateTenant = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newStoreName.trim()) return;
+    if (!storeGate.allowed) {
+      dispatch({
+        type: 'SET_BILLING_MODAL',
+        payload: { open: true, planId: storeGate.requiredPlan },
+      });
+      return;
+    }
     dispatch({
       type: 'CREATE_TENANT',
       payload: {
         name: newStoreName.trim(),
+        domain: newStoreDomain.trim() || undefined,
         branchId: newStoreBranch,
         planId: newStorePlan,
       },
     });
     setNewStoreName('');
+    setNewStoreDomain('');
     setShowCreateStore(false);
   };
 
@@ -128,9 +141,18 @@ export const GoogleAuthModal: React.FC = () => {
         {/* Header */}
         <div className="px-5 py-4 border-b border-white/10 bg-[#050507] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-md bg-[#e11d48] text-white font-mono text-xs font-black flex items-center justify-center">
-              {state.account.initials}
-            </span>
+            {state.account.photoUrl ? (
+              <img
+                src={state.account.photoUrl}
+                alt={state.account.displayName}
+                referrerPolicy="no-referrer"
+                className="w-8 h-8 rounded-md object-cover border border-white/15"
+              />
+            ) : (
+              <span className="w-8 h-8 rounded-md bg-[#e11d48] text-white font-mono text-xs font-black flex items-center justify-center">
+                {state.account.initials}
+              </span>
+            )}
             <div>
               <div className="text-sm font-bold text-white flex items-center gap-2">
                 <span>{state.account.displayName}</span>
@@ -139,7 +161,7 @@ export const GoogleAuthModal: React.FC = () => {
                 </span>
               </div>
               <div className="text-[11px] font-mono text-zinc-400">
-                {state.account.email} · {state.account.provider.toUpperCase()}
+                {state.account.email} · UID {state.account.uid.slice(0, 12)}
               </div>
             </div>
           </div>
@@ -162,10 +184,10 @@ export const GoogleAuthModal: React.FC = () => {
               <div>
                 <div className="text-xs font-bold text-white flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-[#10b981]" />
-                  <span>{bn ? 'Google অ্যাকাউন্ট ও মাল্টি-স্টোর অ্যাক্সেস' : 'Google Auth & Multi-Store Access'}</span>
+                  <span>{bn ? 'Google সাইন-ইন ও ক্লাউড Firestore সিঙ্ক' : 'Google Sign-In & Cloud Firestore Sync'}</span>
                 </div>
                 <div className="text-[11px] font-mono text-zinc-400 mt-0.5">
-                  {state.tenants.length} {bn ? 'টি স্টোর যুক্ত' : 'stores linked'} · {activeTenant.domain}
+                  {state.tenants.length} {bn ? 'টি স্টোর যুক্ত' : 'stores'} · {activeTenant.domain} · {state.cloudSync.status.toUpperCase()}
                 </div>
               </div>
 
@@ -183,12 +205,12 @@ export const GoogleAuthModal: React.FC = () => {
                 {state.account.uid !== 'usr-rakib-himon-01' && (
                   <button
                     type="button"
-                    onClick={() => dispatch({ type: 'SIGN_OUT_TO_WORKSPACE' })}
-                    title={bn ? 'ওয়ার্কস্পেসে ফেরত' : 'Reset to default workspace'}
+                    onClick={handleSignOut}
+                    title={bn ? 'সাইন আউট' : 'Sign Out'}
                     className="h-8 px-2.5 rounded-md bg-[#101018] border border-white/10 text-xs font-mono text-zinc-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    <span>{bn ? 'রিসেট' : 'Reset'}</span>
+                    <span>{bn ? 'সাইন আউট' : 'Sign Out'}</span>
                   </button>
                 )}
               </div>
@@ -227,18 +249,35 @@ export const GoogleAuthModal: React.FC = () => {
 
           {/* Multi-Store Tenant Switcher */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-                {bn ? 'সংযুক্ত স্টোর সমূহ' : 'CONNECTED STORE TENANTS'}
+                {bn ? 'সংযুক্ত স্টোর সমূহ' : 'ISOLATED STORE TENANTS'} · LIMIT {activePlan.limits.storesLabel.toUpperCase()}
               </div>
-              <button
-                type="button"
-                onClick={() => setShowCreateStore((v) => !v)}
-                className="h-7 px-2.5 rounded bg-[#facc15] hover:bg-[#eab308] text-[#050507] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{bn ? 'নতুন স্টোর তৈরি' : 'Create New Store'}</span>
-              </button>
+              {storeGate.allowed ? (
+                <button
+                  type="button"
+                  onClick={() => setShowCreateStore((v) => !v)}
+                  className="h-7 px-2.5 rounded bg-[#facc15] hover:bg-[#eab308] text-[#050507] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{bn ? 'নতুন স্টোর তৈরি' : 'Create Store'}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    dispatch({ type: 'SET_AUTH_MODAL_OPEN', payload: false });
+                    dispatch({
+                      type: 'SET_BILLING_MODAL',
+                      payload: { open: true, planId: storeGate.requiredPlan },
+                    });
+                  }}
+                  className="h-7 px-2.5 rounded bg-[#e11d48] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Lock className="w-3 h-3" />
+                  <span>{bn ? 'স্টোর সীমা আপগ্রেড' : 'Upgrade Store Limit'}</span>
+                </button>
+              )}
             </div>
 
             {showCreateStore && (
@@ -246,7 +285,7 @@ export const GoogleAuthModal: React.FC = () => {
                 onSubmit={handleCreateTenant}
                 className="p-3.5 rounded-lg bg-[#050507] border border-[#facc15]/40 space-y-3"
               >
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="text"
                     required
@@ -254,6 +293,13 @@ export const GoogleAuthModal: React.FC = () => {
                     onChange={(e) => setNewStoreName(e.target.value)}
                     placeholder={bn ? 'স্টোরের নাম (যেমন: Dhaka Atelier)' : 'Store name (e.g. Dhaka Atelier)'}
                     className="h-9 px-3 rounded bg-[#09090e] border border-white/15 text-xs text-white outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={newStoreDomain}
+                    onChange={(e) => setNewStoreDomain(e.target.value)}
+                    placeholder="custom.handsandhead.com (optional)"
+                    className="h-9 px-3 rounded bg-[#09090e] border border-white/15 text-xs font-mono text-white outline-none"
                   />
                   <select
                     value={newStoreBranch}
@@ -302,9 +348,8 @@ export const GoogleAuthModal: React.FC = () => {
                 const isActive = tenant.id === activeTenant.id;
                 const plan = SAAS_PLANS.find((p) => p.id === tenant.planId) || SAAS_PLANS[0];
                 return (
-                  <button
+                  <div
                     key={tenant.id}
-                    type="button"
                     onClick={() => {
                       dispatch({ type: 'SWITCH_TENANT', payload: tenant.id });
                       dispatch({ type: 'SET_AUTH_MODAL_OPEN', payload: false });
@@ -323,12 +368,32 @@ export const GoogleAuthModal: React.FC = () => {
                       <div className="text-[11px] font-mono text-zinc-400 truncate mt-1">
                         {tenant.domain} · {tenant.currency}
                       </div>
-                      <div className="text-[10px] font-mono text-[#10b981] mt-1">
-                        {plan.name} · ৳{plan.priceBdt.toLocaleString()}/mo
+                      <div className="text-[10px] font-mono text-[#10b981] mt-1 flex items-center gap-1.5">
+                        <span>{plan.name} · ৳{plan.priceBdt.toLocaleString()}/mo</span>
+                        {tenant.expiresAt && <span className="text-zinc-500">· EXP {tenant.expiresAt}</span>}
                       </div>
                     </div>
-                    {isActive && <Check className="w-4 h-4 text-[#e11d48] shrink-0 mt-0.5" />}
-                  </button>
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      {isActive && <Check className="w-4 h-4 text-[#e11d48]" />}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          dispatch({ type: 'SWITCH_TENANT', payload: tenant.id });
+                          dispatch({ type: 'SET_AUTH_MODAL_OPEN', payload: false });
+                          dispatch({
+                            type: 'SET_BILLING_MODAL',
+                            payload: { open: true, planId: tenant.planId },
+                          });
+                        }}
+                        title="Manage subscription plan"
+                        aria-label="Manage subscription"
+                        className="p-1 rounded bg-[#101018] border border-white/10 text-zinc-400 hover:text-[#facc15] cursor-pointer"
+                      >
+                        <CreditCard className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>
