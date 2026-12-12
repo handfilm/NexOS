@@ -1,0 +1,218 @@
+import React, { useState } from 'react';
+import { Check, Eye, Maximize2, Play, Save } from 'lucide-react';
+import { useBuilderStore } from '../../store/builderStore';
+import { OnlineStoreSubView } from '../../types/builder';
+import { getShellTokens } from '../layout/themeTokens';
+import { LiveTemplateCustomizer } from './LiveTemplateCustomizer';
+import { SectionMarketplaceView } from './SectionMarketplaceView';
+
+const SUB_VIEWS: OnlineStoreSubView[] = [
+  'Themes',
+  'Pages',
+  'Preferences',
+  'Section Library',
+  'Live Customizer',
+];
+
+export const OnlineStoreHub: React.FC = () => {
+  const { state, dispatch, resolveMedia } = useBuilderStore();
+  const t = getShellTokens(state.osVisualMode);
+
+  const [seoTitle, setSeoTitle] = useState(state.settings.seoTitle);
+  const [seoDesc, setSeoDesc] = useState(state.settings.seoDescription);
+  const [pwdLocked, setPwdLocked] = useState(state.settings.passwordProtected);
+
+  const sub = state.onlineStoreSubView;
+
+  return (
+    <div className="space-y-4">
+      {/* Sub-view Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className={`inline-flex flex-wrap p-0.5 rounded-md border ${t.border} ${t.surfaceBg}`}>
+          {SUB_VIEWS.map((view) => (
+            <button
+              key={view}
+              type="button"
+              onClick={() => dispatch({ type: 'SET_ONLINE_STORE_SUBVIEW', payload: view })}
+              className={`px-3 py-1.5 rounded text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                sub === view ? 'bg-[#e11d48] text-white' : `${t.textSecondary} ${t.rowHover}`
+              }`}
+            >
+              {view}
+            </button>
+          ))}
+        </div>
+
+        {sub !== 'Live Customizer' && (
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'SET_ONLINE_STORE_SUBVIEW', payload: 'Live Customizer' })}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.primaryBtn}`}
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+            Launch Customizer
+          </button>
+        )}
+      </div>
+
+      {/* 1. Themes */}
+      {sub === 'Themes' && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {state.themes.map((thm) => {
+            const media = resolveMedia(thm.previewImageId);
+            const isLive = thm.status === 'Live';
+            return (
+              <div
+                key={thm.id}
+                className={`group rounded-lg border ${
+                  isLive ? 'border-[#e11d48]' : t.border
+                } ${t.surfaceBg} overflow-hidden flex flex-col justify-between`}
+              >
+                <div className="relative h-44 bg-black overflow-hidden">
+                  <img
+                    src={media.url}
+                    alt={thm.name}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+                  <div className="absolute top-2.5 left-2.5 text-[10px] font-mono px-2 py-0.5 rounded bg-black/80 text-white">
+                    {thm.status} · {thm.version}
+                  </div>
+                  <div className="absolute bottom-2.5 left-3 right-3 text-white">
+                    <div className="text-sm font-bold truncate">{thm.name}</div>
+                    <div className="text-[11px] font-mono text-zinc-300">
+                      {thm.author} · {thm.updatedAt}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-3 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => dispatch({ type: 'SET_ONLINE_STORE_SUBVIEW', payload: 'Live Customizer' })}
+                    className={`px-3 py-1.5 rounded text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.secondaryBtn}`}
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    Customize
+                  </button>
+                  {!isLive ? (
+                    <button
+                      type="button"
+                      onClick={() => dispatch({ type: 'PUBLISH_THEME', payload: thm.id })}
+                      className={`px-3 py-1.5 rounded text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.primaryBtn}`}
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      Publish
+                    </button>
+                  ) : (
+                    <span className="text-xs font-mono text-[#10b981] inline-flex items-center gap-1">
+                      <Check className="w-3.5 h-3.5" /> Live
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 2. Pages */}
+      {sub === 'Pages' && (
+        <div className={`rounded-lg border ${t.border} ${t.surfaceBg} overflow-hidden`}>
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className={`border-b ${t.border} text-[11px] font-mono ${t.textMuted}`}>
+                <th className="py-2.5 px-4">Page</th>
+                <th className="py-2.5 px-3">Handle</th>
+                <th className="py-2.5 px-3">Template</th>
+                <th className="py-2.5 px-3">Status</th>
+                <th className="py-2.5 px-4 text-right">Edit</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5 text-xs">
+              {state.pages.map((pg) => (
+                <tr key={pg.id} className={t.rowHover}>
+                  <td className="py-3 px-4">
+                    <div className={`font-semibold ${t.textPrimary}`}>{pg.title}</div>
+                    <div className={`text-[11px] ${t.textMuted}`}>{pg.summary}</div>
+                  </td>
+                  <td className={`py-3 px-3 font-mono ${t.textSecondary}`}>{pg.handle}</td>
+                  <td className="py-3 px-3 font-mono text-[#facc15]">{pg.template}</td>
+                  <td className="py-3 px-3 font-mono text-[#10b981]">{pg.visibility}</td>
+                  <td className="py-3 px-4 text-right">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        dispatch({ type: 'SET_TEMPLATE_KEY', payload: pg.template });
+                        dispatch({ type: 'SET_ONLINE_STORE_SUBVIEW', payload: 'Live Customizer' });
+                      }}
+                      className={`px-3 py-1 rounded text-xs font-semibold cursor-pointer ${t.secondaryBtn}`}
+                    >
+                      Open Builder
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* 3. Preferences */}
+      {sub === 'Preferences' && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            dispatch({
+              type: 'UPDATE_SETTINGS',
+              payload: { seoTitle, seoDescription: seoDesc, passwordProtected: pwdLocked },
+            });
+          }}
+          className={`max-w-2xl p-5 rounded-lg border ${t.border} ${t.surfaceBg} space-y-4 text-xs`}
+        >
+          <div className={`text-sm font-bold ${t.textPrimary}`}>Storefront SEO &amp; Access</div>
+          <div>
+            <label className={`block font-mono mb-1 ${t.textMuted}`}>Homepage Title</label>
+            <input
+              type="text"
+              value={seoTitle}
+              onChange={(e) => setSeoTitle(e.target.value)}
+              className={`w-full h-9 px-3 rounded border ${t.inputBg}`}
+            />
+          </div>
+          <div>
+            <label className={`block font-mono mb-1 ${t.textMuted}`}>Meta Description</label>
+            <textarea
+              rows={3}
+              value={seoDesc}
+              onChange={(e) => setSeoDesc(e.target.value)}
+              className={`w-full p-3 rounded border ${t.inputBg}`}
+            />
+          </div>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={pwdLocked}
+              onChange={(e) => setPwdLocked(e.target.checked)}
+            />
+            <span className={t.textPrimary}>Enable private drop password gate</span>
+          </label>
+          <button
+            type="submit"
+            className={`px-4 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.primaryBtn}`}
+          >
+            <Save className="w-3.5 h-3.5" />
+            Save Preferences
+          </button>
+        </form>
+      )}
+
+      {/* 4. Section Library (Envato Marketplace) */}
+      {sub === 'Section Library' && <SectionMarketplaceView />}
+
+      {/* 5. Live Customizer */}
+      {sub === 'Live Customizer' && <LiveTemplateCustomizer />}
+    </div>
+  );
+};

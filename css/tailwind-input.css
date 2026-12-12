@@ -1,6 +1,34 @@
+.hh-platform-shell {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-style: normal !important;
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.hh-platform-shell *,
+.hh-platform-shell *::before,
+.hh-platform-shell *::after {
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 0;
+  font-style: normal !important;
+}
+
+.hh-platform-shell button,
+.hh-platform-shell input,
+.hh-platform-shell select,
+.hh-platform-shell textarea {
+  font-family: inherit;
+  font-style: normal !important;
+}
+
 @tailwind utilities;
 
 @layer utilities {
+  .font-display {
+    font-family: 'Barlow Condensed', 'Plus Jakarta Sans', sans-serif;
+  }
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }

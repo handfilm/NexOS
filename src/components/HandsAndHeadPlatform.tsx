@@ -1,0 +1,130 @@
+import React, { useState } from 'react';
+import { X } from 'lucide-react';
+import { BuilderStoreProvider, useBuilderStore } from '../store/builderStore';
+import { CommandSearchModal } from './layout/CommandSearchModal';
+import { PrimaryNavRail } from './layout/PrimaryNavRail';
+import { TopUtilityBar } from './layout/TopUtilityBar';
+import { getShellTokens } from './layout/themeTokens';
+import { JsonSchemaDrawer } from './online-store/JsonSchemaDrawer';
+import { OnlineStoreHub } from './online-store/OnlineStoreHub';
+import { AnalyticsPanel } from './panels/AnalyticsPanel';
+import { ContentPanel } from './panels/ContentPanel';
+import { CustomersPanel } from './panels/CustomersPanel';
+import { DiscountsPanel } from './panels/DiscountsPanel';
+import { HomeDashboardPanel } from './panels/HomeDashboardPanel';
+import { MarketsPanel } from './panels/MarketsPanel';
+import { OrdersPanel } from './panels/OrdersPanel';
+import { ProductsPanel } from './panels/ProductsPanel';
+import { SettingsPanel } from './panels/SettingsPanel';
+
+interface HandsAndHeadPlatformProps {
+  onSwitchToClassic?: () => void;
+}
+
+const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic }) => {
+  const { state, dispatch } = useBuilderStore();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const t = getShellTokens(state.osVisualMode);
+
+  const renderPanel = () => {
+    switch (state.activeNav) {
+      case 'Home':
+        return <HomeDashboardPanel />;
+      case 'Orders':
+        return <OrdersPanel />;
+      case 'Products':
+        return <ProductsPanel />;
+      case 'Customers':
+        return <CustomersPanel />;
+      case 'Content':
+        return <ContentPanel />;
+      case 'Markets':
+        return <MarketsPanel />;
+      case 'Analytics':
+        return <AnalyticsPanel />;
+      case 'Online Store':
+        return <OnlineStoreHub />;
+      case 'Discounts':
+        return <DiscountsPanel />;
+      case 'Settings':
+        return <SettingsPanel />;
+      default:
+        return <HomeDashboardPanel />;
+    }
+  };
+
+  return (
+    <div
+      className={`hh-platform-shell fixed inset-0 z-40 flex flex-col ${t.canvasBg} ${t.textPrimary} overflow-hidden`}
+    >
+      <TopUtilityBar
+        mobileMenuOpen={mobileMenuOpen}
+        onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
+      />
+
+      <div className="flex-1 min-h-0 flex relative overflow-hidden">
+        {mobileMenuOpen && (
+          <div
+            className="fixed inset-0 top-14 z-30 bg-black/60 md:hidden"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+        )}
+
+        <PrimaryNavRail
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+        />
+
+        <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6">
+          <div className="max-w-[1440px] mx-auto space-y-6">
+            {renderPanel()}
+          </div>
+        </main>
+      </div>
+
+      {/* Subtle Legacy Bridge Trigger only when Classic OS fallback is passed */}
+      {onSwitchToClassic && state.activeNav === 'Settings' && (
+        <div className="fixed bottom-4 left-4 z-30 hidden md:block">
+          <button
+            type="button"
+            onClick={onSwitchToClassic}
+            title="Switch to Classic Nexus Shell"
+            className={`px-2.5 py-1 rounded text-[10px] font-mono border ${t.border} ${t.surfaceBg} ${t.textMuted} hover:text-[#facc15] cursor-pointer`}
+          >
+            Classic Terminal
+          </button>
+        </div>
+      )}
+
+      <CommandSearchModal />
+      <JsonSchemaDrawer />
+
+      {state.toastMessage && (
+        <div className="fixed bottom-5 right-5 z-50 px-3.5 py-2 rounded-md bg-[#0C0C10] border border-[#e11d48] text-white text-xs font-mono shadow-2xl flex items-center gap-3">
+          <span>{state.toastMessage}</span>
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'SET_TOAST', payload: null })}
+            title="Dismiss"
+            aria-label="Dismiss notification"
+            className="text-zinc-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const HandsAndHeadPlatform: React.FC<HandsAndHeadPlatformProps> = ({
+  onSwitchToClassic,
+}) => {
+  return (
+    <BuilderStoreProvider>
+      <ShellWorkspace onSwitchToClassic={onSwitchToClassic} />
+    </BuilderStoreProvider>
+  );
+};
+
+export default HandsAndHeadPlatform;

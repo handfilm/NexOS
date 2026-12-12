@@ -4,7 +4,7 @@ import VoicePOIngestion, { ExtractedPOSpec } from './components/VoicePOIngestion
 import { ProductAssistantChat } from './components/ai-product-assistant';
 import { SystemBackupVaultModal } from './components/modals/SystemBackupVaultModal';
 import { MultiSiteDriveStudio } from './components/seller-os/MultiSiteDriveStudio';
-import { ShopifyStandardCockpit } from './components/cockpit/ShopifyStandardCockpit';
+import { HandsAndHeadPlatform } from './components/HandsAndHeadPlatform';
 import SuppliersManagementDashboard from './components/SuppliersManagementDashboard';
 import { nexusSyncClient } from './services/api/nexusSyncClient';
 import { Product } from './services/nexusApi';
@@ -309,12 +309,7 @@ export const App: React.FC<AppProps> = ({ className = '', initialRoute = 'DEFAUL
     <div className={className}>
       {osVersion === 'cockpit' && (
         <CockpitRenderBoundary onSwitchClassic={switchToClassic}>
-          <ShopifyStandardCockpit
-            customers={customers} products={products} orders={orders} onSwitchToClassic={switchToClassic}
-            onOpenTechPack={() => setIsTechPackOpen(true)} onOpenVoice={() => setIsVoiceIngestOpen(true)}
-            onOpenAssistant={(p) => { if (p) setAssistantProduct(p); setIsAssistantOpen(true); }}
-            onOpenVault={(tab) => { setBackupVaultInitialTab(tab || 'vault'); setIsBackupVaultOpen(true); }}
-          />
+          <HandsAndHeadPlatform onSwitchToClassic={switchToClassic} />
         </CockpitRenderBoundary>
       )}
 
