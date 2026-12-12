@@ -20,6 +20,7 @@ import { tr, trTemplateKey } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { TemplatePageKey } from '../../types/builder';
 import { AgentExecutionStatus, SwarmAgentId } from '../../types/swarm';
+import { RawxLiveActivityWidget } from '../rawx/RawxLiveActivityWidget';
 
 interface AgenticSwarmDeckProps {
   variant?: 'panel' | 'dock';
@@ -495,6 +496,8 @@ export const AgenticSwarmDeck: React.FC<AgenticSwarmDeckProps> = ({
                 </div>
               )}
             </div>
+
+            <RawxLiveActivityWidget compact maxRows={4} />
 
             <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-mono text-zinc-600">
               <span>

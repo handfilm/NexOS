@@ -104,6 +104,7 @@ import {
   broadcastProSyncPing,
   writeProSyncSnapshotToIdb,
 } from '../engine/proSync';
+import { emitRawxActivity } from '../engine/rawxActivityBus';
 import {
   SWARM_DIRECTIVE_PRESETS,
   auditTemplateQa,
@@ -858,8 +859,20 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
     }
 
     case 'UPDATE_SECTION_PROPS': {
+      const targetSec = state.templates[state.activeTemplateKey].find(
+        (s) => s.id === action.payload.id
+      );
       const list = state.templates[state.activeTemplateKey].map((s) =>
         s.id === action.payload.id ? { ...s, props: { ...s.props, ...action.payload.patch } } : s
+      );
+      queueMicrotask(() =>
+        emitRawxActivity({
+          type: 'SECTION_UPDATED',
+          title: `Updated ${targetSec?.name || 'Storefront Section'}`,
+          detail: `Patched ${Object.keys(action.payload.patch).slice(0, 3).join(', ') || 'block properties'} on ${state.activeTemplateKey}`,
+          routeOrSku: `/sections/${targetSec?.type.toLowerCase() || 'block'}`,
+          actor: 'Theme Studio',
+        })
       );
       return {
         ...state,
@@ -882,6 +895,15 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         adjacentIds
       );
       const nextList = list.map((s) => (s.id === action.payload ? { ...s, media: nextMedia } : s));
+      queueMicrotask(() =>
+        emitRawxActivity({
+          type: 'REEL_SHUFFLE',
+          title: `Media Shuffled on ${list[idx].name}`,
+          detail: `Primary reel shifted to ${nextMedia.primaryId} (seed #${nextSeed})`,
+          routeOrSku: `/stage/${list[idx].type.toLowerCase()}`,
+          actor: 'Reel Shuffler',
+        })
+      );
       return {
         ...state,
         shuffleIteration: nextSeed,
@@ -908,6 +930,15 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         state.templates[state.activeTemplateKey],
         state.mediaPool,
         nextIter
+      );
+      queueMicrotask(() =>
+        emitRawxActivity({
+          type: 'REEL_SHUFFLE',
+          title: `Distant-Step Stride Shuffle (${state.activeTemplateKey})`,
+          detail: `Rotated ${shuffled.length} storefront sections via +1/+200/+30 matrix (iter #${nextIter})`,
+          routeOrSku: `/stage/${state.activeTemplateKey.toLowerCase()}`,
+          actor: 'Living Autopilot',
+        })
       );
       return {
         ...state,
@@ -980,6 +1011,15 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
       };
 
     case 'ADD_PRODUCT':
+      queueMicrotask(() =>
+        emitRawxActivity({
+          type: 'SKU_PUSHED',
+          title: `New SKU Added: ${action.payload.title}`,
+          detail: `${action.payload.sku} synced across RAWx & inventory vault`,
+          routeOrSku: `SKU // ${action.payload.sku}`,
+          actor: 'Product Catalog',
+        })
+      );
       return {
         ...state,
         products: [action.payload, ...state.products],
@@ -1021,7 +1061,17 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         ),
       };
 
-    case 'PUBLISH_THEME':
+    case 'PUBLISH_THEME': {
+      const targetTheme = state.themes.find((t) => t.id === action.payload);
+      queueMicrotask(() =>
+        emitRawxActivity({
+          type: 'THEME_PUBLISHED',
+          title: `Published Theme: ${targetTheme?.name || action.payload}`,
+          detail: `Live storefront preset updated (${targetTheme?.version || 'v3'})`,
+          routeOrSku: 'https://rawx.handsandhead.com',
+          actor: 'Theme Studio',
+        })
+      );
       return {
         ...state,
         themes: state.themes.map((t) => ({
@@ -1032,6 +1082,7 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         toastMessage:
           state.locale === 'bn' ? 'থিম স্টোরফ্রন্টে প্রকাশিত হয়েছে' : 'Theme published to storefront',
       };
+    }
 
     case 'UPDATE_SETTINGS':
       return {
@@ -1374,6 +1425,15 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
 
     case 'BIND_SKU_TO_TEMPLATE': {
       const currentList = state.templates[state.activeTemplateKey] || [];
+      queueMicrotask(() =>
+        emitRawxActivity({
+          type: 'SKU_PUSHED',
+          title: `SKU Pinned: ${action.payload.title}`,
+          detail: `Bound to live storefront blocks on ${state.activeTemplateKey}`,
+          routeOrSku: `SKU // ${action.payload.sku}`,
+          actor: 'Catalog Sync',
+        })
+      );
       const nextList = currentList.map((sec) => {
         if (sec.category !== 'commerce_merch' && sec.category !== 'cinema_hero') return sec;
         const prevSkus = String(sec.props.customJsonMeta?.boundSkus || '');
@@ -1709,6 +1769,15 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
     case 'SPAWN_PRODUCT_FROM_VISION': {
       const prod = buildProductFromVisualMemory(action.payload, state.activeBranch);
       const meta = buildMetaobjectFromVisualMemory(action.payload);
+      queueMicrotask(() =>
+        emitRawxActivity({
+          type: 'SKU_PUSHED',
+          title: `Eye of AI Spawned SKU: ${prod.title}`,
+          detail: `Created product & CMS metaobject (${action.payload.gsmOrMm})`,
+          routeOrSku: `SKU // ${prod.sku}`,
+          actor: 'Eye of AI',
+        })
+      );
       return {
         ...state,
         products: [prod, ...state.products],
@@ -1745,6 +1814,15 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
       if (!stage) return state;
       const list = state.templates[stage.templateKey] || [];
       const matching = list.find((s) => s.type === stage.highlightSectionType);
+      queueMicrotask(() =>
+        emitRawxActivity({
+          type: 'STORY_VIEW',
+          title: `Stage Focused: ${stage.label}`,
+          detail: `Switched canvas to ${stage.templateKey} · ${stage.highlightSectionType}`,
+          routeOrSku: stage.path || `/stage/${stage.id}`,
+          actor: 'RAWx Canvas',
+        })
+      );
       return {
         ...state,
         rawxActiveStageId: stage.id,
@@ -1778,6 +1856,15 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         minute: '2-digit',
         second: '2-digit',
       });
+      queueMicrotask(() =>
+        emitRawxActivity({
+          type: 'THEME_PUBLISHED',
+          title: `RAWx Heavy Pack Published Live (${state.rawxMoodId})`,
+          detail: `Synced ${state.templates[state.activeTemplateKey]?.length || 0} sections to rawx_active_schema_v1`,
+          routeOrSku: 'https://rawx.handsandhead.com',
+          actor: 'RAWx Publisher',
+        })
+      );
       return {
         ...state,
         lastPublishedRawxAt: publishedAt,
@@ -1799,6 +1886,17 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
       };
 
     case 'OPEN_LIVE_BROWSER':
+      if (action.payload.open) {
+        queueMicrotask(() =>
+          emitRawxActivity({
+            type: 'LIVE_DOMAIN_OPENED',
+            title: 'In-App Live Domain Browser Launched',
+            detail: `Opened site bridge (${action.payload.siteId || state.liveBrowserSiteId})`,
+            routeOrSku: 'https://rawx.handsandhead.com',
+            actor: 'Native Browser',
+          })
+        );
+      }
       return {
         ...state,
         liveBrowserOpen: action.payload.open,

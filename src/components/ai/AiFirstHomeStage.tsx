@@ -41,6 +41,7 @@ import {
 } from '../../types/scaleEnterprise';
 import { SwarmDirectiveId } from '../../types/swarm';
 import { ClassicWorkspace } from '../classic/ClassicWorkspace';
+import { RawxLiveActivityWidget } from '../rawx/RawxLiveActivityWidget';
 import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
 import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
 import { HoverDetailCardButton } from '../ui/HoverDetailCardButton';
@@ -1011,6 +1012,8 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
             </div>
           </div>
         )}
+        {/* Live RAWx Cross-Tab Activity Feed */}
+        <RawxLiveActivityWidget maxRows={6} />
       </section>
 
       <BulkCsvImportModal

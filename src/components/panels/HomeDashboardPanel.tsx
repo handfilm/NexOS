@@ -16,6 +16,7 @@ import { tr, trCategory, trDensity, trSectionName } from '../../i18n/translation
 import { useBuilderStore } from '../../store/builderStore';
 import { BulkImportEntity, IngestionPipelineTab } from '../../types/scaleEnterprise';
 import { getShellTokens } from '../layout/themeTokens';
+import { RawxLiveActivityWidget } from '../rawx/RawxLiveActivityWidget';
 import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
 import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
 
@@ -419,6 +420,9 @@ export const HomeDashboardPanel: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {/* Live RAWx Activity Bridge */}
+      <RawxLiveActivityWidget compact maxRows={5} />
 
       <BulkCsvImportModal
         open={importOpen}

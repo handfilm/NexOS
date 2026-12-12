@@ -7,6 +7,7 @@ import { useBuilderStore } from '../../store/builderStore';
 import { OnlineStoreSubView } from '../../types/builder';
 import { getShellTokens } from '../layout/themeTokens';
 import { AgenticSwarmDeck } from '../ai/AgenticSwarmDeck';
+import { RawxLiveActivityWidget } from '../rawx/RawxLiveActivityWidget';
 import { LiveTemplateCustomizer } from './LiveTemplateCustomizer';
 import { SectionMarketplaceView } from './SectionMarketplaceView';
 
@@ -248,6 +249,9 @@ export const OnlineStoreHub: React.FC = () => {
 
       {/* 6. AI Swarm Control Deck */}
       {sub === 'AI Swarm' && <AgenticSwarmDeck variant="panel" />}
+
+      {/* Live RAWx Cross-Tab Event Bridge */}
+      <RawxLiveActivityWidget compact={sub === 'Live Customizer'} maxRows={5} />
     </div>
   );
 };
