@@ -11,14 +11,20 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react';
-import { updateScaleOrdersStatus, useScaleEnterprise } from '../../engine/scaleDataStore';
+import { updateVaultOrdersStatus, useRealDataVault } from '../../engine/realDataVault';
 import { tr, trCategory, trDensity, trSectionName } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
+import { BulkImportEntity, IngestionPipelineTab } from '../../types/scaleEnterprise';
 import { getShellTokens } from '../layout/themeTokens';
+import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
+import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
 
 export const HomeDashboardPanel: React.FC = () => {
   const { state, dispatch, catalog, resolveMedia } = useBuilderStore();
-  const scale = useScaleEnterprise();
+  const scale = useRealDataVault();
+  const [importOpen, setImportOpen] = React.useState(false);
+  const [importEntity, setImportEntity] = React.useState<BulkImportEntity>('customers');
+  const [importPipeline, setImportPipeline] = React.useState<IngestionPipelineTab>('dropzone');
   const locale = state.locale;
   const t = getShellTokens(state.osVisualMode);
 
@@ -86,6 +92,17 @@ export const HomeDashboardPanel: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {scale.stats.totalRecords === 0 && (
+        <RealDataEmptyBanner
+          entity="all"
+          onOpenPipeline={(pipe, ent) => {
+            setImportPipeline(pipe);
+            setImportEntity(ent || 'customers');
+            setImportOpen(true);
+          }}
+        />
+      )}
 
       {/* KPI Pulse */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -228,6 +245,11 @@ export const HomeDashboardPanel: React.FC = () => {
           </div>
 
           <div className="divide-y divide-white/5">
+            {scopedOrders.length === 0 && (
+              <div className="p-4 text-xs font-mono text-zinc-500">
+                0 orders in IndexedDB vault. Connect or import Orders to display fulfillment queue.
+              </div>
+            )}
             {scopedOrders.slice(0, 5).map((ord) => {
               const nextStatus = ord.status === 'Delivered' ? 'Shipped' : 'Delivered';
               return (
@@ -255,7 +277,7 @@ export const HomeDashboardPanel: React.FC = () => {
                     </span>
                     <button
                       type="button"
-                      onClick={() => updateScaleOrdersStatus([ord.id], nextStatus)}
+                      onClick={() => updateVaultOrdersStatus([ord.id], nextStatus)}
                       title={nextStatus}
                       aria-label={`Set ${ord.orderNumber} to ${nextStatus}`}
                       className="opacity-70 group-hover:opacity-100 w-7 h-7 rounded border border-white/15 flex items-center justify-center text-[#facc15] hover:bg-[#e11d48] hover:text-white hover:border-[#e11d48] cursor-pointer transition-all"
@@ -362,6 +384,11 @@ export const HomeDashboardPanel: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {scopedProducts.length === 0 && (
+            <div className="col-span-full p-4 rounded bg-[#050507] border border-white/10 text-xs font-mono text-zinc-500">
+              0 product SKUs in IndexedDB vault. Connect or import Products to populate live inventory cards.
+            </div>
+          )}
           {scopedProducts.slice(0, 4).map((prod) => (
             <div
               key={prod.id}
@@ -392,6 +419,13 @@ export const HomeDashboardPanel: React.FC = () => {
           ))}
         </div>
       </div>
+
+      <BulkCsvImportModal
+        open={importOpen}
+        defaultEntity={importEntity}
+        defaultPipeline={importPipeline}
+        onClose={() => setImportOpen(false)}
+      />
     </div>
   );
 };

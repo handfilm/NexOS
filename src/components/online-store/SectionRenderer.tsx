@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { useRealDataVault } from '../../engine/realDataVault';
 import { resolveLocalizedSectionProps, tr, trSectionName } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { SectionInstance, ViewportMode } from '../../types/builder';
@@ -30,6 +31,8 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
   onShuffleSection,
 }) => {
   const { state, catalog, resolveMedia } = useBuilderStore();
+  const vault = useRealDataVault();
+  const catalogProducts = vault.products.length > 0 ? vault.products : state.products;
   const locale = state.locale;
   const [activeHotspot, setActiveHotspot] = useState<number>(0);
   const [lookbookOpen, setLookbookOpen] = useState(false);
@@ -357,7 +360,7 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
   // 9. FEATURED DROP GRID
   if (section.type === 'featured_drop_grid') {
     const cols = isMobile ? 2 : isTablet ? 2 : p.columns || 4;
-    const products = state.products.slice(0, cols);
+    const products = catalogProducts.slice(0, cols);
     const boundCurrency = String(p.customJsonMeta?.currency || 'BDT');
     const boundMarkup = Number(p.customJsonMeta?.markupPct || 0);
     const formatPrice = (bdt: number, usdFob: number) => {
@@ -388,39 +391,47 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
           </span>
         </div>
 
-        <div className={`grid gap-3`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-          {products.map((prod, idx) => {
-            const img = gallery[idx % gallery.length] || resolveMedia(prod.mediaId);
-            return (
-              <div key={prod.id} className="rounded-md border border-white/10 bg-[#0C0C10] overflow-hidden">
-                <div className="relative aspect-[4/3] bg-black">
-                  <img src={img.url} alt={prod.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-                  <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-mono text-[#facc15]">
-                    {prod.gsmOrMm}
-                  </div>
-                </div>
-                <div className="p-3 space-y-1.5">
-                  <div className="text-xs font-bold truncate">{prod.title}</div>
-                  {p.showPrices !== false && (
-                    <div className="text-xs font-mono tabular-nums text-zinc-300">
-                      {formatPrice(prod.priceBdt, prod.fobUsd)}
+        {products.length === 0 ? (
+          <div className="p-6 rounded-md border border-dashed border-white/15 bg-[#0C0C10] text-center text-xs font-mono text-zinc-400">
+            0 SKUs in Real-Data Vault — import or pull Products CSV/JSON/Shopify to populate this grid.
+          </div>
+        ) : (
+          <div className={`grid gap-3`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+            {products.map((prod, idx) => {
+              const mediaUrl =
+                ('mediaUrl' in prod && prod.mediaUrl) ||
+                (gallery[idx % gallery.length] || resolveMedia((prod as { mediaId?: string }).mediaId || '')).url;
+              return (
+                <div key={prod.id} className="rounded-md border border-white/10 bg-[#0C0C10] overflow-hidden">
+                  <div className="relative aspect-[4/3] bg-black">
+                    <img src={mediaUrl} alt={prod.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                    <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-mono text-[#facc15]">
+                      {prod.gsmOrMm || prod.sku}
                     </div>
-                  )}
-                  <div className={`mt-1 text-center py-1.5 rounded text-[11px] font-bold ${accentBg}`}>
-                    {p.ctaLabel}
+                  </div>
+                  <div className="p-3 space-y-1.5">
+                    <div className="text-xs font-bold truncate">{prod.title}</div>
+                    {p.showPrices !== false && (
+                      <div className="text-xs font-mono tabular-nums text-zinc-300">
+                        {formatPrice(prod.priceBdt, prod.fobUsd)}
+                      </div>
+                    )}
+                    <div className={`mt-1 text-center py-1.5 rounded text-[11px] font-bold ${accentBg}`}>
+                      {p.ctaLabel}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     );
   }
 
   // 10. SPEC & GSM COMPARISON MATRIX
   if (section.type === 'spec_gsm_comparison_matrix') {
-    const items = state.products.slice(0, 4);
+    const items = catalogProducts.slice(0, 4);
     return (
       <section onClick={onSelect} className={`${wrapperClass} bg-[#0C0C10] text-white border-b border-white/10 ${densityPad}`}>
         {renderOverlayControls()}
@@ -456,7 +467,7 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
 
   // 11. SHOP-THE-LOOK HOTSPOT STRIP
   if (section.type === 'shop_the_look_hotspot_strip') {
-    const hotspotItems = state.products.slice(0, 3);
+    const hotspotItems = catalogProducts.slice(0, 3);
     const coords = [
       { top: '28%', left: '46%' },
       { top: '52%', left: '38%' },

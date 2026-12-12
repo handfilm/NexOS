@@ -1,13 +1,13 @@
 import React, { useMemo } from 'react';
 import { BarChart3, Monitor, Smartphone, Tablet } from 'lucide-react';
-import { useScaleEnterprise } from '../../engine/scaleDataStore';
+import { useRealDataVault } from '../../engine/realDataVault';
 import { tr, trFunnelLabel, trViewport } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { getShellTokens } from '../layout/themeTokens';
 
 export const AnalyticsPanel: React.FC = () => {
   const { state } = useBuilderStore();
-  const scale = useScaleEnterprise();
+  const scale = useRealDataVault();
   const locale = state.locale;
   const bn = locale === 'bn';
   const t = getShellTokens(state.osVisualMode);
@@ -67,7 +67,7 @@ export const AnalyticsPanel: React.FC = () => {
         </div>
         <div className={`p-4 rounded-lg border ${t.border} ${t.surfaceBg}`}>
           <div className={`text-[11px] font-mono ${t.textMuted}`}>
-            {bn ? '১৫K গ্রাহক LTV' : '15K CUSTOMER LTV'}
+            {bn ? 'গ্রাহক সঞ্চিত LTV' : 'CUSTOMER LIFETIME LTV'}
           </div>
           <div className={`text-2xl font-bold tabular-nums mt-1 text-[#facc15]`}>
             ৳{Math.round(scale.stats.totalCustomerLtvBdt / 1000000).toLocaleString()}M
@@ -86,6 +86,11 @@ export const AnalyticsPanel: React.FC = () => {
           </div>
 
           <div className="space-y-3">
+            {channelMix.length === 0 && (
+              <div className="p-3 rounded bg-[#050507] border border-white/10 text-xs font-mono text-zinc-500">
+                0 orders in IndexedDB vault. Import or pull orders to inspect live channel mix.
+              </div>
+            )}
             {channelMix.map((row) => (
               <div key={row.channel} className="space-y-1">
                 <div className="flex items-center justify-between text-xs">

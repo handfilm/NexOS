@@ -15,11 +15,17 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { queryScaleBrain, useScaleEnterprise } from '../../engine/scaleDataStore';
+import { queryVaultBrain, useRealDataVault } from '../../engine/realDataVault';
 import { tr, trSectionName } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
-import { ScaleQueryIntentResult } from '../../types/scaleEnterprise';
+import {
+  BulkImportEntity,
+  IngestionPipelineTab,
+  VaultQueryIntentResult,
+} from '../../types/scaleEnterprise';
 import { SwarmDirectiveId } from '../../types/swarm';
+import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
+import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
 
 const PROMPT_CHIPS: {
   id: SwarmDirectiveId | 'scale_query';
@@ -53,11 +59,14 @@ const PROMPT_CHIPS: {
 export const AiFirstHomeStage: React.FC = () => {
   const { state, dispatch, executeSwarmDirective, activeTenant, activePlan, resolveMedia } =
     useBuilderStore();
-  const scale = useScaleEnterprise();
+  const scale = useRealDataVault();
   const locale = state.locale;
   const bn = locale === 'bn';
   const [recentsOpen, setRecentsOpen] = useState(false);
-  const [scaleQueryResult, setScaleQueryResult] = useState<ScaleQueryIntentResult | null>(null);
+  const [scaleQueryResult, setScaleQueryResult] = useState<VaultQueryIntentResult | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importEntity, setImportEntity] = useState<BulkImportEntity>('customers');
+  const [importPipeline, setImportPipeline] = useState<IngestionPipelineTab>('dropzone');
 
   const isLocal = state.swarm.brainMode === 'local';
   const homeSections = state.templates.Home || [];
@@ -65,7 +74,7 @@ export const AiFirstHomeStage: React.FC = () => {
   const runPromptOrScaleQuery = (rawPrompt: string, directive: SwarmDirectiveId = 'custom') => {
     const trimmed = rawPrompt.trim();
     if (directive === 'custom' && trimmed) {
-      const qr = queryScaleBrain(trimmed);
+      const qr = queryVaultBrain(trimmed);
       if (qr.matched) {
         setScaleQueryResult(qr);
         dispatch({ type: 'SET_SWARM_PROMPT', payload: trimmed });
@@ -125,8 +134,8 @@ export const AiFirstHomeStage: React.FC = () => {
               onChange={(e) => dispatch({ type: 'SET_SWARM_PROMPT', payload: e.target.value })}
               placeholder={
                 bn
-                  ? '১৫K গ্রাহক, ৩K সাপ্লায়ার, অর্ডার বা সোয়ার্মকে নির্দেশ দিন...'
-                  : 'Query 15K customers, 3K suppliers, orders, or command Swarm...'
+                  ? 'আপনার রিয়েল কাস্টমার, সাপ্লায়ার, অর্ডার বা সোয়ার্মকে নির্দেশ দিন...'
+                  : 'Query real customers, suppliers, orders, or command Swarm...'
               }
               className="flex-1 h-11 px-2 bg-transparent text-sm text-white placeholder:text-zinc-500 outline-none"
             />
@@ -317,6 +326,19 @@ export const AiFirstHomeStage: React.FC = () => {
         </div>
       </div>
 
+      {scale.stats.totalRecords === 0 && (
+        <div className="max-w-5xl mx-auto">
+          <RealDataEmptyBanner
+            entity="all"
+            onOpenPipeline={(pipe, ent) => {
+              setImportPipeline(pipe);
+              setImportEntity(ent || 'customers');
+              setImportOpen(true);
+            }}
+          />
+        </div>
+      )}
+
       {/* 3 Action Cards Beneath Prompt Bar */}
       <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-4">
         <button
@@ -417,6 +439,11 @@ export const AiFirstHomeStage: React.FC = () => {
           </div>
 
           <div className="divide-y divide-white/5 text-xs">
+            {scale.orders.length === 0 && (
+              <div className="py-3 text-[11px] font-mono text-zinc-500">
+                0 real orders loaded. Connect Orders CSV, Google Sheet, or Shopify GraphQL.
+              </div>
+            )}
             {scale.orders.slice(0, 3).map((ord) => (
               <div
                 key={ord.id}
@@ -487,6 +514,13 @@ export const AiFirstHomeStage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <BulkCsvImportModal
+        open={importOpen}
+        defaultEntity={importEntity}
+        defaultPipeline={importPipeline}
+        onClose={() => setImportOpen(false)}
+      />
     </div>
   );
 };

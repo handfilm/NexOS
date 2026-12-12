@@ -12,6 +12,10 @@ import {
   X,
 } from 'lucide-react';
 import {
+  pullShopifyGraphqlToVault,
+  useRealDataVault,
+} from '../../engine/realDataVault';
+import {
   buildShopifyGraphqlPreview,
   executeShopifyBridgeSync,
   validateMyShopifyDomain,
@@ -22,6 +26,7 @@ import { ShopifySyncLogEntry, ShopifySyncMode } from '../../types/saas';
 
 export const ShopifyBridgePanel: React.FC = () => {
   const { state, dispatch, activeTenant, activePlan, exportJsonString } = useBuilderStore();
+  const vault = useRealDataVault();
   const bn = state.locale === 'bn';
 
   const [shopDomain, setShopDomain] = useState(
@@ -41,17 +46,65 @@ export const ShopifyBridgePanel: React.FC = () => {
     gate: 'shopify_graphql',
   });
 
+  const catalogForPreview = useMemo(
+    () =>
+      vault.products.length > 0
+        ? vault.products.map((p) => ({
+            id: p.id,
+            sku: p.sku,
+            title: p.title,
+            category: (p.category === 'Full-Grain Leather' || p.category === 'Hardware & Belts' || p.category === 'Heavyweight Apparel' || p.category === 'Travel & Carry'
+              ? p.category
+              : 'Full-Grain Leather') as 'Full-Grain Leather' | 'Hardware & Belts' | 'Heavyweight Apparel' | 'Travel & Carry',
+            brandMark: (p.brandMark === 'HANDFILM' || p.brandMark === 'RAWx' ? p.brandMark : 'HANDS & HEAD') as 'HANDFILM' | 'HANDS & HEAD' | 'RAWx',
+            branchId: p.branchId,
+            specLabel: p.specLabel,
+            gsmOrMm: p.gsmOrMm,
+            hardwareGrade: p.hardwareGrade,
+            moq: p.moq,
+            leadTimeDays: p.leadTimeDays,
+            priceBdt: p.priceBdt,
+            fobUsd: p.fobUsd,
+            stock: p.stock,
+            status: (p.status === 'Draft' || p.status === 'Low Stock' ? p.status : 'Active') as 'Active' | 'Draft' | 'Low Stock',
+            mediaId: '',
+          }))
+        : state.products,
+    [vault.products, state.products]
+  );
   const sectionsCount = Object.values(state.templates).flat().length;
   const domainCheck = validateMyShopifyDomain(shopDomain);
   const preview = useMemo(
     () =>
       buildShopifyGraphqlPreview({
-        products: state.products,
+        products: catalogForPreview,
         discounts: state.discounts,
         sectionsCount,
       }),
-    [state.products, state.discounts, sectionsCount]
+    [catalogForPreview, state.discounts, sectionsCount]
   );
+
+  const handlePullIntoVault = async () => {
+    if (!domainCheck.valid) return;
+    setSyncing(true);
+    try {
+      const res = await pullShopifyGraphqlToVault({
+        shopDomain: domainCheck.normalized || shopDomain,
+        adminToken: adminToken.trim(),
+        apiVersion,
+        resources: ['customers', 'orders', 'products'],
+        mode: 'merge',
+      });
+      dispatch({
+        type: 'SET_TOAST',
+        payload: res.ok
+          ? `Pulled ${res.counts.customers} customers, ${res.counts.orders} orders, ${res.counts.products} products into IndexedDB`
+          : res.error || 'Shopify GraphQL pull failed',
+      });
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const handleSync = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,7 +121,7 @@ export const ShopifyBridgePanel: React.FC = () => {
         mode,
         adminToken: mode === 'live_graphql' ? adminToken : undefined,
         webhookUrl: mode === 'headless_webhook' ? webhookUrl : undefined,
-        products: state.products,
+        products: catalogForPreview,
         discounts: state.discounts,
         storePackJson: exportJsonString(),
         sectionsCount,
@@ -99,7 +152,7 @@ export const ShopifyBridgePanel: React.FC = () => {
               <span className="text-[10px] font-mono text-[#facc15]">API {apiVersion}</span>
             </div>
             <div className="text-[11px] font-mono text-zinc-400">
-              {state.products.length} SKUs · {state.discounts.length} codes · STORE_OS_PACK.json ({sectionsCount} blocks)
+              {catalogForPreview.length} SKUs · {state.discounts.length} codes · STORE_OS_PACK.json ({sectionsCount} blocks)
             </div>
           </div>
         </div>
@@ -219,26 +272,38 @@ export const ShopifyBridgePanel: React.FC = () => {
             </span>
           </div>
 
-          <button
-            type="submit"
-            disabled={syncing || !domainCheck.valid}
-            className="h-9 px-4 rounded-md bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-          >
-            {syncing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-            <span>
-              {mode === 'dry_run'
-                ? bn
-                  ? 'ড্রাই-রান যাচাই করুন'
-                  : 'Validate Schema (Dry-Run)'
-                : !gate.allowed
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={syncing || !domainCheck.valid}
+              onClick={() => void handlePullIntoVault()}
+              className="h-9 px-3 rounded-md bg-[#101018] hover:bg-white/10 border border-[#facc15]/50 text-[#facc15] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+              <span>{bn ? 'ভল্টে পুল করুন' : 'Pull Real Store -> IDB'}</span>
+            </button>
+
+            <button
+              type="submit"
+              disabled={syncing || !domainCheck.valid}
+              className="h-9 px-4 rounded-md bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              {syncing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+              <span>
+                {mode === 'dry_run'
                   ? bn
-                    ? 'PRO SWARM আপগ্রেড করুন'
-                    : 'Unlock PRO SWARM Push'
-                  : bn
-                    ? 'Shopify-এ পুশ করুন'
-                    : 'Push Products + Pack Live'}
-            </span>
-          </button>
+                    ? 'ড্রাই-রান যাচাই করুন'
+                    : 'Validate Schema (Dry-Run)'
+                  : !gate.allowed
+                    ? bn
+                      ? 'PRO SWARM আপগ্রেড করুন'
+                      : 'Unlock PRO SWARM Push'
+                    : bn
+                      ? 'Shopify-এ পুশ করুন'
+                      : 'Push Products + Pack Live'}
+              </span>
+            </button>
+          </div>
         </div>
       </form>
 

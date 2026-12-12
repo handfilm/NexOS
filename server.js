@@ -1442,6 +1442,308 @@ app.post('/api/shopify/sync', async (req, res) => {
   }
 });
 
+/* ── 4F. REAL-DATA VAULT REMOTE URL PROXY (Google Sheets / Apps Script / GitHub Raw / R2) ── */
+app.post('/api/vault/fetch-url', async (req, res) => {
+  try {
+    const rawUrl = String(req.body?.url || '').trim();
+    if (!isSafeExternalHttpsWebhook(rawUrl)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Sync URL must use public HTTPS (localhost and private LAN addresses are blocked).',
+      });
+    }
+
+    const upstream = await fetch(rawUrl, {
+      method: 'GET',
+      redirect: 'follow',
+      headers: {
+        'User-Agent': 'HandsAndHead-RealDataVault/3.0',
+        Accept: 'text/csv, text/tab-separated-values, application/json, text/plain, */*',
+      },
+    });
+
+    if (upstream.url && !isSafeExternalHttpsWebhook(upstream.url)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Redirected URL pointed to a restricted host.',
+      });
+    }
+
+    if (!upstream.ok) {
+      return res.status(502).json({
+        ok: false,
+        error: `Remote endpoint returned HTTP ${upstream.status}. Verify sharing permissions or public URL.`,
+      });
+    }
+
+    const contentLength = Number(upstream.headers.get('content-length') || 0);
+    if (contentLength > 50 * 1024 * 1024) {
+      return res.status(413).json({
+        ok: false,
+        error: 'Remote dataset exceeds 50MB proxy limit. Split file or drop directly into browser dropzone.',
+      });
+    }
+
+    const text = await upstream.text();
+    if (text.length > 50 * 1024 * 1024) {
+      return res.status(413).json({
+        ok: false,
+        error: 'Remote payload exceeds 50MB limit.',
+      });
+    }
+
+    const contentType = upstream.headers.get('content-type') || 'text/plain';
+    if (/text\/html/i.test(contentType) && /^\s*<!doctype|^\s*<html/i.test(text)) {
+      return res.status(422).json({
+        ok: false,
+        error: 'Endpoint returned an HTML login page instead of CSV/JSON. Ensure Google Sheet is published/shared publicly or Apps Script allows anyone.',
+      });
+    }
+
+    return res.json({
+      ok: true,
+      text,
+      contentType,
+      finalUrl: upstream.url || rawUrl,
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || 'Remote URL fetch failed' });
+  }
+});
+
+/* ── 4G. SHOPIFY ADMIN GRAPHQL CURSOR-BASED PULL BRIDGE ── */
+async function runShopifyGraphql(graphqlUrl, token, query, variables = {}) {
+  const res = await fetch(graphqlUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Shopify-Access-Token': token,
+    },
+    body: JSON.stringify({ query, variables }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || body.errors) {
+    const msg =
+      body?.errors?.[0]?.message ||
+      (typeof body?.errors === 'string' ? body.errors : null) ||
+      `Shopify GraphQL HTTP ${res.status}`;
+    throw new Error(msg);
+  }
+  return body.data || {};
+}
+
+app.post('/api/shopify/pull', async (req, res) => {
+  try {
+    const {
+      shopDomain = '',
+      apiVersion = '2025-10',
+      adminToken = '',
+      resources = ['customers', 'orders', 'products'],
+      maxPagesPerResource = 65,
+    } = req.body || {};
+
+    const cleanShop = String(shopDomain).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    if (!/^[a-z0-9][a-z0-9-]{1,60}\.myshopify\.com$/.test(cleanShop)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Shop domain must strictly match *.myshopify.com (e.g. hands-and-head.myshopify.com).',
+      });
+    }
+
+    const token = String(adminToken || process.env.SHOPIFY_ADMIN_TOKEN || '').trim();
+    if (!token) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Provide a Shopify Admin API Access Token (shpat_...) or set SHOPIFY_ADMIN_TOKEN.',
+      });
+    }
+
+    const cleanApiVer = /^20[2-9][0-9]-(01|04|07|10)$/.test(String(apiVersion))
+      ? String(apiVersion)
+      : '2025-10';
+    const graphqlUrl = `https://${cleanShop}/admin/api/${cleanApiVer}/graphql.json`;
+    const maxPages = Math.min(200, Math.max(1, Number(maxPagesPerResource) || 65));
+
+    const shopInfo = await runShopifyGraphql(graphqlUrl, token, '{ shop { name currencyCode } }');
+    const shopName = shopInfo?.shop?.name || cleanShop;
+
+    const requested = Array.isArray(resources) ? resources : ['customers', 'orders', 'products'];
+    const datasets = { customers: [], orders: [], products: [] };
+
+    if (requested.includes('customers')) {
+      let cursor = null;
+      for (let p = 0; p < maxPages; p += 1) {
+        const data = await runShopifyGraphql(
+          graphqlUrl,
+          token,
+          `query PullCustomers($cursor: String) {
+            customers(first: 250, after: $cursor) {
+              pageInfo { hasNextPage endCursor }
+              nodes {
+                id
+                displayName
+                email
+                phone
+                tags
+                numberOfOrders
+                amountSpent { amount currencyCode }
+                createdAt
+                updatedAt
+                defaultAddress { company city country }
+              }
+            }
+          }`,
+          { cursor }
+        );
+        const conn = data?.customers;
+        const nodes = conn?.nodes || [];
+        nodes.forEach((n) => {
+          datasets.customers.push({
+            id: String(n.id || '').replace(/^gid:\/\/shopify\/Customer\//, 'CUST-'),
+            name: n.displayName || n.email || '',
+            company: n.defaultAddress?.company || '',
+            email: n.email || '',
+            phone: n.phone || '',
+            city: n.defaultAddress?.city || '',
+            country: n.defaultAddress?.country || '',
+            segment: Array.isArray(n.tags) && n.tags[0] ? n.tags[0] : (n.defaultAddress?.company ? 'EU Distributor' : 'VIP D2C'),
+            tags: Array.isArray(n.tags) ? n.tags.join('|') : '',
+            ordersCount: Number(n.numberOfOrders || 0),
+            lifetimeSpendBdt: Math.round(Number(n.amountSpent?.amount || 0)),
+            createdAt: String(n.createdAt || '').slice(0, 10),
+            lastOrderAt: String(n.updatedAt || '').slice(0, 10),
+          });
+        });
+        if (!conn?.pageInfo?.hasNextPage || !conn?.pageInfo?.endCursor) break;
+        cursor = conn.pageInfo.endCursor;
+      }
+    }
+
+    if (requested.includes('orders')) {
+      let cursor = null;
+      for (let p = 0; p < maxPages; p += 1) {
+        const data = await runShopifyGraphql(
+          graphqlUrl,
+          token,
+          `query PullOrders($cursor: String) {
+            orders(first: 250, after: $cursor, sortKey: CREATED_AT, reverse: true) {
+              pageInfo { hasNextPage endCursor }
+              nodes {
+                id
+                name
+                createdAt
+                displayFinancialStatus
+                displayFulfillmentStatus
+                totalPriceSet { shopMoney { amount currencyCode } }
+                customer { id displayName email defaultAddress { company } }
+                shippingAddress { city country }
+                paymentGatewayNames
+                lineItems(first: 10) {
+                  nodes { sku title quantity }
+                }
+              }
+            }
+          }`,
+          { cursor }
+        );
+        const conn = data?.orders;
+        const nodes = conn?.nodes || [];
+        nodes.forEach((n) => {
+          const lineNodes = n?.lineItems?.nodes || [];
+          const totalUnits = lineNodes.reduce((acc, li) => acc + Number(li.quantity || 0), 0) || 1;
+          const skuSummary = lineNodes.map((li) => li.sku || li.title).filter(Boolean).join(', ');
+          const fin = String(n.displayFinancialStatus || '').toUpperCase();
+          const ful = String(n.displayFulfillmentStatus || '').toUpperCase();
+          const mappedStatus =
+            ful === 'FULFILLED'
+              ? 'Delivered'
+              : ful === 'IN_PROGRESS'
+                ? 'In Transit'
+                : fin === 'PAID'
+                  ? 'Paid'
+                  : fin || 'Open';
+          const dest = [n.shippingAddress?.city, n.shippingAddress?.country].filter(Boolean).join(', ');
+          datasets.orders.push({
+            id: String(n.id || '').replace(/^gid:\/\/shopify\/Order\//, 'ORD-'),
+            orderNumber: n.name || '',
+            customerId: String(n.customer?.id || '').replace(/^gid:\/\/shopify\/Customer\//, 'CUST-'),
+            customerName: n.customer?.displayName || 'Guest',
+            company: n.customer?.defaultAddress?.company || '',
+            customerEmail: n.customer?.email || '',
+            status: mappedStatus,
+            channel: 'Shopify GraphQL',
+            paymentMethod: Array.isArray(n.paymentGatewayNames) ? n.paymentGatewayNames.join(', ') : '',
+            skuSummary,
+            totalUnits,
+            totalBdt: Math.round(Number(n.totalPriceSet?.shopMoney?.amount || 0)),
+            destination: dest,
+            createdAt: String(n.createdAt || '').slice(0, 10),
+            isoDate: n.createdAt || new Date().toISOString(),
+          });
+        });
+        if (!conn?.pageInfo?.hasNextPage || !conn?.pageInfo?.endCursor) break;
+        cursor = conn.pageInfo.endCursor;
+      }
+    }
+
+    if (requested.includes('products')) {
+      let cursor = null;
+      for (let p = 0; p < maxPages; p += 1) {
+        const data = await runShopifyGraphql(
+          graphqlUrl,
+          token,
+          `query PullProducts($cursor: String) {
+            products(first: 250, after: $cursor) {
+              pageInfo { hasNextPage endCursor }
+              nodes {
+                id
+                title
+                productType
+                vendor
+                status
+                totalInventory
+                featuredMedia { preview { image { url } } }
+                variants(first: 5) {
+                  nodes { sku price inventoryQuantity }
+                }
+              }
+            }
+          }`,
+          { cursor }
+        );
+        const conn = data?.products;
+        const nodes = conn?.nodes || [];
+        nodes.forEach((n) => {
+          const v0 = n?.variants?.nodes?.[0] || {};
+          datasets.products.push({
+            id: String(n.id || '').replace(/^gid:\/\/shopify\/Product\//, 'PRD-'),
+            sku: v0.sku || String(n.id || '').replace(/^gid:\/\/shopify\/Product\//, 'SKU-'),
+            title: n.title || '',
+            collection: n.productType || 'Catalog',
+            category: n.productType || 'Apparel',
+            brandMark: n.vendor || 'HANDS & HEAD',
+            priceBdt: Math.round(Number(v0.price || 0)),
+            stock: Number(n.totalInventory ?? v0.inventoryQuantity ?? 0),
+            status: String(n.status || 'Active'),
+            mediaUrl: n.featuredMedia?.preview?.image?.url || '',
+          });
+        });
+        if (!conn?.pageInfo?.hasNextPage || !conn?.pageInfo?.endCursor) break;
+        cursor = conn.pageInfo.endCursor;
+      }
+    }
+
+    return res.json({
+      ok: true,
+      shopDomain: cleanShop,
+      shopName,
+      datasets,
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || 'Shopify GraphQL pull failed' });
+  }
+});
+
 /* ── 3B. VOICE PO AUDIO INGESTION & GEMINI FLASH EXTRACTION ── */
 function parseApparelSpecFallback(text) {
   const lower = (text || '').toLowerCase();

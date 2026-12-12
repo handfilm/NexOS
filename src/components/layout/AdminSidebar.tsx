@@ -19,7 +19,7 @@ import {
   Users,
 } from 'lucide-react';
 import { SAAS_PLANS } from '../../data/seedPlatform';
-import { useScaleEnterprise } from '../../engine/scaleDataStore';
+import { useRealDataVault } from '../../engine/realDataVault';
 import { trNav, trSubView } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { OnlineStoreSubView, PrimaryNavId } from '../../types/builder';
@@ -58,7 +58,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   onCloseMobile,
 }) => {
   const { state, dispatch, activeTenant, activePlan } = useBuilderStore();
-  const scale = useScaleEnterprise();
+  const scale = useRealDataVault();
   const t = getShellTokens(state.osVisualMode);
   const [tenantMenuOpen, setTenantMenuOpen] = useState(false);
   const tenantMenuRef = useRef<HTMLDivElement | null>(null);

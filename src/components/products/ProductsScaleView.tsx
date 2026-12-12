@@ -1,5 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ChevronLeft,
+  ChevronRight,
+  Columns,
   Download,
   Eye,
   Layers,
@@ -13,32 +16,30 @@ import {
 } from 'lucide-react';
 import { MEDIA_POOL } from '../../data/mockStoreData';
 import {
-  addScaleProduct,
-  adjustScaleProductStock,
-  exportScaleEntity,
-  useScaleEnterprise,
-} from '../../engine/scaleDataStore';
+  addVaultProduct,
+  adjustVaultProductStock,
+  exportVaultEntity,
+  useRealDataVault,
+} from '../../engine/realDataVault';
 import { useBuilderStore } from '../../store/builderStore';
-import { ScaleProduct, ScaleProductCollection } from '../../types/scaleEnterprise';
+import { IngestionPipelineTab, ScaleProduct, ScaleProductCollection } from '../../types/scaleEnterprise';
 import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
-
-const COLLECTIONS: ('All' | ScaleProductCollection)[] = [
-  'All',
-  'RAWx — Hide & Steel',
-  'Vegetable-Tanned Bags',
-  'Heavyweight Apparel',
-];
+import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
 
 export const ProductsScaleView: React.FC = () => {
   const { state, dispatch } = useBuilderStore();
-  const scale = useScaleEnterprise();
+  const vault = useRealDataVault();
   const bn = state.locale === 'bn';
 
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
-  const [collectionFilter, setCollectionFilter] = useState<'All' | ScaleProductCollection>('All');
+  const [collectionFilter, setCollectionFilter] = useState<string>('All');
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [showCustomCols, setShowCustomCols] = useState(true);
   const [previewProd, setPreviewProd] = useState<ScaleProduct | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [importPipeline, setImportPipeline] = useState<IngestionPipelineTab>('dropzone');
   const [addModalOpen, setAddModalOpen] = useState(false);
 
   const [newSku, setNewSku] = useState('RX-HS-99');
@@ -49,23 +50,46 @@ export const ProductsScaleView: React.FC = () => {
   const [newPriceBdt, setNewPriceBdt] = useState(3600);
   const [newStock, setNewStock] = useState(45);
 
+  const customCols = vault.customColumns.products || [];
+  const visibleCustomCols = showCustomCols ? customCols : [];
+
+  const collections = useMemo(() => {
+    const s = new Set<string>();
+    vault.products.forEach((p) => {
+      if (p.collection) s.add(p.collection);
+    });
+    return ['All', ...Array.from(s)];
+  }, [vault.products]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return scale.products.filter((p) => {
+    return vault.products.filter((p) => {
       if (state.activeBranch !== 'ALL' && p.branchId !== state.activeBranch) return false;
       if (collectionFilter !== 'All' && p.collection !== collectionFilter) return false;
       if (q) {
-        const line = `${p.sku} ${p.title} ${p.gsmOrMm} ${p.hardwareGrade} ${p.collection}`.toLowerCase();
+        const extra = p.customFields ? Object.values(p.customFields).join(' ') : '';
+        const line = `${p.sku} ${p.title} ${p.gsmOrMm} ${p.hardwareGrade} ${p.collection} ${extra}`.toLowerCase();
         if (!line.includes(q)) return false;
       }
       return true;
     });
-  }, [scale.products, state.activeBranch, collectionFilter, query]);
+  }, [vault.products, state.activeBranch, collectionFilter, query]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pageItems = useMemo(
+    () => filtered.slice((page - 1) * pageSize, page * pageSize),
+    [filtered, page, pageSize]
+  );
+
+  const openPipeline = (pipe: IngestionPipelineTab) => {
+    setImportPipeline(pipe);
+    setImportOpen(true);
+  };
 
   const handleAddSku = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSku.trim() || !newTitle.trim()) return;
-    addScaleProduct({
+    addVaultProduct({
       sku: newSku.trim().toUpperCase(),
       title: newTitle.trim(),
       collection: newCollection,
@@ -85,7 +109,7 @@ export const ProductsScaleView: React.FC = () => {
       priceBdt: Number(newPriceBdt) || 3200,
       fobUsd: Number(((Number(newPriceBdt) || 3200) / 220).toFixed(2)),
       stock: Number(newStock) || 40,
-      supplierId: 'SUP-0001',
+      supplierId: vault.suppliers[0]?.id || '',
       mediaUrl: MEDIA_POOL[0].url,
     });
     setAddModalOpen(false);
@@ -103,11 +127,11 @@ export const ProductsScaleView: React.FC = () => {
           <h1 className="text-xl font-bold tracking-tight text-white">
             {bn ? 'পণ্য ক্যাটালগ ও SKU' : 'Products & Material Catalog'}{' '}
             <span className="font-mono text-[#facc15] tabular-nums">
-              ({scale.stats.productsCount})
+              ({vault.stats.productsCount.toLocaleString()})
             </span>
           </h1>
           <div className="text-xs font-mono text-zinc-400 mt-0.5 tabular-nums">
-            RAWx — Hide &amp; Steel · Veg-Tan Bags · 220–450 GSM Apparel
+            IndexedDB Real-Data Vault · {filtered.length.toLocaleString()} SKUs matched
           </div>
         </div>
 
@@ -117,25 +141,44 @@ export const ProductsScaleView: React.FC = () => {
             <input
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={bn ? 'SKU, GSM বা নাম খুঁজুন...' : 'Search SKU, GSM, 316L...'}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder={bn ? 'SKU, GSM বা নাম খুঁজুন...' : 'Search SKU, title, custom col...'}
               className="bg-transparent text-xs text-white placeholder:text-zinc-500 outline-none w-44"
             />
           </div>
 
+          {customCols.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowCustomCols((v) => !v)}
+              className={`h-9 px-3 rounded-md border text-xs font-mono inline-flex items-center gap-1.5 cursor-pointer ${
+                showCustomCols
+                  ? 'bg-[#101018] border-[#facc15]/50 text-[#facc15]'
+                  : 'bg-[#09090e] border-white/15 text-zinc-300'
+              }`}
+            >
+              <Columns className="w-3.5 h-3.5" />
+              <span>+{customCols.length} Cols</span>
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={() => setImportOpen(true)}
+            onClick={() => openPipeline('dropzone')}
             className="h-9 px-3 rounded-md bg-[#09090e] hover:bg-[#101018] border border-white/15 text-xs font-semibold text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5 text-[#facc15]" />
-            <span>CSV</span>
+            <span>{bn ? 'ডেটা যুক্ত' : 'Connect / Import'}</span>
           </button>
 
           <button
             type="button"
-            onClick={() => exportScaleEntity('products', 'csv')}
-            className="h-9 px-2.5 rounded-md bg-[#09090e] hover:bg-[#101018] border border-white/15 text-xs font-mono text-[#10b981] inline-flex items-center gap-1 cursor-pointer"
+            disabled={vault.products.length === 0}
+            onClick={() => exportVaultEntity('products', 'csv')}
+            className="h-9 px-2.5 rounded-md bg-[#09090e] hover:bg-[#101018] border border-white/15 text-xs font-mono text-[#10b981] inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
           >
             <Download className="w-3.5 h-3.5" />
           </button>
@@ -170,161 +213,226 @@ export const ProductsScaleView: React.FC = () => {
         </div>
       </div>
 
-      {/* Collection Tabs */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {COLLECTIONS.map((col) => (
-          <button
-            key={col}
-            type="button"
-            onClick={() => setCollectionFilter(col)}
-            className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
-              collectionFilter === col
-                ? 'bg-[#e11d48] text-white'
-                : 'bg-[#09090e] border border-white/10 text-zinc-300 hover:text-white'
-            }`}
-          >
-            {col}
-          </button>
-        ))}
-      </div>
-
-      {viewMode === 'table' ? (
-        <div className="rounded-lg border border-white/10 bg-[#09090e] overflow-hidden">
-          <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
-            <table className="w-full text-left border-collapse">
-              <thead className="sticky top-0 z-10 bg-[#050507] border-b border-white/10">
-                <tr className="text-[11px] font-mono text-zinc-400">
-                  <th className="py-2.5 px-4">Product</th>
-                  <th className="py-2.5 px-3">SKU</th>
-                  <th className="py-2.5 px-3">GSM / Hide</th>
-                  <th className="py-2.5 px-3">Hardware</th>
-                  <th className="py-2.5 px-3">Supplier</th>
-                  <th className="py-2.5 px-3 text-right">D2C / FOB</th>
-                  <th className="py-2.5 px-3 text-right">Stock</th>
-                  <th className="py-2.5 px-4 text-right">Quick</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5 text-xs">
-                {filtered.map((p) => (
-                  <tr key={p.id} className="group hover:bg-[#101018] transition-colors">
-                    <td className="py-2.5 px-4">
-                      <div className="flex items-center gap-3">
-                        <img
-                          src={p.mediaUrl}
-                          alt={p.title}
-                          referrerPolicy="no-referrer"
-                          className="w-10 h-10 rounded object-cover shrink-0 bg-black"
-                        />
-                        <div className="min-w-0">
-                          <div className="font-semibold text-white truncate max-w-[260px]">
-                            {p.title}
-                          </div>
-                          <div className="text-[11px] font-mono text-zinc-500">
-                            {p.collection}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-zinc-200 whitespace-nowrap">{p.sku}</td>
-                    <td className="py-2.5 px-3 font-mono font-bold text-[#facc15] whitespace-nowrap">
-                      {p.gsmOrMm}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-zinc-300 whitespace-nowrap">
-                      {p.hardwareGrade}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-zinc-400 whitespace-nowrap">
-                      {p.supplierId}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-white whitespace-nowrap">
-                      ৳{p.priceBdt.toLocaleString()} / ${p.fobUsd.toFixed(2)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                      <span className={p.stock <= 20 ? 'text-[#e11d48] font-bold' : 'text-white'}>
-                        {p.stock}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => adjustScaleProductStock(p.id, -5)}
-                          aria-label="Decrement stock"
-                          className="w-6 h-6 rounded border border-white/15 flex items-center justify-center text-zinc-300 cursor-pointer"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => adjustScaleProductStock(p.id, 10)}
-                          aria-label="Increment stock"
-                          className="w-6 h-6 rounded border border-white/15 flex items-center justify-center text-zinc-300 cursor-pointer"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            dispatch({
-                              type: 'BIND_SKU_TO_TEMPLATE',
-                              payload: { sku: p.sku, title: p.title },
-                            })
-                          }
-                          title="Bind SKU to Active Section"
-                          aria-label="Bind SKU"
-                          className="w-6 h-6 rounded border border-[#facc15]/40 text-[#facc15] hover:bg-[#facc15] hover:text-[#050507] flex items-center justify-center cursor-pointer"
-                        >
-                          <Layers className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPreviewProd(p)}
-                          aria-label="Preview product"
-                          className="w-6 h-6 rounded bg-[#e11d48] text-white flex items-center justify-center cursor-pointer"
-                        >
-                          <Eye className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+      {vault.products.length === 0 ? (
+        <RealDataEmptyBanner entity="products" onOpenPipeline={openPipeline} />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {filtered.map((p) => (
-            <div
-              key={p.id}
-              onClick={() => setPreviewProd(p)}
-              className="group rounded-lg border border-white/10 bg-[#09090e] overflow-hidden cursor-pointer hover:border-[#e11d48]/60 transition-all"
-            >
-              <div className="relative aspect-[4/3] bg-black overflow-hidden">
-                <img
-                  src={p.mediaUrl}
-                  alt={p.title}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
-                <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between text-[11px] font-mono text-white">
-                  <span>{p.sku}</span>
-                  <span className="text-[#facc15] font-bold">{p.gsmOrMm}</span>
-                </div>
+        <>
+          {/* Collection Tabs */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {collections.map((col) => (
+              <button
+                key={col}
+                type="button"
+                onClick={() => {
+                  setCollectionFilter(col);
+                  setPage(1);
+                }}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                  collectionFilter === col
+                    ? 'bg-[#e11d48] text-white'
+                    : 'bg-[#09090e] border border-white/10 text-zinc-300 hover:text-white'
+                }`}
+              >
+                {col}
+              </button>
+            ))}
+          </div>
+
+          {viewMode === 'table' ? (
+            <div className="rounded-lg border border-white/10 bg-[#09090e] overflow-hidden">
+              <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead className="sticky top-0 z-10 bg-[#050507] border-b border-white/10">
+                    <tr className="text-[11px] font-mono text-zinc-400">
+                      <th className="py-2.5 px-4">Product</th>
+                      <th className="py-2.5 px-3">SKU</th>
+                      <th className="py-2.5 px-3">GSM / Spec</th>
+                      <th className="py-2.5 px-3">Hardware</th>
+                      {visibleCustomCols.map((col) => (
+                        <th key={col} className="py-2.5 px-3 text-[#facc15] whitespace-nowrap">
+                          {col}
+                        </th>
+                      ))}
+                      <th className="py-2.5 px-3 text-right">D2C / FOB</th>
+                      <th className="py-2.5 px-3 text-right">Stock</th>
+                      <th className="py-2.5 px-4 text-right">Quick</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5 text-xs">
+                    {pageItems.map((p) => (
+                      <tr key={p.id} className="group hover:bg-[#101018] transition-colors">
+                        <td className="py-2.5 px-4">
+                          <div className="flex items-center gap-3">
+                            <img
+                              src={p.mediaUrl || MEDIA_POOL[0].url}
+                              alt={p.title}
+                              referrerPolicy="no-referrer"
+                              className="w-10 h-10 rounded object-cover shrink-0 bg-black"
+                            />
+                            <div className="min-w-0">
+                              <div className="font-semibold text-white truncate max-w-[260px]">
+                                {p.title}
+                              </div>
+                              <div className="text-[11px] font-mono text-zinc-500">
+                                {p.collection}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-zinc-200 whitespace-nowrap">{p.sku}</td>
+                        <td className="py-2.5 px-3 font-mono font-bold text-[#facc15] whitespace-nowrap">
+                          {p.gsmOrMm || '—'}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-zinc-300 whitespace-nowrap">
+                          {p.hardwareGrade || '—'}
+                        </td>
+                        {visibleCustomCols.map((col) => (
+                          <td
+                            key={col}
+                            className="py-2.5 px-3 font-mono text-[11px] text-zinc-300 whitespace-nowrap max-w-[180px] truncate"
+                          >
+                            {p.customFields?.[col] || '—'}
+                          </td>
+                        ))}
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-white whitespace-nowrap">
+                          ৳{p.priceBdt.toLocaleString()} {p.fobUsd > 0 ? `/ $${p.fobUsd.toFixed(2)}` : ''}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                          <span className={p.stock <= 20 ? 'text-[#e11d48] font-bold' : 'text-white'}>
+                            {p.stock}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => adjustVaultProductStock(p.id, -5)}
+                              aria-label="Decrement stock"
+                              className="w-6 h-6 rounded border border-white/15 flex items-center justify-center text-zinc-300 cursor-pointer"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => adjustVaultProductStock(p.id, 10)}
+                              aria-label="Increment stock"
+                              className="w-6 h-6 rounded border border-white/15 flex items-center justify-center text-zinc-300 cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                dispatch({
+                                  type: 'BIND_SKU_TO_TEMPLATE',
+                                  payload: { sku: p.sku, title: p.title },
+                                })
+                              }
+                              title="Bind SKU to Active Section"
+                              aria-label="Bind SKU"
+                              className="w-6 h-6 rounded border border-[#facc15]/40 text-[#facc15] hover:bg-[#facc15] hover:text-[#050507] flex items-center justify-center cursor-pointer"
+                            >
+                              <Layers className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPreviewProd(p)}
+                              aria-label="Preview product"
+                              className="w-6 h-6 rounded bg-[#e11d48] text-white flex items-center justify-center cursor-pointer"
+                            >
+                              <Eye className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <div className="p-3 space-y-1">
-                <div className="text-xs font-bold text-white truncate">{p.title}</div>
-                <div className="text-[11px] font-mono text-zinc-400 truncate">{p.specLabel}</div>
-                <div className="flex items-center justify-between pt-1 text-xs font-mono tabular-nums">
-                  <span className="text-white font-bold">৳{p.priceBdt.toLocaleString()}</span>
-                  <span className={p.stock <= 20 ? 'text-[#e11d48] font-bold' : 'text-zinc-300'}>
-                    {p.stock} pcs
+
+              {/* Pagination Footer */}
+              <div className="px-4 py-2.5 bg-[#050507] border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-zinc-400">
+                <span className="tabular-nums">
+                  Showing {filtered.length === 0 ? 0 : (page - 1) * pageSize + 1}–
+                  {Math.min(page * pageSize, filtered.length)} of {filtered.length.toLocaleString()}
+                </span>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setPage(1);
+                    }}
+                    aria-label="Rows per page"
+                    className="h-7 px-2 rounded bg-[#101018] border border-white/15 text-[11px] text-zinc-200 outline-none"
+                  >
+                    <option value={25}>25 / page</option>
+                    <option value={50}>50 / page</option>
+                    <option value={100}>100 / page</option>
+                    <option value={250}>250 / page</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    aria-label="Previous page"
+                    className="w-7 h-7 rounded bg-[#101018] border border-white/15 flex items-center justify-center text-zinc-300 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="tabular-nums text-[11px]">
+                    {page} / {totalPages}
                   </span>
+                  <button
+                    type="button"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    aria-label="Next page"
+                    className="w-7 h-7 rounded bg-[#101018] border border-white/15 flex items-center justify-center text-zinc-300 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             </div>
-          ))}
-        </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {pageItems.map((p) => (
+                  <div
+                    key={p.id}
+                    onClick={() => setPreviewProd(p)}
+                    className="group rounded-lg border border-white/10 bg-[#09090e] overflow-hidden cursor-pointer hover:border-[#e11d48]/60 transition-all"
+                  >
+                    <div className="relative aspect-[4/3] bg-black overflow-hidden">
+                      <img
+                        src={p.mediaUrl || MEDIA_POOL[0].url}
+                        alt={p.title}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
+                      <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between text-[11px] font-mono text-white">
+                        <span>{p.sku}</span>
+                        <span className="text-[#facc15] font-bold">{p.gsmOrMm}</span>
+                      </div>
+                    </div>
+                    <div className="p-3 space-y-1">
+                      <div className="text-xs font-bold text-white truncate">{p.title}</div>
+                      <div className="text-[11px] font-mono text-zinc-400 truncate">{p.specLabel || p.collection}</div>
+                      <div className="flex items-center justify-between pt-1 text-xs font-mono tabular-nums">
+                        <span className="text-white font-bold">৳{p.priceBdt.toLocaleString()}</span>
+                        <span className={p.stock <= 20 ? 'text-[#e11d48] font-bold' : 'text-zinc-300'}>
+                          {p.stock} pcs
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {previewProd && (
@@ -338,7 +446,7 @@ export const ProductsScaleView: React.FC = () => {
           >
             <div className="relative h-56 bg-black">
               <img
-                src={previewProd.mediaUrl}
+                src={previewProd.mediaUrl || MEDIA_POOL[0].url}
                 alt={previewProd.title}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
@@ -352,7 +460,7 @@ export const ProductsScaleView: React.FC = () => {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-3">
+            <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
               <div className="flex items-center justify-between text-[11px] font-mono text-[#facc15]">
                 <span>{previewProd.collection} · {previewProd.sku}</span>
                 <span>{previewProd.gsmOrMm}</span>
@@ -370,9 +478,19 @@ export const ProductsScaleView: React.FC = () => {
                 </div>
                 <div>
                   <div className="text-zinc-500">Supplier</div>
-                  <div className="font-bold mt-0.5">{previewProd.supplierId}</div>
+                  <div className="font-bold mt-0.5">{previewProd.supplierId || '—'}</div>
                 </div>
               </div>
+              {previewProd.customFields && Object.keys(previewProd.customFields).length > 0 && (
+                <div className="p-3 rounded bg-[#050507] border border-white/10 divide-y divide-white/5 text-xs font-mono">
+                  {Object.entries(previewProd.customFields).map(([k, v]) => (
+                    <div key={k} className="py-1 flex items-center justify-between gap-2">
+                      <span className="text-zinc-400 truncate">{k}</span>
+                      <span className="text-zinc-200 truncate max-w-[200px]">{v || '—'}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -495,6 +613,7 @@ export const ProductsScaleView: React.FC = () => {
       <BulkCsvImportModal
         open={importOpen}
         defaultEntity="products"
+        defaultPipeline={importPipeline}
         onClose={() => setImportOpen(false)}
       />
     </div>

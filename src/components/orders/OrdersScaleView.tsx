@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
   CheckSquare,
+  ChevronLeft,
+  ChevronRight,
+  Columns,
   Download,
   Eye,
   FileText,
@@ -11,35 +14,18 @@ import {
   X,
 } from 'lucide-react';
 import {
-  exportScaleEntity,
-  updateScaleOrdersStatus,
-  useScaleEnterprise,
-} from '../../engine/scaleDataStore';
+  exportVaultEntity,
+  updateVaultOrdersStatus,
+  useRealDataVault,
+} from '../../engine/realDataVault';
 import { useBuilderStore } from '../../store/builderStore';
 import {
+  IngestionPipelineTab,
   ScaleOrder,
-  ScaleOrderChannel,
   ScaleOrderStatus,
 } from '../../types/scaleEnterprise';
 import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
-
-const ORDER_STATUS_TABS: ('All' | ScaleOrderStatus)[] = [
-  'All',
-  'Paid',
-  'LC Opened',
-  'In Production',
-  'QA Passed ±1.2mm',
-  'Shipped',
-  'Delivered',
-];
-
-const CHANNEL_FILTERS: ('All' | ScaleOrderChannel)[] = [
-  'All',
-  'Dhaka D2C',
-  'EU Wholesale',
-  'Japan Export',
-  'RAWx Drop',
-];
+import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
 
 function escapeHtml(val: unknown): string {
   return String(val ?? '')
@@ -154,35 +140,70 @@ function downloadPrintableDocument(order: ScaleOrder, docKind: 'INVOICE' | 'PACK
 
 export const OrdersScaleView: React.FC = () => {
   const { state, dispatch } = useBuilderStore();
-  const scale = useScaleEnterprise();
+  const vault = useRealDataVault();
   const bn = state.locale === 'bn';
 
-  const [statusTab, setStatusTab] = useState<'All' | ScaleOrderStatus>('All');
-  const [channelFilter, setChannelFilter] = useState<'All' | ScaleOrderChannel>('All');
+  const [statusTab, setStatusTab] = useState<string>('All');
+  const [channelFilter, setChannelFilter] = useState<string>('All');
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [showCustomCols, setShowCustomCols] = useState(true);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [activeOrder, setActiveOrder] = useState<ScaleOrder | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [importPipeline, setImportPipeline] = useState<IngestionPipelineTab>('dropzone');
+
+  const customCols = vault.customColumns.orders || [];
+  const visibleCustomCols = showCustomCols ? customCols : [];
+
+  const statusTabs = useMemo(() => {
+    const s = new Set<string>(['Paid', 'LC Opened', 'In Production', 'QA Passed ±1.2mm', 'Shipped', 'Delivered']);
+    vault.orders.forEach((o) => {
+      if (o.status) s.add(o.status);
+    });
+    return ['All', ...Array.from(s)];
+  }, [vault.orders]);
+
+  const channelTabs = useMemo(() => {
+    const s = new Set<string>();
+    vault.orders.forEach((o) => {
+      if (o.channel) s.add(o.channel);
+    });
+    return ['All', ...Array.from(s)];
+  }, [vault.orders]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return scale.orders.filter((o) => {
+    return vault.orders.filter((o) => {
       if (state.activeBranch !== 'ALL' && o.branchId !== state.activeBranch) return false;
       if (statusTab !== 'All' && o.status !== statusTab) return false;
       if (channelFilter !== 'All' && o.channel !== channelFilter) return false;
       if (q) {
-        const line = `${o.orderNumber} ${o.customerId} ${o.customerName} ${o.company || ''} ${o.supplierId} ${o.skuSummary} ${o.destination}`.toLowerCase();
+        const extra = o.customFields ? Object.values(o.customFields).join(' ') : '';
+        const line = `${o.orderNumber} ${o.customerId} ${o.customerName} ${o.company || ''} ${o.supplierId} ${o.skuSummary} ${o.destination} ${extra}`.toLowerCase();
         if (!line.includes(q)) return false;
       }
       return true;
     });
-  }, [scale.orders, state.activeBranch, statusTab, channelFilter, query]);
+  }, [vault.orders, state.activeBranch, statusTab, channelFilter, query]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pageItems = useMemo(
+    () => filtered.slice((page - 1) * pageSize, page * pageSize),
+    [filtered, page, pageSize]
+  );
 
   const gmvFilteredBdt = useMemo(
     () => filtered.reduce((sum, o) => sum + o.totalBdt, 0),
     [filtered]
   );
   const aovFilteredBdt = filtered.length > 0 ? Math.round(gmvFilteredBdt / filtered.length) : 0;
+
+  const openPipeline = (pipe: IngestionPipelineTab) => {
+    setImportPipeline(pipe);
+    setImportOpen(true);
+  };
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) =>
@@ -191,16 +212,16 @@ export const OrdersScaleView: React.FC = () => {
   };
 
   const toggleSelectAll = () => {
-    if (selectedIds.length === filtered.length && filtered.length > 0) {
+    if (selectedIds.length === pageItems.length && pageItems.length > 0) {
       setSelectedIds([]);
     } else {
-      setSelectedIds(filtered.map((o) => o.id));
+      setSelectedIds(pageItems.map((o) => o.id));
     }
   };
 
   const handleBulkStatus = (nextStatus: ScaleOrderStatus) => {
     if (selectedIds.length === 0) return;
-    updateScaleOrdersStatus(selectedIds, nextStatus);
+    updateVaultOrdersStatus(selectedIds, nextStatus);
     dispatch({
       type: 'SET_TOAST',
       payload: bn
@@ -210,7 +231,7 @@ export const OrdersScaleView: React.FC = () => {
     setSelectedIds([]);
   };
 
-  const badgeClass = (st: ScaleOrderStatus) => {
+  const badgeClass = (st: string) => {
     if (st === 'Delivered' || st === 'Paid') return 'text-[#10b981]';
     if (st === 'QA Passed ±1.2mm' || st === 'Shipped') return 'text-[#38bdf8]';
     if (st === 'LC Opened' || st === 'In Production') return 'text-[#facc15]';
@@ -218,7 +239,7 @@ export const OrdersScaleView: React.FC = () => {
   };
 
   const currentActiveOrder = activeOrder
-    ? scale.orders.find((o) => o.id === activeOrder.id) || activeOrder
+    ? vault.orders.find((o) => o.id === activeOrder.id) || activeOrder
     : null;
 
   return (
@@ -229,12 +250,12 @@ export const OrdersScaleView: React.FC = () => {
           <h1 className="text-xl font-bold tracking-tight text-white">
             {bn ? 'অর্ডার ও B2B এক্সপোর্ট PO' : 'Orders & Export PO Ledger'}{' '}
             <span className="font-mono text-[#facc15] tabular-nums">
-              ({scale.stats.ordersCount})
+              ({vault.stats.ordersCount.toLocaleString()})
             </span>
           </h1>
           <div className="text-xs font-mono text-zinc-400 mt-0.5 tabular-nums">
             GMV ৳{gmvFilteredBdt.toLocaleString()} · AOV ৳{aovFilteredBdt.toLocaleString()} ·{' '}
-            {filtered.length} visible
+            {filtered.length.toLocaleString()} matched
           </div>
         </div>
 
@@ -244,25 +265,44 @@ export const OrdersScaleView: React.FC = () => {
             <input
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={bn ? 'ORD-1001, বায়ার, SUP-XXXX, SKU...' : 'Search ORD-1001, buyer, SUP-XXXX, SKU...'}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder={bn ? 'ORD, বায়ার, SKU, কাস্টম...' : 'Search ORD, buyer, SKU, custom...'}
               className="bg-transparent text-xs text-white placeholder:text-zinc-500 outline-none w-52"
             />
           </div>
 
+          {customCols.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowCustomCols((v) => !v)}
+              className={`h-9 px-3 rounded-md border text-xs font-mono inline-flex items-center gap-1.5 cursor-pointer ${
+                showCustomCols
+                  ? 'bg-[#101018] border-[#facc15]/50 text-[#facc15]'
+                  : 'bg-[#09090e] border-white/15 text-zinc-300'
+              }`}
+            >
+              <Columns className="w-3.5 h-3.5" />
+              <span>+{customCols.length} Cols</span>
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={() => setImportOpen(true)}
+            onClick={() => openPipeline('dropzone')}
             className="h-9 px-3 rounded-md bg-[#09090e] hover:bg-[#101018] border border-white/15 text-xs font-semibold text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5 text-[#facc15]" />
-            <span>{bn ? 'CSV ইম্পোর্ট' : 'Import CSV'}</span>
+            <span>{bn ? 'ডেটা যুক্ত' : 'Connect / Import'}</span>
           </button>
 
           <button
             type="button"
-            onClick={() => exportScaleEntity('orders', 'csv')}
-            className="h-9 px-2.5 rounded-md bg-[#09090e] hover:bg-[#101018] border border-white/15 text-xs font-mono text-[#10b981] inline-flex items-center gap-1.5 cursor-pointer"
+            disabled={vault.orders.length === 0}
+            onClick={() => exportVaultEntity('orders', 'csv')}
+            className="h-9 px-2.5 rounded-md bg-[#09090e] hover:bg-[#101018] border border-white/15 text-xs font-mono text-[#10b981] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
           >
             <Download className="w-3.5 h-3.5" />
             <span>.CSV</span>
@@ -270,180 +310,246 @@ export const OrdersScaleView: React.FC = () => {
         </div>
       </div>
 
-      {/* Status + Channel Filter Bar */}
-      <div className="p-3 rounded-lg border border-white/10 bg-[#09090e] flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1">
-          {ORDER_STATUS_TABS.map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setStatusTab(tab)}
-              className={`px-2.5 py-1.5 rounded text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
-                statusTab === tab
-                  ? 'bg-[#e11d48] text-white'
-                  : 'text-zinc-300 hover:bg-white/5'
-              }`}
-            >
-              {tab === 'All' ? `All ${scale.stats.ordersCount}` : tab}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1">
-          {CHANNEL_FILTERS.map((ch) => (
-            <button
-              key={ch}
-              type="button"
-              onClick={() => setChannelFilter(ch)}
-              className={`px-2 py-1 rounded text-[11px] font-mono cursor-pointer whitespace-nowrap transition-colors ${
-                channelFilter === ch
-                  ? 'bg-[#facc15] text-[#050507] font-bold'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              {ch}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Bulk Action Strip */}
-      {selectedIds.length > 0 && (
-        <div className="p-2.5 rounded-lg bg-[#101018] border border-[#facc15]/40 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-mono font-bold text-[#facc15] tabular-nums">
-            {selectedIds.length} SELECTED
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(['LC Opened', 'In Production', 'QA Passed ±1.2mm', 'Shipped', 'Delivered'] as ScaleOrderStatus[]).map(
-              (st) => (
+      {vault.orders.length === 0 ? (
+        <RealDataEmptyBanner entity="orders" onOpenPipeline={openPipeline} />
+      ) : (
+        <>
+          {/* Status + Channel Filter Bar */}
+          <div className="p-3 rounded-lg border border-white/10 bg-[#09090e] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1">
+              {statusTabs.map((tab) => (
                 <button
-                  key={st}
+                  key={tab}
                   type="button"
-                  onClick={() => handleBulkStatus(st)}
-                  className="px-2.5 py-1 rounded bg-[#050507] hover:bg-[#e11d48] border border-white/15 text-[11px] font-mono text-white cursor-pointer transition-colors"
+                  onClick={() => {
+                    setStatusTab(tab);
+                    setPage(1);
+                  }}
+                  className={`px-2.5 py-1.5 rounded text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                    statusTab === tab
+                      ? 'bg-[#e11d48] text-white'
+                      : 'text-zinc-300 hover:bg-white/5'
+                  }`}
                 >
-                  Set {st}
+                  {tab === 'All' ? `All ${vault.stats.ordersCount}` : tab}
                 </button>
-              )
-            )}
-          </div>
-        </div>
-      )}
+              ))}
+            </div>
 
-      {/* Orders Table */}
-      <div className="rounded-lg border border-white/10 bg-[#09090e] overflow-hidden">
-        <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
-          <table className="w-full text-left border-collapse">
-            <thead className="sticky top-0 z-10 bg-[#050507] border-b border-white/10">
-              <tr className="text-[11px] font-mono text-zinc-400">
-                <th className="py-2.5 px-3 w-8">
-                  <button
-                    type="button"
-                    onClick={toggleSelectAll}
-                    aria-label="Select all orders"
-                    className="text-zinc-400 hover:text-white cursor-pointer"
-                  >
-                    {selectedIds.length > 0 && selectedIds.length === filtered.length ? (
-                      <CheckSquare className="w-3.5 h-3.5 text-[#facc15]" />
-                    ) : (
-                      <Square className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                </th>
-                <th className="py-2.5 px-3">Order</th>
-                <th className="py-2.5 px-3">Customer / Dest</th>
-                <th className="py-2.5 px-3">Assigned Factory</th>
-                <th className="py-2.5 px-3">SKUs</th>
-                <th className="py-2.5 px-3">Payment / Terms</th>
-                <th className="py-2.5 px-3">Status</th>
-                <th className="py-2.5 px-3 text-right">Total</th>
-                <th className="py-2.5 px-4 text-right">Docs</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5 text-xs">
-              {filtered.map((o) => {
-                const checked = selectedIds.includes(o.id);
-                return (
-                  <tr
-                    key={o.id}
-                    onClick={() => setActiveOrder(o)}
-                    className="group hover:bg-[#101018] transition-colors cursor-pointer"
-                  >
-                    <td className="py-2.5 px-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex flex-wrap items-center gap-1">
+              {channelTabs.map((ch) => (
+                <button
+                  key={ch}
+                  type="button"
+                  onClick={() => {
+                    setChannelFilter(ch);
+                    setPage(1);
+                  }}
+                  className={`px-2 py-1 rounded text-[11px] font-mono cursor-pointer whitespace-nowrap transition-colors ${
+                    channelFilter === ch
+                      ? 'bg-[#facc15] text-[#050507] font-bold'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {ch}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Bulk Action Strip */}
+          {selectedIds.length > 0 && (
+            <div className="p-2.5 rounded-lg bg-[#101018] border border-[#facc15]/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-mono font-bold text-[#facc15] tabular-nums">
+                {selectedIds.length} SELECTED
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['LC Opened', 'In Production', 'QA Passed ±1.2mm', 'Shipped', 'Delivered'] as ScaleOrderStatus[]).map(
+                  (st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => handleBulkStatus(st)}
+                      className="px-2.5 py-1 rounded bg-[#050507] hover:bg-[#e11d48] border border-white/15 text-[11px] font-mono text-white cursor-pointer transition-colors"
+                    >
+                      Set {st}
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Orders Table with Pagination */}
+          <div className="rounded-lg border border-white/10 bg-[#09090e] overflow-hidden">
+            <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
+              <table className="w-full text-left border-collapse">
+                <thead className="sticky top-0 z-10 bg-[#050507] border-b border-white/10">
+                  <tr className="text-[11px] font-mono text-zinc-400">
+                    <th className="py-2.5 px-3 w-8">
                       <button
                         type="button"
-                        onClick={() => toggleSelect(o.id)}
-                        aria-label={`Select ${o.orderNumber}`}
+                        onClick={toggleSelectAll}
+                        aria-label="Select page orders"
                         className="text-zinc-400 hover:text-white cursor-pointer"
                       >
-                        {checked ? (
+                        {selectedIds.length > 0 && selectedIds.length === pageItems.length ? (
                           <CheckSquare className="w-3.5 h-3.5 text-[#facc15]" />
                         ) : (
                           <Square className="w-3.5 h-3.5" />
                         )}
                       </button>
-                    </td>
-                    <td className="py-2.5 px-3 font-mono whitespace-nowrap">
-                      <div className="font-bold text-white">{o.orderNumber}</div>
-                      <div className="text-[10px] text-zinc-500">{o.createdAt}</div>
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <div className="font-semibold text-white">
-                        {o.company || o.customerName}
-                      </div>
-                      <div className="text-[11px] font-mono text-zinc-500">
-                        {o.customerId} · {o.destination}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3 font-mono whitespace-nowrap">
-                      <div className="text-[#facc15] text-[11px] font-bold">{o.supplierId}</div>
-                      <div className="text-[10px] text-zinc-400 max-w-[170px] truncate">
-                        {o.supplierName}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-zinc-300 max-w-[200px] truncate">
-                      {o.skuSummary}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-[11px] text-zinc-400 whitespace-nowrap">
-                      {o.paymentMethod} · {o.incoterm}
-                    </td>
-                    <td className={`py-2.5 px-3 font-mono font-semibold whitespace-nowrap ${badgeClass(o.status)}`}>
-                      {o.status}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-white whitespace-nowrap">
-                      {o.totalDisplay}
-                    </td>
-                    <td className="py-2.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setActiveOrder(o)}
-                          title="Inspect PO Dossier"
-                          aria-label="Inspect order"
-                          className="w-7 h-7 rounded bg-[#050507] border border-white/15 flex items-center justify-center text-zinc-300 hover:text-white cursor-pointer"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => downloadPrintableDocument(o, 'INVOICE')}
-                          title="Download Invoice (.html print-ready)"
-                          aria-label="Download Invoice"
-                          className="w-7 h-7 rounded bg-[#050507] border border-white/15 flex items-center justify-center text-[#facc15] hover:bg-[#facc15] hover:text-[#050507] cursor-pointer"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
+                    </th>
+                    <th className="py-2.5 px-3">Order</th>
+                    <th className="py-2.5 px-3">Customer / Dest</th>
+                    <th className="py-2.5 px-3">Assigned Factory</th>
+                    <th className="py-2.5 px-3">SKUs</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    {visibleCustomCols.map((col) => (
+                      <th key={col} className="py-2.5 px-3 text-[#facc15] whitespace-nowrap">
+                        {col}
+                      </th>
+                    ))}
+                    <th className="py-2.5 px-3 text-right">Total</th>
+                    <th className="py-2.5 px-4 text-right">Docs</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                </thead>
+                <tbody className="divide-y divide-white/5 text-xs">
+                  {pageItems.map((o) => {
+                    const checked = selectedIds.includes(o.id);
+                    return (
+                      <tr
+                        key={o.id}
+                        onClick={() => setActiveOrder(o)}
+                        className="group hover:bg-[#101018] transition-colors cursor-pointer"
+                      >
+                        <td className="py-2.5 px-3" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={() => toggleSelect(o.id)}
+                            aria-label={`Select ${o.orderNumber}`}
+                            className="text-zinc-400 hover:text-white cursor-pointer"
+                          >
+                            {checked ? (
+                              <CheckSquare className="w-3.5 h-3.5 text-[#facc15]" />
+                            ) : (
+                              <Square className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono whitespace-nowrap">
+                          <div className="font-bold text-white">{o.orderNumber}</div>
+                          <div className="text-[10px] text-zinc-500">{o.createdAt}</div>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="font-semibold text-white">
+                            {o.company || o.customerName || '—'}
+                          </div>
+                          <div className="text-[11px] font-mono text-zinc-500">
+                            {[o.customerId, o.destination].filter(Boolean).join(' · ') || '—'}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono whitespace-nowrap">
+                          <div className="text-[#facc15] text-[11px] font-bold">{o.supplierId || '—'}</div>
+                          <div className="text-[10px] text-zinc-400 max-w-[170px] truncate">
+                            {o.supplierName || o.channel}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-zinc-300 max-w-[200px] truncate">
+                          {o.skuSummary || '—'}
+                        </td>
+                        <td className={`py-2.5 px-3 font-mono font-semibold whitespace-nowrap ${badgeClass(o.status)}`}>
+                          {o.status}
+                        </td>
+                        {visibleCustomCols.map((col) => (
+                          <td
+                            key={col}
+                            className="py-2.5 px-3 font-mono text-[11px] text-zinc-300 whitespace-nowrap max-w-[180px] truncate"
+                          >
+                            {o.customFields?.[col] || '—'}
+                          </td>
+                        ))}
+                        <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-white whitespace-nowrap">
+                          {o.totalDisplay}
+                        </td>
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setActiveOrder(o)}
+                              title="Inspect PO Dossier"
+                              aria-label="Inspect order"
+                              className="w-7 h-7 rounded bg-[#050507] border border-white/15 flex items-center justify-center text-zinc-300 hover:text-white cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => downloadPrintableDocument(o, 'INVOICE')}
+                              title="Download Invoice (.html print-ready)"
+                              aria-label="Download Invoice"
+                              className="w-7 h-7 rounded bg-[#050507] border border-white/15 flex items-center justify-center text-[#facc15] hover:bg-[#facc15] hover:text-[#050507] cursor-pointer"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
 
-      {/* Order Detail + Line Items + Supplier + Printable Invoice/Packing Drawer */}
+            {/* Pagination Footer (25 / 50 / 100 / 250) */}
+            <div className="px-4 py-2.5 bg-[#050507] border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-zinc-400">
+              <span className="tabular-nums">
+                Showing {filtered.length === 0 ? 0 : (page - 1) * pageSize + 1}–
+                {Math.min(page * pageSize, filtered.length)} of {filtered.length.toLocaleString()}
+              </span>
+              <div className="flex items-center gap-2">
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  aria-label="Rows per page"
+                  className="h-7 px-2 rounded bg-[#101018] border border-white/15 text-[11px] text-zinc-200 outline-none"
+                >
+                  <option value={25}>25 / page</option>
+                  <option value={50}>50 / page</option>
+                  <option value={100}>100 / page</option>
+                  <option value={250}>250 / page</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  aria-label="Previous page"
+                  className="w-7 h-7 rounded bg-[#101018] border border-white/15 flex items-center justify-center text-zinc-300 disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span className="tabular-nums text-[11px]">
+                  {page} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  aria-label="Next page"
+                  className="w-7 h-7 rounded bg-[#101018] border border-white/15 flex items-center justify-center text-zinc-300 disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Order Detail Drawer */}
       {currentActiveOrder && (
         <div
           className="fixed inset-0 z-50 bg-black/75 flex justify-end"
@@ -457,7 +563,7 @@ export const OrdersScaleView: React.FC = () => {
               <div className="flex items-center justify-between pb-3 border-b border-white/10">
                 <div>
                   <div className="text-[11px] font-mono text-[#facc15]">
-                    {currentActiveOrder.channel} · {currentActiveOrder.incoterm}
+                    {currentActiveOrder.channel} {currentActiveOrder.incoterm ? `· ${currentActiveOrder.incoterm}` : ''}
                   </div>
                   <div className="text-lg font-mono font-bold">{currentActiveOrder.orderNumber}</div>
                 </div>
@@ -473,20 +579,32 @@ export const OrdersScaleView: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                 <div className="p-3 rounded bg-[#050507] border border-white/10 space-y-1">
-                  <div className="text-[10px] font-mono text-zinc-500">CUSTOMER ({currentActiveOrder.customerId})</div>
+                  <div className="text-[10px] font-mono text-zinc-500">CUSTOMER ({currentActiveOrder.customerId || '—'})</div>
                   <div className="font-bold text-white">
-                    {currentActiveOrder.company || currentActiveOrder.customerName}
+                    {currentActiveOrder.company || currentActiveOrder.customerName || '—'}
                   </div>
-                  <div className="text-zinc-400">{currentActiveOrder.destination}</div>
+                  <div className="text-zinc-400">{currentActiveOrder.destination || '—'}</div>
                 </div>
                 <div className="p-3 rounded bg-[#050507] border border-white/10 space-y-1">
-                  <div className="text-[10px] font-mono text-zinc-500">ASSIGNED SUPPLIER ({currentActiveOrder.supplierId})</div>
-                  <div className="font-bold text-[#facc15]">{currentActiveOrder.supplierName}</div>
+                  <div className="text-[10px] font-mono text-zinc-500">ASSIGNED SUPPLIER ({currentActiveOrder.supplierId || '—'})</div>
+                  <div className="font-bold text-[#facc15]">{currentActiveOrder.supplierName || 'Direct'}</div>
                   <div className="text-zinc-400 font-mono">
-                    {currentActiveOrder.paymentMethod} · {currentActiveOrder.totalUnits} pcs
+                    {currentActiveOrder.paymentMethod || '—'} · {currentActiveOrder.totalUnits} pcs
                   </div>
                 </div>
               </div>
+
+              {currentActiveOrder.customFields &&
+                Object.keys(currentActiveOrder.customFields).length > 0 && (
+                  <div className="p-3 rounded bg-[#050507] border border-white/10 divide-y divide-white/5 text-xs font-mono">
+                    {Object.entries(currentActiveOrder.customFields).map(([k, v]) => (
+                      <div key={k} className="py-1 flex items-center justify-between gap-2">
+                        <span className="text-zinc-400 truncate">{k}</span>
+                        <span className="text-zinc-200 truncate max-w-[220px]">{v || '—'}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
               {/* Line Items */}
               <div className="rounded-lg border border-white/10 bg-[#050507] overflow-hidden">
@@ -499,7 +617,7 @@ export const OrdersScaleView: React.FC = () => {
                       <div className="min-w-0">
                         <div className="font-semibold text-white truncate">{li.title}</div>
                         <div className="text-[11px] font-mono text-zinc-400">
-                          {li.sku} · {li.gsmOrMm} · {li.qty} pcs
+                          {li.sku} · {li.qty} pcs
                         </div>
                       </div>
                       <div className="font-mono font-bold text-white tabular-nums shrink-0">
@@ -510,15 +628,14 @@ export const OrdersScaleView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Update Stage */}
               <div className="space-y-2">
                 <div className="text-[10px] font-mono text-zinc-500 uppercase">FULFILLMENT / QA STAGE</div>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {(ORDER_STATUS_TABS.slice(1) as ScaleOrderStatus[]).map((st) => (
+                  {(['Paid', 'LC Opened', 'In Production', 'QA Passed ±1.2mm', 'Shipped', 'Delivered'] as ScaleOrderStatus[]).map((st) => (
                     <button
                       key={st}
                       type="button"
-                      onClick={() => updateScaleOrdersStatus([currentActiveOrder.id], st)}
+                      onClick={() => updateVaultOrdersStatus([currentActiveOrder.id], st)}
                       className={`py-2 px-2.5 rounded border text-xs font-semibold cursor-pointer transition-colors ${
                         currentActiveOrder.status === st
                           ? 'bg-[#e11d48] border-[#e11d48] text-white'
@@ -531,7 +648,6 @@ export const OrdersScaleView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Printable Docs */}
               <div className="grid grid-cols-2 gap-2 pt-2">
                 <button
                   type="button"
@@ -563,6 +679,7 @@ export const OrdersScaleView: React.FC = () => {
       <BulkCsvImportModal
         open={importOpen}
         defaultEntity="orders"
+        defaultPipeline={importPipeline}
         onClose={() => setImportOpen(false)}
       />
     </div>

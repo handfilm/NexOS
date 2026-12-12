@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { downloadJsonArtifact } from '../../engine/proSync';
-import { useScaleEnterprise } from '../../engine/scaleDataStore';
+import { useRealDataVault } from '../../engine/realDataVault';
 import { useBuilderStore } from '../../store/builderStore';
 import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
 
@@ -27,7 +27,7 @@ export const ProSyncDrawer: React.FC = () => {
   } = useBuilderStore();
 
   const bn = state.locale === 'bn';
-  const scale = useScaleEnterprise();
+  const scale = useRealDataVault();
   const [snapshotLabel, setSnapshotLabel] = useState('');
   const [bundleInput, setBundleInput] = useState('');
   const [importError, setImportError] = useState<string | null>(null);

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { syncEntityFromUrl, useRealDataVault } from '../engine/realDataVault';
 import { tr } from '../i18n/translations';
 import { BuilderStoreProvider, useBuilderStore } from '../store/builderStore';
 import { AgenticSwarmDeck } from './ai/AgenticSwarmDeck';
@@ -33,8 +34,31 @@ interface HandsAndHeadPlatformProps {
 
 const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic }) => {
   const { state, dispatch } = useBuilderStore();
+  const vault = useRealDataVault();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const t = getShellTokens(state.osVisualMode);
+
+  useEffect(() => {
+    const timers: ReturnType<typeof setInterval>[] = [];
+    (['customers', 'suppliers', 'orders', 'products'] as const).forEach((ent) => {
+      const cfg = vault.syncEndpoints[ent];
+      if (cfg.url && cfg.autoSyncMinutes > 0) {
+        const timer = setInterval(() => {
+          void syncEntityFromUrl({
+            entity: ent,
+            url: cfg.url,
+            mode: cfg.mode,
+            sourceLabel: cfg.sourceLabel,
+            autoSyncMinutes: cfg.autoSyncMinutes,
+          });
+        }, cfg.autoSyncMinutes * 60 * 1000);
+        timers.push(timer);
+      }
+    });
+    return () => {
+      timers.forEach((id) => clearInterval(id));
+    };
+  }, [vault.syncEndpoints]);
 
   const renderPanel = () => {
     if (state.osVisualMode === 'Billing Studio') {

@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Command, Plus, Search, X } from 'lucide-react';
 import {
-  queryScaleCustomers,
-  queryScaleSuppliers,
-  useScaleEnterprise,
-} from '../../engine/scaleDataStore';
+  queryVaultCustomers,
+  queryVaultSuppliers,
+  useRealDataVault,
+} from '../../engine/realDataVault';
 import { tr, trCategory, trDensity, trNav, trSectionName } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { PrimaryNavId } from '../../types/builder';
@@ -25,7 +25,7 @@ const NAV_COMMANDS: PrimaryNavId[] = [
 
 export const CommandSearchModal: React.FC = () => {
   const { state, dispatch, catalog } = useBuilderStore();
-  const scale = useScaleEnterprise();
+  const scale = useRealDataVault();
   const [query, setQuery] = useState('');
 
   useEffect(() => {
@@ -81,8 +81,7 @@ export const CommandSearchModal: React.FC = () => {
     });
 
     if (q.length >= 2) {
-      // Search 15,000+ Customers & 3,000+ Suppliers in <5ms
-      const custRes = queryScaleCustomers({
+      const custRes = queryVaultCustomers({
         query: q,
         segment: 'All',
         branch: 'ALL',
@@ -100,7 +99,7 @@ export const CommandSearchModal: React.FC = () => {
         });
       });
 
-      const supRes = queryScaleSuppliers({
+      const supRes = queryVaultSuppliers({
         query: q,
         division: 'All',
         district: 'All',

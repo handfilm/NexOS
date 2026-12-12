@@ -7,12 +7,12 @@ export type ScaleCustomerSegment =
   | 'JP Concept Store';
 
 export interface ScaleCustomer {
-  id: string; // CUST-00001 .. CUST-15000
+  id: string;
   name: string;
   company?: string;
   email: string;
   phone: string;
-  segment: ScaleCustomerSegment;
+  segment: ScaleCustomerSegment | string;
   branchId: Exclude<BranchId, 'ALL'>;
   city: string;
   country: string;
@@ -21,6 +21,7 @@ export interface ScaleCustomer {
   lifetimeSpendBdt: number;
   lastOrderAt: string;
   createdAt: string;
+  customFields?: Record<string, string>;
 }
 
 export type SupplierDivision =
@@ -44,12 +45,12 @@ export type SupplierDistrict =
   | 'Tokyo/Himeji';
 
 export interface ScaleSupplier {
-  id: string; // SUP-0001 .. SUP-3000
+  id: string;
   name: string;
-  division: SupplierDivision;
-  district: SupplierDistrict;
-  country: 'Bangladesh' | 'China' | 'Japan';
-  compliance: SupplierCompliance[];
+  division: SupplierDivision | string;
+  district: SupplierDistrict | string;
+  country: string;
+  compliance: string[];
   moq: number;
   sample72h: boolean;
   leadTimeDays: number;
@@ -58,6 +59,7 @@ export interface ScaleSupplier {
   contactEmail: string;
   bayxUrl: string;
   verified: boolean;
+  customFields?: Record<string, string>;
 }
 
 export type ScaleOrderStatus =
@@ -83,19 +85,19 @@ export interface ScaleOrderLineItem {
 }
 
 export interface ScaleOrder {
-  id: string; // ORD-1001 .. ORD-1060+
+  id: string;
   orderNumber: string;
   customerId: string;
   customerName: string;
   company?: string;
   customerEmail: string;
-  supplierId: string; // SUP-XXXX
+  supplierId: string;
   supplierName: string;
   branchId: Exclude<BranchId, 'ALL'>;
-  channel: ScaleOrderChannel;
-  status: ScaleOrderStatus;
-  paymentMethod: 'Nagad' | 'LC At Sight' | 'PayPal' | 'Wire TT' | 'COD';
-  incoterm: 'DOMESTIC' | 'FOB' | 'DDP' | 'EXW';
+  channel: ScaleOrderChannel | string;
+  status: ScaleOrderStatus | string;
+  paymentMethod: string;
+  incoterm: string;
   lineItems: ScaleOrderLineItem[];
   skuSummary: string;
   totalUnits: number;
@@ -104,6 +106,7 @@ export interface ScaleOrder {
   destination: string;
   createdAt: string;
   isoDate: string;
+  customFields?: Record<string, string>;
 }
 
 export type ScaleProductCollection =
@@ -116,9 +119,9 @@ export interface ScaleProduct {
   id: string;
   sku: string;
   title: string;
-  collection: ScaleProductCollection;
-  category: 'Full-Grain Leather' | 'Heavyweight Apparel' | 'Hardware & Belts' | 'Travel & Carry';
-  brandMark: 'HANDS & HEAD' | 'RAWx' | 'HANDFILM';
+  collection: ScaleProductCollection | string;
+  category: string;
+  brandMark: 'HANDS & HEAD' | 'RAWx' | 'HANDFILM' | string;
   branchId: Exclude<BranchId, 'ALL'>;
   specLabel: string;
   gsmOrMm: string;
@@ -128,9 +131,10 @@ export interface ScaleProduct {
   priceBdt: number;
   fobUsd: number;
   stock: number;
-  status: 'Active' | 'Low Stock' | 'Draft';
+  status: 'Active' | 'Low Stock' | 'Draft' | string;
   supplierId: string;
   mediaUrl: string;
+  customFields?: Record<string, string>;
 }
 
 export interface RfqRecord {
@@ -148,12 +152,26 @@ export interface RfqRecord {
 
 export type BulkImportEntity = 'customers' | 'suppliers' | 'orders' | 'products';
 
-export interface ScaleDatasetStats {
+export type IngestionPipelineTab = 'dropzone' | 'live_url' | 'shopify' | 'clipboard';
+
+export interface SyncEndpointConfig {
+  entity: BulkImportEntity;
+  url: string;
+  sourceLabel: string; // 'Google Apps Script' | 'Google Sheet CSV' | 'GitHub / R2 JSON'
+  mode: 'merge' | 'replace';
+  autoSyncMinutes: 0 | 5 | 15 | 60;
+  lastSyncAt: string | null;
+  lastSyncCount: number;
+  lastError: string | null;
+}
+
+export interface VaultDatasetStats {
   customersCount: number;
   suppliersCount: number;
   ordersCount: number;
   productsCount: number;
   rfqsCount: number;
+  totalRecords: number;
   totalGmvBdt: number;
   avgOrderValueBdt: number;
   openProductionOrders: number;
@@ -164,9 +182,9 @@ export interface ScaleDatasetStats {
   indexBuildMs: number;
 }
 
-export interface ScaleQueryIntentResult {
+export interface VaultQueryIntentResult {
   matched: boolean;
-  entityType: 'customers' | 'suppliers' | 'orders' | 'products';
+  entityType: BulkImportEntity;
   titleEn: string;
   titleBn: string;
   latencyMs: number;
@@ -180,4 +198,11 @@ export interface ScaleQueryIntentResult {
     metric: string;
     badge: string;
   }[];
+}
+
+export interface ChunkedParseProgress {
+  phase: 'reading' | 'parsing' | 'indexing' | 'persisting';
+  processed: number;
+  total: number;
+  pct: number;
 }
