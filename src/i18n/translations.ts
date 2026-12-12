@@ -24,8 +24,9 @@ const EN_DICT = {
   shellOverview: 'Overview',
   shellMarketplace: 'Marketplace',
   shellCustomizer: 'Customizer',
-  dramaticShuffleTitle: 'Dramatic media shuffle',
-  jsonSchemaTitle: 'Export / Import Layout JSON',
+  dramaticShuffleTitle: 'Dramatic media shuffle (↻)',
+  jsonSchemaTitle: 'Export / Import JSON Schema Pack (↓)',
+  resetWorkspaceTitle: 'Clear / Reset workspace overlays (✕)',
   openCustomizerTitle: 'Open Live Customizer',
   classicTerminal: 'Classic Terminal',
   banglaToggleTitle: 'Switch language to বাংলা',
@@ -247,7 +248,7 @@ const EN_DICT = {
   swarmRunningLabel: 'Executing',
   swarmPipelineLabel: 'Swarm Pipeline',
   swarmDirectivesLabel: 'One-Click Directives',
-  swarmQaAuditTitle: 'QA-CRITIC Audit',
+  swarmQaAuditTitle: 'QA-GUARD Audit',
   swarmAutoFixTitle: 'Auto-fix flagged density or repeat frames',
   swarmWorkflowHistoryTitle: 'Workflow Pack History',
   swarmTraceLogTitle: 'Swarm Execution & Handoff Log',
@@ -264,8 +265,8 @@ const EN_DICT = {
   // Order Detail Drawer, SKU Bind & Swarm Settings
   orderDrawerTitle: 'Order Dossier',
   bindSkuTitle: 'Bind SKU to Active Section',
-  swarmConfigTitle: 'Swarm Orchestrator Config',
-  autoQaFixLabel: 'Auto-run QA-CRITIC violations fix',
+  swarmConfigTitle: 'Swarm Router Config',
+  autoQaFixLabel: 'Auto-run QA-GUARD violations fix',
   strideSeedLabel: 'Distant Offset Seed (+1, +200, +30, +137)',
   packAuthorLabel: 'Pack Signature',
   packLicenseLabel: 'Pack License Tier',
@@ -282,8 +283,9 @@ const BN_DICT: Record<DictKeys, string> = {
   shellOverview: 'ওভারভিউ',
   shellMarketplace: 'মার্কেটপ্লেস',
   shellCustomizer: 'কাস্টমাইজার',
-  dramaticShuffleTitle: 'ড্রামাটিক মিডিয়া শাফল',
-  jsonSchemaTitle: 'লেআউট JSON এক্সপোর্ট / ইমপোর্ট',
+  dramaticShuffleTitle: 'ড্রামাটিক মিডিয়া শাফল (↻)',
+  jsonSchemaTitle: 'JSON স্কিমা প্যাক এক্সপোর্ট / ইমপোর্ট (↓)',
+  resetWorkspaceTitle: 'ওয়ার্কস্পেস ক্লিয়ার / রিসেট (✕)',
   openCustomizerTitle: 'লাইভ কাস্টমাইজার খুলুন',
   classicTerminal: 'ক্লাসিক টার্মিনাল',
   banglaToggleTitle: 'Switch language to English',
@@ -505,7 +507,7 @@ const BN_DICT: Record<DictKeys, string> = {
   swarmRunningLabel: 'চলমান',
   swarmPipelineLabel: 'সোয়ার্ম পাইপলাইন',
   swarmDirectivesLabel: 'এক-ক্লিক নির্দেশনা',
-  swarmQaAuditTitle: 'QA-CRITIC অডিট',
+  swarmQaAuditTitle: 'QA-GUARD অডিট',
   swarmAutoFixTitle: 'ঘনত্ব বা পুনরাবৃত্ত ফ্রেম স্বয়ংক্রিয় ঠিক করুন',
   swarmWorkflowHistoryTitle: 'ওয়ার্কফ্লো প্যাক ইতিহাস',
   swarmTraceLogTitle: 'সোয়ার্ম এক্সিকিউশন ও হ্যান্ডঅফ লগ',
@@ -522,8 +524,8 @@ const BN_DICT: Record<DictKeys, string> = {
   // Order Detail Drawer, SKU Bind & Swarm Settings
   orderDrawerTitle: 'অর্ডার বিবরণী',
   bindSkuTitle: 'সক্রিয় সেকশনে SKU যুক্ত করুন',
-  swarmConfigTitle: 'সোয়ার্ম অর্কেস্ট্রেটর কনফিগ',
-  autoQaFixLabel: 'স্বয়ংক্রিয় QA-CRITIC সংশোধন চালু রাখুন',
+  swarmConfigTitle: 'সোয়ার্ম রাউটার কনফিগ',
+  autoQaFixLabel: 'স্বয়ংক্রিয় QA-GUARD সংশোধন চালু রাখুন',
   strideSeedLabel: 'দূরবর্তী অফসেট সিড (+১, +২০০, +৩০, +১৩৭)',
   packAuthorLabel: 'প্যাক স্বাক্ষর',
   packLicenseLabel: 'প্যাক লাইসেন্স',
@@ -586,9 +588,10 @@ export function trBranchLabel(locale: LocaleCode, id: BranchId, fallback: string
 }
 
 const OS_MODE_BN: Record<OsVisualMode, string> = {
-  'Classic OS': 'ক্লাসিক OS',
-  'Cinematic OS': 'সিনেম্যাটিক OS',
+  'Classic OS': 'ক্লাসিক ডার্ক অ্যাডমিন',
+  'Cinematic OS': 'সিনেম্যাটিক ভিজ্যুয়াল ম্যাট্রিক্স',
   'Builder Studio': 'বিল্ডার স্টুডিও',
+  'Swarm Focus': 'AI সোয়ার্ম ফোকাস',
 };
 
 export function trOsMode(locale: LocaleCode, m: OsVisualMode): string {

@@ -18,7 +18,7 @@ export type ShellMode =
   | 'Section Marketplace'
   | 'Theme & Section Customizer';
 
-export type OsVisualMode = 'Classic OS' | 'Cinematic OS' | 'Builder Studio';
+export type OsVisualMode = 'Classic OS' | 'Cinematic OS' | 'Builder Studio' | 'Swarm Focus';
 
 export type LocaleCode = 'en' | 'bn';
 

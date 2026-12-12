@@ -21,40 +21,40 @@ import { DISTANT_OFFSETS, shuffleTemplateSectionsDramatic } from './shuffler';
 
 export const SWARM_AGENTS: SwarmAgentDescriptor[] = [
   {
-    id: 'ORCHESTRATOR',
-    code: 'ORC-01',
-    roleEn: 'Parses directives, coordinates handoffs & merges patches',
-    roleBn: 'নির্দেশনা বিশ্লেষণ, হ্যান্ডঅফ সমন্বয় ও প্যাচ মার্জ',
+    id: 'ROUTER',
+    code: 'RTR-01',
+    roleEn: 'Parses prompts & dispatches tasks across agents',
+    roleBn: 'প্রম্পট ও কমান্ড বিশ্লেষণ করে এজেন্টদের মাঝে টাস্ক বণ্টন করে',
   },
   {
-    id: 'SECTION-ARCHITECT',
-    code: 'ARC-02',
-    roleEn: 'Generates & inserts modular JSON storefront sections',
-    roleBn: 'মডুলার JSON সেকশন তৈরি ও যুক্ত করা',
+    id: 'SECTION-FORGE',
+    code: 'FRG-02',
+    roleEn: 'Generates & updates admin sections and layout JSON',
+    roleBn: 'অ্যাডমিন সেকশন ও লেআউট JSON স্কিমা তৈরি ও আপডেট করে',
   },
   {
-    id: 'RHYTHM-SHUFFLER',
-    code: 'SHF-03',
-    roleEn: 'Distant-step media assignment (+1, +200, +30, +137, +89, +241)',
-    roleBn: 'দূরবর্তী অফসেটে মিডিয়া ও রিল শাফলিং',
+    id: 'COMMERCE-SYNC',
+    code: 'SYN-03',
+    roleEn: 'Syncs orders, SKUs, customers & market pricing',
+    roleBn: 'অর্ডার, প্রোডাক্ট SKU, কাস্টমার ও মার্কেট ডেটা সিঙ্ক করে',
   },
   {
-    id: 'COMMERCE-BINDER',
-    code: 'BND-04',
-    roleEn: 'Syncs SKUs, currencies (USD/BDT/EUR/JPY) & markets',
-    roleBn: 'SKU, মুদ্রা ও আঞ্চলিক মার্কেট বাইন্ডিং',
+    id: 'SCHEMA-PACK',
+    code: 'PCK-04',
+    roleEn: 'Validates section/theme JSON packs for export',
+    roleBn: 'সেকশন ও থিম প্যাকের JSON স্ট্রাকচার ভ্যালিডেট ও এক্সপোর্ট-রেডি করে',
   },
   {
-    id: 'MOTION-CHOREOGRAPHER',
-    code: 'MOT-05',
-    roleEn: 'Tunes motion presets, hover cues & responsive grid spans',
-    roleBn: 'মোশন প্রিসেট, হোভার ও রেসপন্সিভ গ্রিড সমন্বয়',
+    id: 'RHYTHM-STEP',
+    code: 'STP-05',
+    roleEn: 'Distant-step media & slot rhythm (+1, +200, +30, +137, +89, +241)',
+    roleBn: 'ডিস্ট্যান্ট স্টেপ (+1, +200, +30, +137, +89, +241) মিডিয়া রিদম বদলায়',
   },
   {
-    id: 'QA-CRITIC',
-    code: 'QAC-06',
-    roleEn: 'Audits zero italics, text density & auto-fixes violations',
-    roleBn: 'জিরো ইটালিকস, টেক্সট ঘনত্ব ও স্কিমা অডিট ও সংশোধন',
+    id: 'QA-GUARD',
+    code: 'QAG-06',
+    roleEn: 'Audits zero italics, low text & dispatches auto-fix',
+    roleBn: 'জিরো-ইটালিক, লো-টেক্সট ও স্কিমা যাচাই করে অটো-ফিক্স প্যাচ পাঠায়',
   },
 ];
 
@@ -68,40 +68,46 @@ export interface SwarmDirectivePreset {
 export const SWARM_DIRECTIVE_PRESETS: SwarmDirectivePreset[] = [
   {
     id: 'full_storefront_build',
-    labelEn: 'Full Storefront + Swarm Build',
-    labelBn: 'সম্পূর্ণ স্টোরফ্রন্ট + সোয়ার্ম বিল্ড',
+    labelEn: 'Full Admin Pack + Swarm Build',
+    labelBn: 'ফুল প্যাক + সোয়ার্ম বিল্ড',
     agents: [
-      'ORCHESTRATOR',
-      'SECTION-ARCHITECT',
-      'RHYTHM-SHUFFLER',
-      'COMMERCE-BINDER',
-      'MOTION-CHOREOGRAPHER',
-      'QA-CRITIC',
+      'ROUTER',
+      'SECTION-FORGE',
+      'COMMERCE-SYNC',
+      'RHYTHM-STEP',
+      'SCHEMA-PACK',
+      'QA-GUARD',
     ],
   },
   {
     id: 'spawn_vertical_drop',
-    labelEn: 'Spawn Vertical Theater + Drop Grid',
-    labelBn: 'ভার্টিক্যাল থিয়েটার + ড্রপ গ্রিড তৈরি',
-    agents: ['ORCHESTRATOR', 'SECTION-ARCHITECT', 'RHYTHM-SHUFFLER', 'QA-CRITIC'],
+    labelEn: 'Forge Cinema + Drop Grid',
+    labelBn: 'সিনেমা + ড্রপ গ্রিড ফোর্জ',
+    agents: ['ROUTER', 'SECTION-FORGE', 'RHYTHM-STEP', 'SCHEMA-PACK', 'QA-GUARD'],
   },
   {
     id: 'distant_shuffle_all',
-    labelEn: 'Distant Shuffle All Reels',
-    labelBn: 'সব রিল দূরবর্তী শাফল',
-    agents: ['ORCHESTRATOR', 'RHYTHM-SHUFFLER', 'QA-CRITIC'],
+    labelEn: 'Rhythm Step (+1/+200/+137)',
+    labelBn: 'ডিস্ট্যান্ট রিদম শাফল',
+    agents: ['ROUTER', 'RHYTHM-STEP', 'QA-GUARD'],
   },
   {
     id: 'bind_regional_markets',
-    labelEn: 'Bind Regional Markets & SKUs',
-    labelBn: 'আঞ্চলিক মার্কেট ও SKU বাইন্ড',
-    agents: ['ORCHESTRATOR', 'COMMERCE-BINDER', 'MOTION-CHOREOGRAPHER', 'QA-CRITIC'],
+    labelEn: 'Sync SKUs & Markets',
+    labelBn: 'SKU ও মার্কেট সিঙ্ক',
+    agents: ['ROUTER', 'COMMERCE-SYNC', 'SCHEMA-PACK', 'QA-GUARD'],
+  },
+  {
+    id: 'validate_schema_pack',
+    labelEn: 'Validate JSON Schema Pack',
+    labelBn: 'JSON স্কিমা প্যাক ভ্যালিডেট',
+    agents: ['ROUTER', 'SCHEMA-PACK', 'QA-GUARD'],
   },
   {
     id: 'run_qa_and_fix',
-    labelEn: 'Run Swarm QA & Fix',
-    labelBn: 'সোয়ার্ম QA ও অটো-ফিক্স',
-    agents: ['ORCHESTRATOR', 'QA-CRITIC'],
+    labelEn: 'QA Audit & Auto-Fix',
+    labelBn: 'QA অডিট ও অটো-ফিক্স',
+    agents: ['ROUTER', 'QA-GUARD'],
   },
 ];
 
@@ -128,11 +134,11 @@ export function auditTemplateQa(sections: SectionInstance[]): QaAuditReport {
       check: 'density',
       passed: densityOk,
       detailEn: densityOk
-        ? `${hWords}w head · ${sWords}w sub (Compact)`
-        : `Verbose copy (${hWords}w/${sWords}w) — flagged`,
+        ? `${hWords}w / ${sWords}w (Compact)`
+        : `High density (${hWords}w/${sWords}w)`,
       detailBn: densityOk
-        ? `${hWords} শব্দ · ${sWords} শব্দ (সংক্ষিপ্ত)`
-        : `শব্দ সংখ্যা বেশি (${hWords}/${sWords})`,
+        ? `${hWords} / ${sWords} শব্দ (সংক্ষিপ্ত)`
+        : `শব্দ বেশি (${hWords}/${sWords})`,
     });
 
     const hasItalicMarker = /italic|oblique/i.test(
@@ -150,12 +156,8 @@ export function auditTemplateQa(sections: SectionInstance[]): QaAuditReport {
         sectionName: sec.name,
         check: 'media_adjacency',
         passed: !isRepeat,
-        detailEn: !isRepeat
-          ? `Distinct frame (${sec.media.primaryId})`
-          : `Adjacent repeat (${sec.media.primaryId})`,
-        detailBn: !isRepeat
-          ? `স্বতন্ত্র ফ্রেম (${sec.media.primaryId})`
-          : `পুনরাবৃত্ত ফ্রেম (${sec.media.primaryId})`,
+        detailEn: !isRepeat ? `Distinct (${sec.media.primaryId})` : `Repeat (${sec.media.primaryId})`,
+        detailBn: !isRepeat ? `স্বতন্ত্র (${sec.media.primaryId})` : `পুনরাবৃত্ত (${sec.media.primaryId})`,
       });
     }
 
@@ -171,30 +173,26 @@ export function auditTemplateQa(sections: SectionInstance[]): QaAuditReport {
 
   findings.unshift({
     sectionId: 'global-css-invariant',
-    sectionName: 'Zero-Italics CSS Gate',
+    sectionName: 'Zero-Italics Gate',
     check: 'italics',
     passed: zeroItalicsCompliant,
-    detailEn: zeroItalicsCompliant
-      ? 'font-style: normal verified globally'
-      : 'Italic token flagged in copy props',
-    detailBn: zeroItalicsCompliant
-      ? 'font-style: normal যাচাইকৃত'
-      : 'ইটালিক টোকেন পাওয়া গেছে',
+    detailEn: zeroItalicsCompliant ? 'font-style: normal active' : 'Italic token flagged',
+    detailBn: zeroItalicsCompliant ? 'font-style: normal সক্রিয়' : 'ইটালিক পাওয়া গেছে',
   });
 
   findings.push({
     sectionId: 'json-schema-tree',
-    sectionName: 'JSON Pack Schema',
+    sectionName: 'SCHEMA-PACK Contract',
     check: 'schema',
     passed: schemaValid && sections.length > 0,
     detailEn:
       schemaValid && sections.length > 0
-        ? `${sections.length} modular blocks valid for JSON pack`
-        : 'Invalid or empty section nodes',
+        ? `${sections.length} nodes JSON-ready`
+        : 'Invalid section schema',
     detailBn:
       schemaValid && sections.length > 0
-        ? `${sections.length}টি মডিউল JSON প্যাকের জন্য বৈধ`
-        : 'সেকশন নোডে ত্রুটি রয়েছে',
+        ? `${sections.length}টি নোড JSON এক্সপোর্ট-রেডি`
+        : 'স্কিমায় ত্রুটি রয়েছে',
   });
 
   const passedCount = findings.filter((f) => f.passed).length;
@@ -254,7 +252,7 @@ export function buildSwarmPipelinePlan(
 
   if (directiveId !== 'custom') {
     const preset = SWARM_DIRECTIVE_PRESETS.find((p) => p.id === directiveId);
-    const agents: SwarmAgentId[] = preset?.agents || ['ORCHESTRATOR', 'QA-CRITIC'];
+    const agents: SwarmAgentId[] = preset?.agents || ['ROUTER', 'QA-GUARD'];
     return agents.map((agentId, idx) => ({
       agentId,
       status: 'Idle',
@@ -264,37 +262,34 @@ export function buildSwarmPipelinePlan(
     }));
   }
 
-  const agents: SwarmAgentId[] = ['ORCHESTRATOR'];
-  const wantsArchitect =
+  const agents: SwarmAgentId[] = ['ROUTER'];
+  const wantsForge =
     /hero|reel|grid|drop|theater|vertical|lookbook|split|matrix|spec|hotspot|moq|pack|add|spawn|forge|create|build|brutalist/.test(
       q
     );
-  const wantsShuffler =
-    /shuffle|rhythm|media|cut|reel|visual|swap|distinct|offset/.test(q) || wantsArchitect;
-  const wantsBinder =
-    /sku|market|price|bind|currency|bd|eu|jp|usd|bdt|eur|jpy|dhaka|b2b|moq|commerce|sync/.test(q);
-  const wantsMotion =
-    /motion|glide|cinema|static|grid|span|column|density|compact|expansive|viewport|choreograph/.test(
-      q
-    ) || wantsArchitect;
+  const wantsSync =
+    /sku|market|price|bind|sync|currency|bd|eu|jp|usd|bdt|eur|jpy|dhaka|order|customer/.test(q);
+  const wantsRhythm =
+    /shuffle|rhythm|media|cut|reel|visual|swap|step|offset/.test(q) || wantsForge;
+  const wantsSchema = /schema|json|pack|export|validate/.test(q) || wantsForge || wantsSync;
 
-  if (wantsArchitect) agents.push('SECTION-ARCHITECT');
-  if (wantsShuffler) agents.push('RHYTHM-SHUFFLER');
-  if (wantsBinder) agents.push('COMMERCE-BINDER');
-  if (wantsMotion) agents.push('MOTION-CHOREOGRAPHER');
-  agents.push('QA-CRITIC');
+  if (wantsForge) agents.push('SECTION-FORGE');
+  if (wantsSync) agents.push('COMMERCE-SYNC');
+  if (wantsRhythm) agents.push('RHYTHM-STEP');
+  if (wantsSchema) agents.push('SCHEMA-PACK');
+  agents.push('QA-GUARD');
 
   return agents.map((agentId, idx) => ({
     agentId,
     status: 'Idle',
     handoffTo: agents[idx + 1],
     summaryEn:
-      agentId === 'ORCHESTRATOR'
-        ? `Parsed "${customPrompt.trim() || 'Optimize template'}" -> ${agents.slice(1).join(' -> ')}`
+      agentId === 'ROUTER'
+        ? `Dispatched "${customPrompt.trim() || 'Optimize admin'}" -> ${agents.slice(1).join(' -> ')}`
         : defaultStepDescription(agentId, 'custom', targetTemplate, branchId, 'en'),
     summaryBn:
-      agentId === 'ORCHESTRATOR'
-        ? `"${customPrompt.trim() || 'টেমপ্লেট অপ্টিমাইজ'}" বিশ্লেষিত -> ${agents.slice(1).join(' -> ')}`
+      agentId === 'ROUTER'
+        ? `"${customPrompt.trim() || 'অপ্টিমাইজ'}" বণ্টিত -> ${agents.slice(1).join(' -> ')}`
         : defaultStepDescription(agentId, 'custom', targetTemplate, branchId, 'bn'),
   }));
 }
@@ -308,37 +303,37 @@ function defaultStepDescription(
 ): string {
   if (lang === 'bn') {
     switch (agentId) {
-      case 'ORCHESTRATOR':
-        return `${templateKey} টেমপ্লেটের জন্য নির্দেশনা ও হ্যান্ডঅফ পরিকল্পনা`;
-      case 'SECTION-ARCHITECT':
+      case 'ROUTER':
+        return `${templateKey} টেমপ্লেটের জন্য এজেন্ট টাস্ক বণ্টন`;
+      case 'SECTION-FORGE':
         return directiveId === 'spawn_vertical_drop'
-          ? 'ভার্টিক্যাল রিল থিয়েটার + ড্রপ গ্রিড JSON তৈরি'
-          : 'হিরো রিল + ড্রপ গ্রিড + স্পেক ম্যাট্রিক্স JSON তৈরি';
-      case 'RHYTHM-SHUFFLER':
-        return 'দূরবর্তী অফসেট (+১, +২০০, +৩০, +১৩৭) মিডিয়া শাফল';
-      case 'COMMERCE-BINDER':
-        return `${branchId} ব্রাঞ্চের SKU, মুদ্রা ও মার্কেট সিঙ্ক`;
-      case 'MOTION-CHOREOGRAPHER':
-        return 'মোশন প্রিসেট ও রেসপন্সিভ গ্রিড স্প্যান টিউন';
-      case 'QA-CRITIC':
-        return 'জিরো ইটালিকস, কম ঘনত্ব ও JSON স্কিমা অডিট ও ফিক্স';
+          ? 'সিনেমা রিল + ড্রপ গ্রিড JSON সেকশন তৈরি'
+          : 'অ্যাডমিন সেকশন ও লেআউট JSON স্কিমা তৈরি';
+      case 'COMMERCE-SYNC':
+        return `${branchId} ব্রাঞ্চের অর্ডার, SKU ও মার্কেট ডেটা সিঙ্ক`;
+      case 'SCHEMA-PACK':
+        return 'JSON স্ট্রাকচার ভ্যালিডেশন ও এক্সপোর্ট-রেডি প্যাক তৈরি';
+      case 'RHYTHM-STEP':
+        return 'ডিস্ট্যান্ট স্টেপ (+1, +200, +30, +137, +89, +241) রিদম প্রয়োগ';
+      case 'QA-GUARD':
+        return 'জিরো-ইটালিক, লো-টেক্সট ও স্কিমা অডিট ও অটো-ফিক্স';
     }
   }
   switch (agentId) {
-    case 'ORCHESTRATOR':
-      return `Planning agent handoffs for ${templateKey} template`;
-    case 'SECTION-ARCHITECT':
+    case 'ROUTER':
+      return `Dispatching tasks across ${templateKey} nodes`;
+    case 'SECTION-FORGE':
       return directiveId === 'spawn_vertical_drop'
-        ? 'Forging Vertical Scroll Reel Strip + Featured Drop Grid'
-        : 'Forging Hero Reel + Drop Grid + Spec Matrix blocks';
-    case 'RHYTHM-SHUFFLER':
-      return 'Shuffling across distant offsets (+1, +200, +30, +137, +89, +241)';
-    case 'COMMERCE-BINDER':
-      return `Binding ${branchId} SKUs, USD/BDT/EUR/JPY pricing & MOQ`;
-    case 'MOTION-CHOREOGRAPHER':
-      return 'Tuning Cinema Reel / Subtle Glide motion & responsive spans';
-    case 'QA-CRITIC':
-      return 'Auditing zero-italics, low text density & auto-fixing violations';
+        ? 'Forging Reel Theater + Drop Grid JSON blocks'
+        : 'Forging modular Admin sections & layout JSON';
+    case 'COMMERCE-SYNC':
+      return `Syncing ${branchId} orders, SKUs, customers & market rates`;
+    case 'SCHEMA-PACK':
+      return 'Validating section/theme JSON pack for export';
+    case 'RHYTHM-STEP':
+      return 'Stepping media rhythm (+1, +200, +30, +137, +89, +241)';
+    case 'QA-GUARD':
+      return 'Auditing zero-italics, low text & patching violations';
   }
 }
 
@@ -352,9 +347,9 @@ function pickSectionDefinitionsForDirective(
   if (directiveId === 'full_storefront_build') {
     return [
       byType('full_bleed_reel_hero'),
-      byType('vertical_scroll_reel_strip'),
       byType('featured_drop_grid'),
       byType('spec_gsm_comparison_matrix'),
+      byType('sellable_theme_pack_card'),
     ].filter((x): x is SectionDefinition => Boolean(x));
   }
   if (directiveId === 'spawn_vertical_drop') {
@@ -388,20 +383,8 @@ function pickSectionDefinitionsForDirective(
       const def = byType('spec_gsm_comparison_matrix');
       if (def) picked.push(def);
     }
-    if (/hotspot|shop/.test(q)) {
-      const def = byType('shop_the_look_hotspot_strip');
-      if (def) picked.push(def);
-    }
-    if (/moq|b2b|wholesale|table/.test(q)) {
-      const def = byType('b2b_moq_lead_time_table');
-      if (def) picked.push(def);
-    }
     if (/pack|sellable|theme/.test(q)) {
       const def = byType('sellable_theme_pack_card');
-      if (def) picked.push(def);
-    }
-    if (/countdown|timer|release/.test(q)) {
-      const def = byType('minimal_drop_countdown');
       if (def) picked.push(def);
     }
     if (picked.length === 0 && /add|spawn|forge|create|build/.test(q)) {
@@ -447,27 +430,27 @@ export function executeAgentStepOnSections(params: {
     autoQaFix,
   } = params;
 
-  if (agentId === 'ORCHESTRATOR') {
+  if (agentId === 'ROUTER') {
     const qaReport = auditTemplateQa(sections);
     return {
       sections,
       finalStatus: 'Done',
       outputEn: `Dispatched plan across ${sections.length} nodes (${activeBranch})`,
-      outputBn: `${sections.length}টি নোডে পরিকল্পনা বণ্টন (${activeBranch})`,
-      patchTag: `PLAN:${directiveId.toUpperCase()}`,
+      outputBn: `${sections.length}টি নোডে টাস্ক বণ্টিত (${activeBranch})`,
+      patchTag: `ROUTE:${directiveId.toUpperCase()}`,
       qaReport,
     };
   }
 
-  if (agentId === 'SECTION-ARCHITECT') {
+  if (agentId === 'SECTION-FORGE') {
     const defs = pickSectionDefinitionsForDirective(directiveId, customPrompt, SECTIONS_CATALOG);
     if (defs.length === 0) {
       const qaReport = auditTemplateQa(sections);
       return {
         sections,
         finalStatus: 'Done',
-        outputEn: 'Evaluated active layout tree (no new blocks needed)',
-        outputBn: 'সক্রিয় লেআউট ট্রি যাচাই সম্পন্ন',
+        outputEn: `Verified ${sections.length} active layout sections`,
+        outputBn: `${sections.length}টি সক্রিয় সেকশন যাচাই সম্পন্ন`,
         qaReport,
       };
     }
@@ -482,7 +465,7 @@ export function executeAgentStepOnSections(params: {
           ...inst.props,
           customJsonMeta: {
             ...(inst.props.customJsonMeta || {}),
-            architectedBy: 'SECTION-ARCHITECT',
+            forgedBy: 'SECTION-FORGE',
             directive: directiveId,
           },
         },
@@ -501,29 +484,14 @@ export function executeAgentStepOnSections(params: {
       sections: nextSections,
       selectedSectionId: created[created.length - 1]?.id,
       finalStatus: 'Patched',
-      outputEn: `Inserted ${created.map((c) => c.name).join(' + ')}`,
-      outputBn: `যুক্ত হয়েছে: ${created.map((c) => c.name).join(' + ')}`,
+      outputEn: `Forged ${created.map((c) => c.name).join(' + ')}`,
+      outputBn: `তৈরি হয়েছে: ${created.map((c) => c.name).join(' + ')}`,
       patchTag: `+${created.length} SECTIONS`,
       qaReport,
     };
   }
 
-  if (agentId === 'RHYTHM-SHUFFLER') {
-    const nextIter = iteration + 1;
-    const shuffled = shuffleTemplateSectionsDramatic(sections, mediaPool, nextIter);
-    const qaReport = auditTemplateQa(shuffled);
-    return {
-      sections: shuffled,
-      nextIteration: nextIter,
-      finalStatus: 'Patched',
-      outputEn: `Distant-step shuffled ${shuffled.length} sections (+1/+200/+30/+137/+89/+241)`,
-      outputBn: `${shuffled.length}টি সেকশনে দূরবর্তী শাফল (+১/+২০০/+৩০/+১৩৭)`,
-      patchTag: `STRIDE#${nextIter}`,
-      qaReport,
-    };
-  }
-
-  if (agentId === 'COMMERCE-BINDER') {
+  if (agentId === 'COMMERCE-SYNC') {
     const branchDef =
       BRANCH_DEFINITIONS.find((b) => b.id === activeBranch) || BRANCH_DEFINITIONS[0];
     const market =
@@ -558,7 +526,7 @@ export function executeAgentStepOnSections(params: {
           badgeCode: `${market.currency} · +${market.markupPct}%`,
           customJsonMeta: {
             ...(sec.props.customJsonMeta || {}),
-            boundBy: 'COMMERCE-BINDER',
+            syncedBy: 'COMMERCE-SYNC',
             branchId: branchDef.id,
             currency: market.currency,
             markupPct: market.markupPct,
@@ -573,38 +541,51 @@ export function executeAgentStepOnSections(params: {
       sections: nextSections,
       finalStatus: 'Patched',
       outputEn: `Synced ${activeSkus.length} SKUs (${market.currency} +${market.markupPct}%) in ${syncedCount} blocks`,
-      outputBn: `${syncedCount}টি ব্লকে ${activeSkus.length}টি SKU (${market.currency} +${market.markupPct}%) যুক্ত`,
+      outputBn: `${syncedCount}টি ব্লকে ${activeSkus.length}টি SKU (${market.currency} +${market.markupPct}%) সিঙ্কড`,
       patchTag: `${market.currency}:+${market.markupPct}%`,
       qaReport,
     };
   }
 
-  if (agentId === 'MOTION-CHOREOGRAPHER') {
-    const nextSections = sections.map((sec) => {
-      if (sec.category === 'cinema_hero' || sec.category === 'story_theater') {
-        return { ...sec, motionPreset: 'Cinema Reel' as const };
-      }
-      if (sec.type === 'featured_drop_grid') {
-        return {
-          ...sec,
-          motionPreset: 'Subtle Glide' as const,
-          props: { ...sec.props, columns: 4 },
-        };
-      }
-      return sec;
-    });
-    const qaReport = auditTemplateQa(nextSections);
+  if (agentId === 'RHYTHM-STEP') {
+    const nextIter = iteration + 1;
+    const shuffled = shuffleTemplateSectionsDramatic(sections, mediaPool, nextIter);
+    const qaReport = auditTemplateQa(shuffled);
     return {
-      sections: nextSections,
+      sections: shuffled,
+      nextIteration: nextIter,
       finalStatus: 'Patched',
-      outputEn: `Calibrated Cinema Reel & 4-col grid spans across ${nextSections.length} sections`,
-      outputBn: `${nextSections.length}টি সেকশনে সিনেমা রিল ও ৪-কলাম গ্রিড টিউন সম্পন্ন`,
-      patchTag: 'MOTION:SYNC',
+      outputEn: `Stepped ${shuffled.length} slots across +1/+200/+30/+137/+89/+241`,
+      outputBn: `${shuffled.length}টি স্লটে +1/+200/+30/+137/+89/+241 রিদম আপডেট`,
+      patchTag: `STEP#${nextIter}`,
       qaReport,
     };
   }
 
-  // QA-CRITIC
+  if (agentId === 'SCHEMA-PACK') {
+    const nextSections = sections.map((sec) => ({
+      ...sec,
+      props: {
+        ...sec.props,
+        customJsonMeta: {
+          ...(sec.props.customJsonMeta || {}),
+          schemaPackVersion: '2.2.0',
+          exportReady: true,
+        },
+      },
+    }));
+    const qaReport = auditTemplateQa(nextSections);
+    return {
+      sections: nextSections,
+      finalStatus: 'Done',
+      outputEn: `Validated ${nextSections.length} JSON blocks · Export-ready schema`,
+      outputBn: `${nextSections.length}টি JSON ব্লক ভ্যালিডেটেড · এক্সপোর্ট-রেডি`,
+      patchTag: 'JSON:VALID',
+      qaReport,
+    };
+  }
+
+  // QA-GUARD
   const initialQa = auditTemplateQa(sections);
   const needsFix = initialQa.adjacentRepeats > 0 || initialQa.denseHeadingsCount > 0;
   const qaFixed =
@@ -618,11 +599,11 @@ export function executeAgentStepOnSections(params: {
     outputEn:
       status === 'Patched'
         ? `Auto-fixed violations · ${finalQa.passedCount}/${finalQa.totalChecks} checks valid`
-        : `${finalQa.passedCount}/${finalQa.totalChecks} verified · Zero italics · Valid JSON`,
+        : `${finalQa.passedCount}/${finalQa.totalChecks} passed · Zero italics · Valid JSON`,
     outputBn:
       status === 'Patched'
-        ? `স্বয়ংক্রিয় সংশোধন সম্পন্ন · ${finalQa.passedCount}/${finalQa.totalChecks} পাস`
-        : `${finalQa.passedCount}/${finalQa.totalChecks} যাচাইকৃত · জিরো ইটালিকস · বৈধ JSON`,
+        ? `অটো-ফিক্স সম্পন্ন · ${finalQa.passedCount}/${finalQa.totalChecks} পাস`
+        : `${finalQa.passedCount}/${finalQa.totalChecks} পাস · জিরো-ইটালিক · বৈধ স্কিমা`,
     patchTag: status === 'Patched' ? 'QA:AUTO-FIX' : 'QA:PASS',
     qaReport: finalQa,
   };

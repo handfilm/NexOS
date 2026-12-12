@@ -41,17 +41,17 @@ function statusBadgeStyle(status: AgentExecutionStatus): string {
 
 function agentShortGlyph(id: SwarmAgentId): string {
   switch (id) {
-    case 'ORCHESTRATOR':
+    case 'ROUTER':
       return '⚡';
-    case 'SECTION-ARCHITECT':
+    case 'SECTION-FORGE':
       return '+';
-    case 'RHYTHM-SHUFFLER':
-      return '↻';
-    case 'COMMERCE-BINDER':
+    case 'COMMERCE-SYNC':
       return '◈';
-    case 'MOTION-CHOREOGRAPHER':
-      return '⤢';
-    case 'QA-CRITIC':
+    case 'SCHEMA-PACK':
+      return '↓';
+    case 'RHYTHM-STEP':
+      return '↻';
+    case 'QA-GUARD':
       return '▶';
   }
 }
@@ -368,9 +368,9 @@ export const AiSwarmDeck: React.FC<AiSwarmDeckProps> = ({
           )}
         </div>
 
-        {/* Bottom Matrix: QA-CRITIC Audit + Live Trace Log */}
+        {/* Bottom Matrix: QA-GUARD Audit + Live Trace Log */}
         <div className={`grid gap-4 ${isDock ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
-          {/* QA-CRITIC Audit Matrix */}
+          {/* QA-GUARD Audit Matrix */}
           <div
             className={`${
               isDock ? '' : 'lg:col-span-6'

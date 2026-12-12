@@ -77,20 +77,20 @@ function createInitialSwarmState(initialSections: SectionInstance[]): SwarmExecu
     activeDirective: null,
     customPrompt: '',
     agentStatuses: {
-      ORCHESTRATOR: 'Idle',
-      'SECTION-ARCHITECT': 'Idle',
-      'RHYTHM-SHUFFLER': 'Idle',
-      'COMMERCE-BINDER': 'Idle',
-      'MOTION-CHOREOGRAPHER': 'Idle',
-      'QA-CRITIC': 'Idle',
+      ROUTER: 'Idle',
+      'SECTION-FORGE': 'Idle',
+      'COMMERCE-SYNC': 'Idle',
+      'SCHEMA-PACK': 'Idle',
+      'RHYTHM-STEP': 'Idle',
+      'QA-GUARD': 'Idle',
     },
     agentOutputs: {
-      ORCHESTRATOR: 'Ready to parse directives & coordinate handoffs',
-      'SECTION-ARCHITECT': '18+ modular JSON packs loaded',
-      'RHYTHM-SHUFFLER': 'Offsets +1, +200, +30, +137, +89, +241 ready',
-      'COMMERCE-BINDER': '4 branch catalogs · USD/BDT/EUR/JPY standby',
-      'MOTION-CHOREOGRAPHER': 'Crisp / Glide / Cinema Reel presets armed',
-      'QA-CRITIC': 'Zero-italics & low-density schema gate armed',
+      ROUTER: 'Ready to parse prompts & dispatch tasks',
+      'SECTION-FORGE': '19 modular JSON blocks standby',
+      'COMMERCE-SYNC': '4 branches · USD/BDT/EUR/JPY synced',
+      'SCHEMA-PACK': 'JSON schema export validator armed',
+      'RHYTHM-STEP': 'Offsets +1, +200, +30, +137, +89, +241 ready',
+      'QA-GUARD': 'Zero-italics & low-density gate armed',
     },
     pipelineSteps: [],
     executionLog: [],
@@ -100,7 +100,7 @@ function createInitialSwarmState(initialSections: SectionInstance[]): SwarmExecu
       autoQaFix: true,
       distantStrideSeed: 1,
       packAuthor: 'HANDS & HEAD // RAKIB HIMON',
-      packLicense: 'Commercial Builder Pack v2.1',
+      packLicense: 'Commercial Builder Pack v2.2',
     },
   };
 }
@@ -189,6 +189,7 @@ type Action =
   | { type: 'UPDATE_SWARM_CONFIG'; payload: Partial<SwarmConfigState> }
   | { type: 'BIND_SKU_TO_TEMPLATE'; payload: { sku: string; title: string } }
   | { type: 'CLEAR_SWARM_LOG' }
+  | { type: 'RESET_WORKSPACE_UI' }
   | { type: 'IMPORT_SWARM_WORKFLOWS'; payload: SwarmWorkflowRecord[] }
   | { type: 'SET_TOAST'; payload: string | null };
 
@@ -197,7 +198,7 @@ function getInitialState(): PlatformState {
   const base: PlatformState = {
     locale: 'en',
     shellMode: 'Admin Overview',
-    osVisualMode: 'Cinematic OS',
+    osVisualMode: 'Classic OS',
     activeBranch: 'ALL',
     activeNav: 'Home',
     onlineStoreSubView: 'Section Library',
@@ -330,13 +331,36 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
             state.locale === 'bn' ? 'বিল্ডার স্টুডিও সক্রিয়' : 'Builder Studio active',
         };
       }
+      if (nextOs === 'Swarm Focus') {
+        return {
+          ...state,
+          osVisualMode: nextOs,
+          shellMode: 'Admin Overview',
+          activeNav: 'Online Store',
+          onlineStoreSubView: 'AI Swarm',
+          swarmDockOpen: false,
+          toastMessage:
+            state.locale === 'bn' ? 'AI সোয়ার্ম ফোকাস সক্রিয়' : 'Swarm Focus active',
+        };
+      }
+      if (nextOs === 'Classic OS') {
+        return {
+          ...state,
+          osVisualMode: nextOs,
+          shellMode: 'Admin Overview',
+          activeNav: state.activeNav === 'Online Store' ? 'Home' : state.activeNav,
+          swarmDockOpen: false,
+          toastMessage:
+            state.locale === 'bn' ? 'ক্লাসিক ডার্ক অ্যাডমিন সক্রিয়' : 'Classic Dark Admin active',
+        };
+      }
       return {
         ...state,
         osVisualMode: nextOs,
+        shellMode: 'Admin Overview',
+        activeNav: state.activeNav === 'Online Store' ? 'Home' : state.activeNav,
         toastMessage:
-          state.locale === 'bn'
-            ? `${nextOs === 'Classic OS' ? 'ক্লাসিক ওএস' : 'সিনেম্যাটিক ওএস'} সক্রিয়`
-            : `${nextOs} active`,
+          state.locale === 'bn' ? 'সিনেম্যাটিক ম্যাট্রিক্স সক্রিয়' : 'Cinematic Matrix active',
       };
     }
 
@@ -736,12 +760,12 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
 
     case 'SWARM_START_RUN': {
       const nextStatuses: Record<SwarmAgentId, AgentExecutionStatus> = {
-        ORCHESTRATOR: 'Idle',
-        'SECTION-ARCHITECT': 'Idle',
-        'RHYTHM-SHUFFLER': 'Idle',
-        'COMMERCE-BINDER': 'Idle',
-        'MOTION-CHOREOGRAPHER': 'Idle',
-        'QA-CRITIC': 'Idle',
+        ROUTER: 'Idle',
+        'SECTION-FORGE': 'Idle',
+        'COMMERCE-SYNC': 'Idle',
+        'SCHEMA-PACK': 'Idle',
+        'RHYTHM-STEP': 'Idle',
+        'QA-GUARD': 'Idle',
       };
       const startEvent: SwarmTraceEvent = {
         id: `evt-start-${Date.now()}`,
@@ -750,7 +774,7 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
           minute: '2-digit',
           second: '2-digit',
         }),
-        agentId: 'ORCHESTRATOR',
+        agentId: 'ROUTER',
         status: 'Running',
         messageEn: `Initialized ${action.payload.steps.length}-agent pipeline for ${state.activeTemplateKey}`,
         messageBn: `${state.activeTemplateKey}-এর জন্য ${action.payload.steps.length}-এজেন্ট পাইপলাইন শুরু`,
@@ -874,7 +898,7 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
           minute: '2-digit',
           second: '2-digit',
         }),
-        agentId: 'QA-CRITIC',
+        agentId: 'QA-GUARD',
         status: 'Patched',
         messageEn: `Auto-fixed violations · ${report.passedCount}/${report.totalChecks} checks valid`,
         messageBn: `স্বয়ংক্রিয় সংশোধন সম্পন্ন · ${report.passedCount}/${report.totalChecks}`,
@@ -887,10 +911,10 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         swarm: {
           ...state.swarm,
           lastQaReport: report,
-          agentStatuses: { ...state.swarm.agentStatuses, 'QA-CRITIC': 'Patched' },
+          agentStatuses: { ...state.swarm.agentStatuses, 'QA-GUARD': 'Patched' },
           agentOutputs: {
             ...state.swarm.agentOutputs,
-            'QA-CRITIC':
+            'QA-GUARD':
               state.locale === 'bn'
                 ? `স্বয়ংক্রিয় ঠিক সম্পন্ন · ${report.passedCount}/${report.totalChecks}`
                 : `Auto-fix complete · ${report.passedCount}/${report.totalChecks} verified`,
@@ -899,8 +923,8 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         },
         toastMessage:
           state.locale === 'bn'
-            ? `QA-CRITIC স্বয়ংক্রিয় সমাধান সম্পন্ন (${report.passedCount}/${report.totalChecks})`
-            : `QA-CRITIC auto-fix applied (${report.passedCount}/${report.totalChecks})`,
+            ? `QA-GUARD স্বয়ংক্রিয় সমাধান সম্পন্ন (${report.passedCount}/${report.totalChecks})`
+            : `QA-GUARD auto-fix applied (${report.passedCount}/${report.totalChecks})`,
       };
     }
 
@@ -954,6 +978,24 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
       return {
         ...state,
         swarm: { ...state.swarm, executionLog: [] },
+      };
+
+    case 'RESET_WORKSPACE_UI':
+      return {
+        ...state,
+        commandOpen: false,
+        jsonDrawerOpen: false,
+        swarmDockOpen: false,
+        osVisualMode: 'Classic OS',
+        shellMode: 'Admin Overview',
+        activeNav: 'Home',
+        swarm: {
+          ...state.swarm,
+          customPrompt: '',
+          executionLog: [],
+        },
+        toastMessage:
+          state.locale === 'bn' ? 'ওয়ার্কস্পেস রিসেট হয়েছে' : 'Workspace reset',
       };
 
     case 'IMPORT_SWARM_WORKFLOWS':

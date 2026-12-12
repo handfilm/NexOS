@@ -128,6 +128,83 @@ export const HomeDashboardPanel: React.FC = () => {
         </div>
       </div>
 
+      {/* High-Contrast Visual Matrix Strip when Cinematic OS (◈) is active */}
+      {state.osVisualMode === 'Cinematic OS' && (
+        <div className="rounded-lg border border-[#e11d48]/40 bg-[#09090e] p-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-[#e11d48] text-white text-[10px] font-mono font-bold">
+                ◈ MATRIX
+              </span>
+              <span className="text-xs font-black tracking-tight text-white">
+                HANDFILM × <span className="text-[#facc15]">RAWx</span>
+              </span>
+              <span className="text-[11px] font-mono text-zinc-500">
+                ARCH // RAKIB HIMON
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => dispatch({ type: 'SHUFFLE_TEMPLATE_DRAMATIC' })}
+                title={tr(locale, 'dramaticShuffleTitle')}
+                aria-label={tr(locale, 'dramaticShuffleTitle')}
+                className="w-7 h-7 rounded bg-[#0e0e15] border border-white/15 text-zinc-300 hover:text-[#facc15] text-xs font-mono flex items-center justify-center cursor-pointer"
+              >
+                ↻
+              </button>
+              <button
+                type="button"
+                onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Online Store', subView: 'AI Swarm' } })}
+                title={tr(locale, 'swarmDeckTitle')}
+                aria-label={tr(locale, 'swarmDeckTitle')}
+                className="w-7 h-7 rounded bg-[#e11d48] text-white text-xs font-mono flex items-center justify-center cursor-pointer"
+              >
+                ✦
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {homeSections.slice(0, 6).map((sec) => {
+              const media = resolveMedia(sec.media.primaryId);
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => {
+                    dispatch({ type: 'SELECT_SECTION', payload: sec.id });
+                    dispatch({ type: 'SET_SHELL_MODE', payload: 'Theme & Section Customizer' });
+                  }}
+                  className="group text-left rounded bg-[#050507] border border-white/10 hover:border-[#facc15]/60 overflow-hidden cursor-pointer transition-transform hover:-translate-y-0.5"
+                >
+                  <div className="relative h-20 bg-black overflow-hidden">
+                    <img
+                      src={media.url}
+                      alt={sec.name}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+                    <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[9px] font-mono text-[#facc15]">
+                      {sec.media.primaryId}
+                    </span>
+                  </div>
+                  <div className="px-2 py-1.5">
+                    <div className="text-[11px] font-bold text-white truncate">
+                      {trSectionName(locale, sec.type, sec.name)}
+                    </div>
+                    <div className="text-[10px] font-mono text-zinc-500 truncate">
+                      {sec.motionPreset}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Main Split: Order Snapshot + Quick Section Jumps */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Order & Fulfillment Snapshot */}

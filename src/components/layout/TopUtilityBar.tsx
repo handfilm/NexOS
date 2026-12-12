@@ -2,41 +2,30 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
-  Copy,
   Languages,
   Layers,
-  Maximize2,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
-  Shuffle,
   X,
-  Zap,
 } from 'lucide-react';
 import { BRANCH_DEFINITIONS } from '../../data/mockStoreData';
-import {
-  tr,
-  trBranchLabel,
-  trBranchShort,
-  trOsMode,
-  trShellMode,
-} from '../../i18n/translations';
+import { tr, trBranchLabel, trBranchShort, trOsMode } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
-import { OsVisualMode, ShellMode } from '../../types/builder';
+import { OsVisualMode } from '../../types/builder';
 
 interface TopUtilityBarProps {
   mobileMenuOpen: boolean;
   onToggleMobileMenu: () => void;
 }
 
-const SHELL_MODES: ShellMode[] = [
-  'Admin Overview',
-  'Section Marketplace',
-  'Theme & Section Customizer',
+const ICON_OS_MODES: { mode: OsVisualMode; glyph: string }[] = [
+  { mode: 'Classic OS', glyph: '▣' },
+  { mode: 'Cinematic OS', glyph: '◈' },
+  { mode: 'Builder Studio', glyph: '⚡' },
+  { mode: 'Swarm Focus', glyph: '✦' },
 ];
-
-const OS_MODES: OsVisualMode[] = ['Classic OS', 'Cinematic OS', 'Builder Studio'];
 
 export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
   mobileMenuOpen,
@@ -63,7 +52,7 @@ export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
 
   return (
     <header className="h-14 shrink-0 bg-[#050507] text-[#F4F4F5] border-b border-white/10 px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3 z-40">
-      {/* Left: Collapse + Brand Mark + Branch Switcher */}
+      {/* Left: Collapse + Bold HANDS & HEAD / RAWx Brand + Branch Switcher */}
       <div className="flex items-center gap-2 min-w-0 shrink-0">
         <button
           type="button"
@@ -93,13 +82,22 @@ export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
           type="button"
           onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Home' } })}
           className="flex items-center gap-2 cursor-pointer shrink-0 pr-1"
+          title="HANDS & HEAD · RAWx · ARCH // RAKIB HIMON"
         >
           <span className="w-7 h-7 rounded-md bg-[#e11d48] text-white font-black text-[11px] tracking-tighter flex items-center justify-center">
             HH
           </span>
-          <span className="hidden sm:inline font-display text-sm font-extrabold tracking-tight text-white whitespace-nowrap">
-            HANDS &amp; HEAD
-          </span>
+          <div className="hidden sm:flex items-center gap-1.5">
+            <span className="font-display text-sm font-black tracking-tight text-white whitespace-nowrap">
+              HANDS &amp; HEAD
+            </span>
+            <span className="px-1.5 py-0.5 rounded bg-[#0e0e15] border border-[#facc15]/40 text-[10px] font-black tracking-tight text-[#facc15] whitespace-nowrap">
+              RAWx
+            </span>
+            <span className="hidden 2xl:inline text-[9px] font-mono text-zinc-500 tracking-wider whitespace-nowrap pl-1">
+              ARCH // RAKIB HIMON
+            </span>
+          </div>
         </button>
 
         {/* Store & Branch Switcher */}
@@ -109,7 +107,7 @@ export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
             onClick={() => setBranchOpen((v) => !v)}
             aria-haspopup="listbox"
             aria-expanded={branchOpen}
-            className="h-8 px-2.5 rounded-md bg-[#0C0C10] hover:bg-[#14141B] border border-white/15 text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+            className="h-8 px-2.5 rounded-md bg-[#09090e] hover:bg-[#0e0e15] border border-white/15 text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
           >
             <Layers className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
             <span className="max-w-[140px] truncate">
@@ -121,7 +119,7 @@ export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
           {branchOpen && (
             <div
               role="listbox"
-              className="absolute left-0 top-10 w-72 bg-[#0C0C10] border border-white/15 rounded-lg shadow-2xl p-1.5 z-50 space-y-0.5"
+              className="absolute left-0 top-10 w-72 bg-[#09090e] border border-white/15 rounded-lg shadow-2xl p-1.5 z-50 space-y-0.5"
             >
               {BRANCH_DEFINITIONS.map((br) => {
                 const selected = br.id === state.activeBranch;
@@ -136,7 +134,7 @@ export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
                       setBranchOpen(false);
                     }}
                     className={`w-full text-left px-2.5 py-2 rounded-md flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                      selected ? 'bg-[#14141B] text-white' : 'text-zinc-300 hover:bg-white/5'
+                      selected ? 'bg-[#0e0e15] text-white' : 'text-zinc-300 hover:bg-white/5'
                     }`}
                   >
                     <div className="min-w-0">
@@ -160,7 +158,7 @@ export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
       <button
         type="button"
         onClick={() => dispatch({ type: 'SET_COMMAND_OPEN', payload: true })}
-        className="flex-1 max-w-md h-8 px-3 rounded-md bg-[#0C0C10] hover:bg-[#14141B] border border-white/15 text-zinc-400 text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors min-w-0"
+        className="flex-1 max-w-md h-8 px-3 rounded-md bg-[#09090e] hover:bg-[#0e0e15] border border-white/15 text-zinc-400 text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors min-w-0"
       >
         <span className="flex items-center gap-2 truncate">
           <Search className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
@@ -171,51 +169,77 @@ export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
         </kbd>
       </button>
 
-      {/* Right: Shell Mode + OS Mode + Bangla Toggle + Icon Triggers + Profile Badge */}
+      {/* Right: Icon-Only Mode Switcher (▣ ◈ ⚡ ✦) + Quick Action Icons (↻ ↓ ✕) + EN/বাংলা + Profile */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        {/* Instant Shell Mode Switcher */}
-        <div className="hidden xl:inline-flex items-center p-0.5 rounded-md bg-[#0C0C10] border border-white/10">
-          {SHELL_MODES.map((m) => {
-            const active = state.shellMode === m;
+        {/* Strict Icon-Only OS Mode Switcher (title + aria-label tooltips only) */}
+        <div
+          role="group"
+          aria-label="Workspace mode"
+          className="inline-flex items-center p-0.5 rounded-md bg-[#09090e] border border-white/15"
+        >
+          {ICON_OS_MODES.map(({ mode, glyph }) => {
+            const active = state.osVisualMode === mode;
+            const tooltip = trOsMode(locale, mode);
             return (
               <button
-                key={m}
+                key={mode}
                 type="button"
-                onClick={() => dispatch({ type: 'SET_SHELL_MODE', payload: m })}
-                className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer whitespace-nowrap transition-colors ${
-                  active ? 'bg-[#e11d48] text-white' : 'text-zinc-400 hover:text-white'
+                onClick={() => dispatch({ type: 'SET_OS_VISUAL_MODE', payload: mode })}
+                title={tooltip}
+                aria-label={tooltip}
+                aria-pressed={active}
+                className={`w-7 h-7 rounded text-xs font-mono flex items-center justify-center cursor-pointer transition-colors ${
+                  active
+                    ? mode === 'Builder Studio' || mode === 'Swarm Focus'
+                      ? 'bg-[#e11d48] text-white font-bold'
+                      : 'bg-[#facc15] text-[#050507] font-bold'
+                    : 'text-zinc-400 hover:text-white hover:bg-white/5'
                 }`}
               >
-                {trShellMode(locale, m)}
+                <span aria-hidden="true">{glyph}</span>
               </button>
             );
           })}
         </div>
 
-        {/* OS Visual Mode Switcher */}
-        <div className="hidden lg:inline-flex items-center p-0.5 rounded-md bg-[#0C0C10] border border-white/10">
-          {OS_MODES.map((om) => {
-            const active = state.osVisualMode === om;
-            return (
-              <button
-                key={om}
-                type="button"
-                onClick={() => dispatch({ type: 'SET_OS_VISUAL_MODE', payload: om })}
-                className={`px-2 py-1 rounded text-[11px] font-medium cursor-pointer whitespace-nowrap transition-colors ${
-                  active ? 'bg-white text-[#050507] font-semibold' : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                {trOsMode(locale, om)}
-              </button>
-            );
-          })}
+        {/* Quick Action Icons: ↻ Shuffle, ↓ JSON Export/Pack, ✕ Reset */}
+        <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'SHUFFLE_TEMPLATE_DRAMATIC' })}
+            title={tr(locale, 'dramaticShuffleTitle')}
+            aria-label={tr(locale, 'dramaticShuffleTitle')}
+            className="w-8 h-8 rounded-md bg-[#09090e] hover:bg-[#0e0e15] border border-white/15 text-zinc-300 hover:text-[#facc15] hover:border-[#facc15]/50 text-xs font-mono flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
+          >
+            <span aria-hidden="true">↻</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'SET_JSON_DRAWER_OPEN', payload: true })}
+            title={tr(locale, 'jsonSchemaTitle')}
+            aria-label={tr(locale, 'jsonSchemaTitle')}
+            className="w-8 h-8 rounded-md bg-[#09090e] hover:bg-[#0e0e15] border border-white/15 text-zinc-300 hover:text-white hover:border-white/30 text-xs font-mono flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
+          >
+            <span aria-hidden="true">↓</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'RESET_WORKSPACE_UI' })}
+            title={tr(locale, 'resetWorkspaceTitle')}
+            aria-label={tr(locale, 'resetWorkspaceTitle')}
+            className="w-8 h-8 rounded-md bg-[#09090e] hover:bg-[#0e0e15] border border-white/15 text-zinc-400 hover:text-[#e11d48] hover:border-[#e11d48]/50 text-xs font-mono flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
+          >
+            <span aria-hidden="true">✕</span>
+          </button>
         </div>
 
-        {/* Prominent EN / বাংলা Language Toggle Button */}
+        {/* EN / বাংলা Language Toggle */}
         <div
           role="group"
           aria-label="Language toggle"
-          className="inline-flex items-center p-0.5 rounded-md bg-[#0C0C10] border border-white/15 shrink-0"
+          className="inline-flex items-center p-0.5 rounded-md bg-[#09090e] border border-white/15 shrink-0"
         >
           <button
             type="button"
@@ -244,61 +268,12 @@ export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
           </button>
         </div>
 
-        {/* Compact Icon-Only Triggers */}
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => dispatch({ type: 'TOGGLE_SWARM_DOCK' })}
-            title={tr(locale, 'swarmDockToggleTitle')}
-            aria-label={tr(locale, 'swarmDockToggleTitle')}
-            className={`w-8 h-8 rounded-md border flex items-center justify-center cursor-pointer transition-all hover:scale-105 ${
-              state.swarmDockOpen || state.swarm.running
-                ? 'bg-[#e11d48] border-[#e11d48] text-white'
-                : 'bg-[#0C0C10] hover:bg-[#14141B] border-white/10 text-[#facc15] hover:border-[#facc15]/50'
-            }`}
-          >
-            <Zap className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => dispatch({ type: 'SHUFFLE_TEMPLATE_DRAMATIC' })}
-            title={tr(locale, 'dramaticShuffleTitle')}
-            aria-label={tr(locale, 'dramaticShuffleTitle')}
-            className="w-8 h-8 rounded-md bg-[#0C0C10] hover:bg-[#14141B] border border-white/10 text-zinc-300 hover:text-[#facc15] flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
-          >
-            <Shuffle className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => dispatch({ type: 'SET_JSON_DRAWER_OPEN', payload: true })}
-            title={tr(locale, 'jsonSchemaTitle')}
-            aria-label={tr(locale, 'jsonSchemaTitle')}
-            className="w-8 h-8 rounded-md bg-[#0C0C10] hover:bg-[#14141B] border border-white/10 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
-          >
-            <Copy className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              dispatch({ type: 'SET_SHELL_MODE', payload: 'Theme & Section Customizer' })
-            }
-            title={tr(locale, 'openCustomizerTitle')}
-            aria-label={tr(locale, 'openCustomizerTitle')}
-            className="hidden sm:flex w-8 h-8 rounded-md bg-[#0C0C10] hover:bg-[#14141B] border border-white/10 text-zinc-300 hover:text-[#e11d48] items-center justify-center cursor-pointer transition-transform hover:scale-105"
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
         {/* Profile Badge */}
         <button
           type="button"
           onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Settings' } })}
-          title="RH · Rakib Himon"
-          className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-md bg-[#0C0C10] hover:bg-[#14141B] border border-white/10 cursor-pointer shrink-0"
+          title="RH · Rakib Himon · ARCH // RAKIB HIMON"
+          className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-md bg-[#09090e] hover:bg-[#0e0e15] border border-white/15 cursor-pointer shrink-0"
         >
           <span className="w-6 h-6 rounded bg-[#e11d48] text-white font-mono text-[10px] font-bold flex items-center justify-center">
             RH

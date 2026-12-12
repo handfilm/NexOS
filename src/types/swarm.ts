@@ -1,12 +1,12 @@
 import { BranchId, SectionInstance, TemplatePageKey } from './builder';
 
 export type SwarmAgentId =
-  | 'ORCHESTRATOR'
-  | 'SECTION-ARCHITECT'
-  | 'RHYTHM-SHUFFLER'
-  | 'COMMERCE-BINDER'
-  | 'MOTION-CHOREOGRAPHER'
-  | 'QA-CRITIC';
+  | 'ROUTER'
+  | 'SECTION-FORGE'
+  | 'COMMERCE-SYNC'
+  | 'SCHEMA-PACK'
+  | 'RHYTHM-STEP'
+  | 'QA-GUARD';
 
 export type AgentExecutionStatus = 'Idle' | 'Running' | 'Done' | 'Patched';
 
@@ -15,6 +15,7 @@ export type SwarmDirectiveId =
   | 'spawn_vertical_drop'
   | 'distant_shuffle_all'
   | 'bind_regional_markets'
+  | 'validate_schema_pack'
   | 'run_qa_and_fix'
   | 'custom';
 
