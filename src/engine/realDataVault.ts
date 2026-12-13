@@ -5,15 +5,18 @@ import {
   cloneLockedProducts,
   cloneLockedRfqs,
   cloneLockedSuppliers,
+  getLockedCoreCustomerById,
   mergeWithLockedCustomers,
   mergeWithLockedOrders,
   mergeWithLockedProducts,
   mergeWithLockedSuppliers,
+  safeMergeCustomerRecord,
 } from '../data/lockedCodebaseCore';
 import { BranchId } from '../types/builder';
 import {
   BulkImportEntity,
   ChunkedParseProgress,
+  ProductBranchStock,
   RfqRecord,
   ScaleCustomer,
   ScaleCustomerSegment,
@@ -25,6 +28,12 @@ import {
   VaultDatasetStats,
   VaultQueryIntentResult,
 } from '../types/scaleEnterprise';
+import {
+  logInventoryMovement,
+  registerVaultCloudBridge,
+  syncEntityWriteToCloudWithRevision,
+} from './cmsSyncGateway';
+import { emitRawxActivity } from './rawxActivityBus';
 
 const IDB_NAME = 'hh_real_data_vault_v2';
 const IDB_VERSION = 1;
@@ -212,7 +221,9 @@ function rebuildSearchIndexes() {
   const cPref = new Map<string, number[]>();
   for (let i = 0; i < mem.customers.length; i += 1) {
     const c = mem.customers[i];
-    const line = `${c.id} ${c.name} ${c.company || ''} ${c.email || ''} ${c.phone || ''} ${c.city || ''} ${c.country || ''} ${c.addressLine1 || ''} ${c.segment} ${c.tags.join(' ')} ${customFieldsText(c.customFields)}`.toLowerCase();
+    const seq = c.numericIndex ?? i + 1;
+    const seqLabel = `#${String(seq).padStart(2, '0')} ${seq}`;
+    const line = `${seqLabel} ${c.id} ${c.name} ${c.company || ''} ${c.email || ''} ${c.phone || ''} ${c.city || ''} ${c.country || ''} ${c.addressLine1 || ''} ${c.segment} ${c.tags.join(' ')} ${customFieldsText(c.customFields)}`.toLowerCase();
     cLines[i] = line;
     addTokenPrefixes(cPref, line, i);
   }
@@ -249,6 +260,102 @@ function rebuildSearchIndexes() {
   mem.indexBuildMs = Math.max(0.5, Number((t1 - t0).toFixed(1)));
 }
 
+function normalizeProductBranchStock(p: ScaleProduct): ProductBranchStock {
+  if (p.branchStock) {
+    return {
+      BD_D2C: Math.max(0, Number(p.branchStock.BD_D2C) || 0),
+      EU_WHOLESALE: Math.max(0, Number(p.branchStock.EU_WHOLESALE) || 0),
+      JP_EXPORT: Math.max(0, Number(p.branchStock.JP_EXPORT) || 0),
+    };
+  }
+  const total = Math.max(0, Number(p.stock) || 0);
+  if (p.branchId === 'EU_WHOLESALE') {
+    return { BD_D2C: 0, EU_WHOLESALE: total, JP_EXPORT: 0 };
+  }
+  if (p.branchId === 'JP_EXPORT') {
+    return { BD_D2C: 0, EU_WHOLESALE: 0, JP_EXPORT: total };
+  }
+  return { BD_D2C: total, EU_WHOLESALE: 0, JP_EXPORT: 0 };
+}
+
+export function mergeCloudVaultRecords(
+  entity: 'orders' | 'products' | 'customers' | 'suppliers',
+  records: Record<string, unknown>[]
+) {
+  ensureVaultBooted();
+  if (!Array.isArray(records) || records.length === 0) return;
+
+  const mergeList = <T extends { id: string; updatedAt?: string | null }>(
+    current: T[],
+    incoming: T[]
+  ): T[] => {
+    const map = new Map<string, T>();
+    current.forEach((item) => map.set(item.id, item));
+    incoming.forEach((docItem) => {
+      if (!docItem || !docItem.id) return;
+      const prev = map.get(docItem.id);
+      if (!prev) {
+        map.set(docItem.id, docItem);
+        return;
+      }
+      const prevTs = prev.updatedAt ? Date.parse(prev.updatedAt) : 0;
+      const nextTs = docItem.updatedAt ? Date.parse(docItem.updatedAt) : 0;
+      if (nextTs >= prevTs) {
+        map.set(docItem.id, {
+          ...prev,
+          ...docItem,
+          extraRaw: {
+            ...((prev as Record<string, unknown>).extraRaw as Record<string, unknown> | undefined),
+            ...((docItem as Record<string, unknown>).extraRaw as Record<string, unknown> | undefined),
+          },
+        });
+      }
+    });
+    return Array.from(map.values());
+  };
+
+  if (entity === 'customers') {
+    const incoming = records as unknown as ScaleCustomer[];
+    const map = new Map<string, ScaleCustomer>();
+    mem.customers.forEach((c) => map.set(c.id, c));
+    incoming.forEach((docItem) => {
+      if (!docItem || !docItem.id) return;
+      const coreAnchor = getLockedCoreCustomerById(docItem.id);
+      const prev = map.get(docItem.id) || coreAnchor;
+      if (!prev) {
+        map.set(docItem.id, docItem);
+        return;
+      }
+      const prevTs = prev.updatedAt ? Date.parse(prev.updatedAt) : 0;
+      const nextTs = docItem.updatedAt ? Date.parse(docItem.updatedAt) : 0;
+      const merged =
+        nextTs >= prevTs
+          ? safeMergeCustomerRecord(prev, docItem)
+          : safeMergeCustomerRecord(docItem, prev);
+      map.set(
+        docItem.id,
+        coreAnchor ? safeMergeCustomerRecord(coreAnchor, merged) : merged
+      );
+    });
+    mem.customers = Array.from(map.values()).map((c, idx) => ({
+      ...c,
+      numericIndex: c.numericIndex ?? idx + 1,
+    }));
+    void idbPut('customers', mem.customers);
+  } else if (entity === 'suppliers') {
+    mem.suppliers = mergeList(mem.suppliers, records as unknown as ScaleSupplier[]);
+    void idbPut('suppliers', mem.suppliers);
+  } else if (entity === 'orders') {
+    mem.orders = mergeList(mem.orders, records as unknown as ScaleOrder[]);
+    void idbPut('orders', mem.orders);
+  } else if (entity === 'products') {
+    mem.products = mergeList(mem.products, records as unknown as ScaleProduct[]);
+    void idbPut('products', mem.products);
+  }
+  rebuildSearchIndexes();
+  notifyListeners();
+}
+
 function ensureVaultBooted() {
   if (mem.booted) return;
   mem.booted = true;
@@ -258,6 +365,9 @@ function ensureVaultBooted() {
   mem.products = cloneLockedProducts();
   mem.rfqs = cloneLockedRfqs();
   rebuildSearchIndexes();
+  registerVaultCloudBridge({
+    mergeCloudRecords: mergeCloudVaultRecords,
+  });
   void hydrateVaultFromIdb();
 }
 
@@ -319,6 +429,7 @@ export interface CustomerQueryParams {
   sortBy: 'id_asc' | 'ltv_desc' | 'orders_desc';
   page: number;
   pageSize: number;
+  archivedMode?: 'active' | 'archived' | 'all';
 }
 
 export interface CustomerQueryResult {
@@ -345,10 +456,13 @@ export function queryVaultCustomers(params: CustomerQueryParams): CustomerQueryR
   const matched: ScaleCustomer[] = [];
   let totalLtvBdt = 0;
   let repeatCount = 0;
+  const archivedMode = params.archivedMode || 'active';
 
   const inspectIndex = (i: number) => {
     const c = mem.customers[i];
     if (!c) return;
+    if (archivedMode === 'active' && c.archived) return;
+    if (archivedMode === 'archived' && !c.archived) return;
     if (params.branch !== 'ALL' && c.branchId !== params.branch) return;
     if (params.segment === 'Repeat 5+ Orders') {
       if (c.ordersCount < 5) return;
@@ -409,6 +523,7 @@ export interface SupplierQueryParams {
   only72hSample: boolean;
   page: number;
   pageSize: number;
+  archivedMode?: 'active' | 'archived' | 'all';
 }
 
 export interface SupplierQueryResult {
@@ -434,10 +549,13 @@ export function queryVaultSuppliers(params: SupplierQueryParams): SupplierQueryR
   const matched: ScaleSupplier[] = [];
   let sample72hCount = 0;
   let lwgGoldCount = 0;
+  const archivedMode = params.archivedMode || 'active';
 
   const inspectIndex = (i: number) => {
     const s = mem.suppliers[i];
     if (!s) return;
+    if (archivedMode === 'active' && s.archived) return;
+    if (archivedMode === 'archived' && !s.archived) return;
     if (params.division !== 'All' && !s.division.toLowerCase().includes(params.division.toLowerCase())) return;
     if (params.district !== 'All' && s.district !== params.district) return;
     if (
@@ -710,10 +828,15 @@ export function queryVaultBrain(prompt: string): VaultQueryIntentResult {
 // ============================================================================
 export function computeVaultStats(): VaultDatasetStats {
   ensureVaultBooted();
+  const activeOrders = mem.orders.filter((o) => !o.archived);
+  const activeCustomers = mem.customers.filter((c) => !c.archived);
+  const activeSuppliers = mem.suppliers.filter((s) => !s.archived);
+  const activeProducts = mem.products.filter((p) => !p.archived);
+
   let totalGmvBdt = 0;
   let openProductionOrders = 0;
-  for (let i = 0; i < mem.orders.length; i += 1) {
-    const o = mem.orders[i];
+  for (let i = 0; i < activeOrders.length; i += 1) {
+    const o = activeOrders[i];
     totalGmvBdt += o.totalBdt;
     const isCompleted =
       ['completed', 'delivered', 'fulfilled'].includes((o.status || '').toLowerCase()) ||
@@ -723,21 +846,21 @@ export function computeVaultStats(): VaultDatasetStats {
 
   let totalCustomerLtvBdt = 0;
   let repeatCustomersCount = 0;
-  for (let i = 0; i < mem.customers.length; i += 1) {
-    const c = mem.customers[i];
+  for (let i = 0; i < activeCustomers.length; i += 1) {
+    const c = activeCustomers[i];
     totalCustomerLtvBdt += c.lifetimeSpendBdt;
     if (c.ordersCount >= 5) repeatCustomersCount += 1;
   }
 
-  const ordersCount = mem.orders.length;
+  const ordersCount = activeOrders.length;
   const totalRecords =
-    mem.customers.length + mem.suppliers.length + ordersCount + mem.products.length;
+    activeCustomers.length + activeSuppliers.length + ordersCount + activeProducts.length;
 
   return {
-    customersCount: mem.customers.length,
-    suppliersCount: mem.suppliers.length,
+    customersCount: activeCustomers.length,
+    suppliersCount: activeSuppliers.length,
     ordersCount,
-    productsCount: mem.products.length,
+    productsCount: activeProducts.length,
     rfqsCount: mem.rfqs.length,
     totalRecords,
     totalGmvBdt,
@@ -746,8 +869,8 @@ export function computeVaultStats(): VaultDatasetStats {
     totalCustomerLtvBdt,
     repeatCustomersCount,
     repeatRatePct:
-      mem.customers.length > 0
-        ? Number(((repeatCustomersCount / mem.customers.length) * 100).toFixed(1))
+      activeCustomers.length > 0
+        ? Number(((repeatCustomersCount / activeCustomers.length) * 100).toFixed(1))
         : 0,
     hydratedFromIdb: mem.hydratedFromIdb,
     lockedCoreSynced: true,
@@ -779,6 +902,7 @@ export function addVaultCustomer(input: {
   segment: ScaleCustomerSegment | string;
   city: string;
   country: string;
+  addressLine1?: string;
 }): ScaleCustomer {
   ensureVaultBooted();
   const nextNum = mem.customers.length + 1;
@@ -789,9 +913,11 @@ export function addVaultCustomer(input: {
       : input.country.toLowerCase().includes('bangladesh') || !input.country.trim()
         ? 'BD_D2C'
         : 'EU_WHOLESALE';
+  const ts = new Date().toISOString();
 
   const customer: ScaleCustomer = {
     id,
+    numericIndex: nextNum,
     name: input.name.trim(),
     company: input.company?.trim() || undefined,
     email: input.email.trim() || null,
@@ -800,52 +926,667 @@ export function addVaultCustomer(input: {
     branchId,
     city: input.city.trim() || null,
     country: input.country.trim() || null,
+    addressLine1: input.addressLine1?.trim() || null,
     tags: input.segment ? [input.segment] : [],
     ordersCount: 0,
     lifetimeSpendBdt: 0,
     lastOrderAt: null,
-    createdAt: new Date().toISOString().slice(0, 10),
+    createdAt: ts.slice(0, 10),
+    updatedAt: ts,
+    version: 1,
+    schemaVersion: 1,
+    archived: false,
   };
 
   mem.customers = [customer, ...mem.customers];
   rebuildSearchIndexes();
   void idbPut('customers', mem.customers);
   notifyListeners();
+
+  void syncEntityWriteToCloudWithRevision({
+    collection: 'customers',
+    docId: customer.id,
+    payload: customer as unknown as Record<string, unknown>,
+    operation: 'create',
+    changedFields: ['name', 'email', 'phone', 'addressLine1', 'segment', 'city', 'country'],
+  });
+  emitRawxActivity({
+    type: 'SECTION_UPDATED',
+    title: `Customer Added · ${customer.name}`,
+    detail: `${customer.segment} · ${[customer.addressLine1, customer.city, customer.country].filter(Boolean).join(', ') || 'Dhaka'}`,
+    routeOrSku: customer.id,
+    actor: 'Shopify CRM',
+  });
+
   return customer;
+}
+
+export function updateVaultCustomer(
+  customerId: string,
+  patch: Partial<ScaleCustomer>
+): ScaleCustomer | null {
+  ensureVaultBooted();
+  let updated: ScaleCustomer | null = null;
+  const ts = new Date().toISOString();
+  const coreAnchor = getLockedCoreCustomerById(customerId);
+  mem.customers = mem.customers.map((c) => {
+    if (c.id !== customerId) return c;
+    const base = coreAnchor ? safeMergeCustomerRecord(coreAnchor, c) : c;
+    const merged = safeMergeCustomerRecord(base, patch);
+    updated = {
+      ...merged,
+      version: (c.version || 1) + 1,
+      schemaVersion: 1,
+      updatedAt: ts,
+    };
+    return updated;
+  });
+  if (!updated) return null;
+  rebuildSearchIndexes();
+  void idbPut('customers', mem.customers);
+  notifyListeners();
+
+  const saved = updated as ScaleCustomer;
+  void syncEntityWriteToCloudWithRevision({
+    collection: 'customers',
+    docId: saved.id,
+    payload: saved as unknown as Record<string, unknown>,
+    operation: patch.archived === true ? 'archive' : patch.archived === false ? 'restore' : 'update',
+    changedFields: Object.keys(patch),
+  });
+  return saved;
+}
+
+export function archiveVaultCustomer(customerId: string): void {
+  updateVaultCustomer(customerId, {
+    archived: true,
+    archivedAt: new Date().toISOString(),
+  });
+}
+
+export function restoreVaultCustomer(customerId: string): void {
+  updateVaultCustomer(customerId, {
+    archived: false,
+    archivedAt: null,
+    archivedByUid: null,
+  });
+}
+
+export function addVaultSupplier(input: {
+  name: string;
+  division: string;
+  district: string;
+  country?: string;
+  moq?: number | null;
+  leadTimeDays?: number | null;
+  contactEmail?: string | null;
+  phone?: string | null;
+  compliance?: string[];
+  bondStatus?: string | null;
+}): ScaleSupplier {
+  ensureVaultBooted();
+  const nextIndex = mem.suppliers.length + 1;
+  const id = `SUP-${String(nextIndex).padStart(4, '0')}`;
+  const ts = new Date().toISOString();
+  const supplier: ScaleSupplier = {
+    id,
+    numericIndex: nextIndex,
+    name: input.name.trim(),
+    division: input.division.trim() || 'Apparel & Leather',
+    district: input.district.trim() || 'Dhaka',
+    country: input.country?.trim() || 'Bangladesh',
+    compliance: input.compliance && input.compliance.length > 0 ? input.compliance : [],
+    moq: input.moq ?? null,
+    moqDisplay: input.moq ? `${input.moq} units` : null,
+    sample72h: false,
+    leadTimeDays: input.leadTimeDays ?? null,
+    rating: null,
+    capacityMonthly: null,
+    contactEmail: input.contactEmail?.trim() || null,
+    phone: input.phone?.trim() || null,
+    bondStatus: input.bondStatus?.trim() || null,
+    bayxUrl: null,
+    verified: true,
+    createdAt: ts,
+    updatedAt: ts,
+    version: 1,
+    schemaVersion: 1,
+    archived: false,
+  };
+  mem.suppliers = [supplier, ...mem.suppliers];
+  rebuildSearchIndexes();
+  void idbPut('suppliers', mem.suppliers);
+  notifyListeners();
+
+  void syncEntityWriteToCloudWithRevision({
+    collection: 'suppliers',
+    docId: supplier.id,
+    payload: supplier as unknown as Record<string, unknown>,
+    operation: 'create',
+    changedFields: ['name', 'division', 'district', 'moq'],
+  });
+  emitRawxActivity({
+    type: 'SECTION_UPDATED',
+    title: `Supplier Added · ${supplier.name}`,
+    detail: `${String(nextIndex).padStart(2, '0')} · ${supplier.division} · ${supplier.district}`,
+    routeOrSku: supplier.id,
+    actor: 'Magento Vendors',
+  });
+  return supplier;
+}
+
+export function updateVaultSupplier(
+  supplierId: string,
+  patch: Partial<ScaleSupplier>
+): ScaleSupplier | null {
+  ensureVaultBooted();
+  let updated: ScaleSupplier | null = null;
+  const ts = new Date().toISOString();
+  mem.suppliers = mem.suppliers.map((s) => {
+    if (s.id !== supplierId) return s;
+    updated = {
+      ...s,
+      ...patch,
+      version: (s.version || 1) + 1,
+      schemaVersion: 1,
+      updatedAt: ts,
+    };
+    return updated;
+  });
+  if (!updated) return null;
+  rebuildSearchIndexes();
+  void idbPut('suppliers', mem.suppliers);
+  notifyListeners();
+
+  const saved = updated as ScaleSupplier;
+  void syncEntityWriteToCloudWithRevision({
+    collection: 'suppliers',
+    docId: saved.id,
+    payload: saved as unknown as Record<string, unknown>,
+    operation: patch.archived === true ? 'archive' : patch.archived === false ? 'restore' : 'update',
+    changedFields: Object.keys(patch),
+  });
+  return saved;
+}
+
+export function archiveVaultSupplier(supplierId: string): void {
+  updateVaultSupplier(supplierId, {
+    archived: true,
+    archivedAt: new Date().toISOString(),
+  });
+}
+
+export function restoreVaultSupplier(supplierId: string): void {
+  updateVaultSupplier(supplierId, {
+    archived: false,
+    archivedAt: null,
+    archivedByUid: null,
+  });
 }
 
 export function updateVaultOrdersStatus(orderIds: string[], nextStatus: string) {
   ensureVaultBooted();
   const idSet = new Set(orderIds);
-  mem.orders = mem.orders.map((o) => (idSet.has(o.id) ? { ...o, status: nextStatus } : o));
+  const ts = new Date().toISOString();
+  const touched: ScaleOrder[] = [];
+  mem.orders = mem.orders.map((o) => {
+    if (!idSet.has(o.id)) return o;
+    const next: ScaleOrder = {
+      ...o,
+      status: nextStatus,
+      fulfillmentStatus:
+        nextStatus.toLowerCase() === 'fulfilled' || nextStatus.toLowerCase() === 'delivered' || nextStatus.toLowerCase() === 'completed'
+          ? 'fulfilled'
+          : o.fulfillmentStatus,
+      version: (o.version || 1) + 1,
+      schemaVersion: 1,
+      updatedAt: ts,
+    };
+    touched.push(next);
+    return next;
+  });
   rebuildSearchIndexes();
   void idbPut('orders', mem.orders);
   notifyListeners();
+
+  touched.forEach((o) => {
+    void syncEntityWriteToCloudWithRevision({
+      collection: 'orders',
+      docId: o.id,
+      payload: o as unknown as Record<string, unknown>,
+      operation: 'update',
+      changedFields: ['status'],
+    });
+  });
+}
+
+export function updateVaultOrder(orderId: string, patch: Partial<ScaleOrder>): ScaleOrder | null {
+  ensureVaultBooted();
+  let updated: ScaleOrder | null = null;
+  const ts = new Date().toISOString();
+  mem.orders = mem.orders.map((o) => {
+    if (o.id !== orderId) return o;
+    updated = {
+      ...o,
+      ...patch,
+      version: (o.version || 1) + 1,
+      schemaVersion: 1,
+      updatedAt: ts,
+    };
+    return updated;
+  });
+  if (!updated) return null;
+  rebuildSearchIndexes();
+  void idbPut('orders', mem.orders);
+  notifyListeners();
+
+  const saved = updated as ScaleOrder;
+  void syncEntityWriteToCloudWithRevision({
+    collection: 'orders',
+    docId: saved.id,
+    payload: saved as unknown as Record<string, unknown>,
+    operation: patch.archived === true ? 'archive' : patch.archived === false ? 'restore' : 'update',
+    changedFields: Object.keys(patch),
+  });
+  return saved;
+}
+
+export function archiveVaultOrder(orderId: string): void {
+  updateVaultOrder(orderId, {
+    archived: true,
+    archivedAt: new Date().toISOString(),
+  });
+}
+
+export function restoreVaultOrder(orderId: string): void {
+  updateVaultOrder(orderId, {
+    archived: false,
+    archivedAt: null,
+    archivedByUid: null,
+  });
+}
+
+export function createVaultOrder(input: {
+  customerId?: string;
+  customerName: string;
+  customerEmail?: string | null;
+  customerPhone?: string | null;
+  sku: string;
+  productTitle?: string;
+  qty: number;
+  unitPriceBdt: number;
+  branchId: Exclude<BranchId, 'ALL'>;
+  channel?: string;
+  destination?: string;
+  paymentMethod?: string | null;
+  status?: string;
+  notes?: string | null;
+}): ScaleOrder {
+  ensureVaultBooted();
+  const ts = new Date().toISOString();
+  const qty = Math.max(1, Math.round(input.qty || 1));
+  const matchedProd = mem.products.find(
+    (p) => p.sku.toLowerCase() === input.sku.trim().toLowerCase()
+  );
+  const unitPriceBdt = Math.max(
+    0,
+    Math.round(input.unitPriceBdt || matchedProd?.priceBdt || 0)
+  );
+  const totalBdt = unitPriceBdt * qty;
+  const orderNumber = `HH-${String(1045 + mem.orders.length).padStart(4, '0')}`;
+
+  const matchedCustomer = input.customerId
+    ? mem.customers.find((c) => c.id === input.customerId)
+    : mem.customers.find(
+        (c) =>
+          (input.customerEmail &&
+            c.email &&
+            c.email.toLowerCase() === input.customerEmail.toLowerCase()) ||
+          c.name.toLowerCase() === input.customerName.trim().toLowerCase()
+      );
+
+  const newOrder: ScaleOrder = {
+    id: `ord-${Date.now().toString(36)}`,
+    orderNumber,
+    customerId: matchedCustomer?.id || input.customerId || '',
+    customerName: input.customerName.trim() || matchedCustomer?.name || 'Walk-In Customer',
+    customerEmail: input.customerEmail ?? matchedCustomer?.email ?? null,
+    customerPhone: input.customerPhone ?? matchedCustomer?.phone ?? null,
+    supplierId: matchedProd?.supplierId || null,
+    supplierName: null,
+    branchId: input.branchId,
+    channel: input.channel || 'Admin CMS',
+    source: input.channel || 'Admin CMS',
+    status: input.status || 'Paid',
+    paymentStatus: input.status === 'Pending' ? 'pending' : 'paid',
+    fulfillmentStatus: 'unfulfilled',
+    paymentMethod: input.paymentMethod || 'Direct / Invoice',
+    incoterm: input.branchId === 'BD_D2C' ? 'DDU' : 'FOB',
+    lineItems: [
+      {
+        sku: matchedProd?.sku || input.sku.trim(),
+        title: input.productTitle || matchedProd?.title || input.sku.trim(),
+        qty,
+        unitPriceBdt,
+        gsmOrMm: matchedProd?.gsmOrMm || null,
+        productId: matchedProd?.id || null,
+      },
+    ],
+    skuSummary: `${matchedProd?.sku || input.sku.trim()} ×${qty}`,
+    totalUnits: qty,
+    subtotalBdt: totalBdt,
+    totalBdt,
+    totalDisplay: `৳${totalBdt.toLocaleString()}`,
+    destination: input.destination || matchedCustomer?.city || 'Dhaka, Bangladesh',
+    notes: input.notes || null,
+    createdAt: ts.slice(0, 10),
+    isoDate: ts,
+    updatedAt: ts,
+    version: 1,
+    schemaVersion: 1,
+    archived: false,
+  };
+
+  mem.orders = [newOrder, ...mem.orders];
+
+  // Cascade 1: update matched customer LTV and order count
+  if (matchedCustomer) {
+    const updatedCustomer: ScaleCustomer = {
+      ...matchedCustomer,
+      ordersCount: matchedCustomer.ordersCount + 1,
+      lifetimeSpendBdt: matchedCustomer.lifetimeSpendBdt + totalBdt,
+      lastOrderAt: ts.slice(0, 10),
+      updatedAt: ts,
+      version: (matchedCustomer.version || 1) + 1,
+      schemaVersion: 1,
+    };
+    mem.customers = mem.customers.map((c) =>
+      c.id === updatedCustomer.id ? updatedCustomer : c
+    );
+    void idbPut('customers', mem.customers);
+    void syncEntityWriteToCloudWithRevision({
+      collection: 'customers',
+      docId: updatedCustomer.id,
+      payload: updatedCustomer as unknown as Record<string, unknown>,
+      operation: 'update',
+      changedFields: ['ordersCount', 'lifetimeSpendBdt', 'lastOrderAt'],
+    });
+  }
+
+  // Cascade 2: decrement product branch stock + total stock
+  if (matchedProd) {
+    const currentBranches = normalizeProductBranchStock(matchedProd);
+    const prevBranchQty = currentBranches[input.branchId];
+    const nextBranchQty = Math.max(0, prevBranchQty - qty);
+    const nextBranches: ProductBranchStock = {
+      ...currentBranches,
+      [input.branchId]: nextBranchQty,
+    };
+    const nextTotalStock =
+      nextBranches.BD_D2C + nextBranches.EU_WHOLESALE + nextBranches.JP_EXPORT;
+
+    const updatedProd: ScaleProduct = {
+      ...matchedProd,
+      stock: nextTotalStock,
+      branchStock: nextBranches,
+      unitsSold: (matchedProd.unitsSold || 0) + qty,
+      totalRevenueBdt: (matchedProd.totalRevenueBdt || 0) + totalBdt,
+      lastSoldAt: ts,
+      status: nextTotalStock <= 20 ? 'Low Stock' : 'Active',
+      updatedAt: ts,
+      version: (matchedProd.version || 1) + 1,
+      schemaVersion: 1,
+    };
+    mem.products = mem.products.map((p) => (p.id === updatedProd.id ? updatedProd : p));
+    void idbPut('products', mem.products);
+    void syncEntityWriteToCloudWithRevision({
+      collection: 'products',
+      docId: updatedProd.id,
+      payload: updatedProd as unknown as Record<string, unknown>,
+      operation: 'update',
+      changedFields: ['stock', 'branchStock', 'unitsSold'],
+    });
+    void logInventoryMovement({
+      productId: updatedProd.id,
+      sku: updatedProd.sku,
+      branchId: input.branchId,
+      delta: -qty,
+      previousQty: prevBranchQty,
+      nextQty: nextBranchQty,
+      reason: `Order ${newOrder.orderNumber}`,
+    });
+  }
+
+  rebuildSearchIndexes();
+  void idbPut('orders', mem.orders);
+  notifyListeners();
+
+  void syncEntityWriteToCloudWithRevision({
+    collection: 'orders',
+    docId: newOrder.id,
+    payload: newOrder as unknown as Record<string, unknown>,
+    operation: 'create',
+    changedFields: ['orderNumber', 'customerName', 'totalBdt', 'status'],
+  });
+  emitRawxActivity({
+    type: 'SKU_PUSHED',
+    title: `Order ${newOrder.orderNumber} Synced`,
+    detail: `${newOrder.customerName} · ${newOrder.skuSummary} · ${newOrder.totalDisplay}`,
+    routeOrSku: newOrder.orderNumber,
+    actor: 'Universal Sync',
+  });
+
+  return newOrder;
 }
 
 export function adjustVaultProductStock(productId: string, delta: number) {
   ensureVaultBooted();
+  const target = mem.products.find((p) => p.id === productId);
+  if (!target) return;
+  adjustVaultProductBranchStock(productId, target.branchId || 'BD_D2C', delta, 'Manual Adjustment');
+}
+
+export function adjustVaultProductBranchStock(
+  productId: string,
+  branchId: Exclude<BranchId, 'ALL'>,
+  delta: number,
+  reason = 'Branch Stock Adjustment'
+): ScaleProduct | null {
+  ensureVaultBooted();
+  let updated: ScaleProduct | null = null;
+  let prevQty = 0;
+  let nextQty = 0;
+  const ts = new Date().toISOString();
+
   mem.products = mem.products.map((p) => {
     if (p.id !== productId) return p;
-    const stock = Math.max(0, p.stock + delta);
-    return { ...p, stock, status: stock <= 20 ? 'Low Stock' : 'Active' };
+    const branches = normalizeProductBranchStock(p);
+    prevQty = branches[branchId];
+    nextQty = Math.max(0, prevQty + delta);
+    const nextBranches: ProductBranchStock = {
+      ...branches,
+      [branchId]: nextQty,
+    };
+    const totalStock =
+      nextBranches.BD_D2C + nextBranches.EU_WHOLESALE + nextBranches.JP_EXPORT;
+    updated = {
+      ...p,
+      stock: totalStock,
+      branchStock: nextBranches,
+      status: totalStock <= 20 ? 'Low Stock' : 'Active',
+      updatedAt: ts,
+      version: (p.version || 1) + 1,
+      schemaVersion: 1,
+    };
+    return updated;
   });
+
+  if (!updated) return null;
+  const saved = updated as ScaleProduct;
   void idbPut('products', mem.products);
   notifyListeners();
+
+  void logInventoryMovement({
+    productId: saved.id,
+    sku: saved.sku,
+    branchId,
+    delta: nextQty - prevQty,
+    previousQty: prevQty,
+    nextQty,
+    reason,
+  });
+  void syncEntityWriteToCloudWithRevision({
+    collection: 'products',
+    docId: saved.id,
+    payload: saved as unknown as Record<string, unknown>,
+    operation: 'update',
+    changedFields: ['stock', 'branchStock'],
+  });
+  return saved;
 }
 
 export function addVaultProduct(input: Omit<ScaleProduct, 'id' | 'status'>): ScaleProduct {
   ensureVaultBooted();
+  const ts = new Date().toISOString();
+  const branchId = input.branchId || 'BD_D2C';
+  const branchStock: ProductBranchStock = input.branchStock || {
+    BD_D2C: branchId === 'BD_D2C' ? input.stock : 0,
+    EU_WHOLESALE: branchId === 'EU_WHOLESALE' ? input.stock : 0,
+    JP_EXPORT: branchId === 'JP_EXPORT' ? input.stock : 0,
+  };
   const item: ScaleProduct = {
     ...input,
     id: `prd-${Date.now().toString(36)}`,
+    branchStock,
     status: input.stock <= 20 ? 'Low Stock' : 'Active',
+    createdAt: ts,
+    updatedAt: ts,
+    version: 1,
+    schemaVersion: 1,
+    archived: false,
   };
   mem.products = [item, ...mem.products];
   rebuildSearchIndexes();
   void idbPut('products', mem.products);
   notifyListeners();
+
+  void syncEntityWriteToCloudWithRevision({
+    collection: 'products',
+    docId: item.id,
+    payload: item as unknown as Record<string, unknown>,
+    operation: 'create',
+    changedFields: ['sku', 'title', 'priceBdt', 'stock'],
+  });
+  emitRawxActivity({
+    type: 'SKU_PUSHED',
+    title: `Product Added · ${item.sku}`,
+    detail: `${item.title} · ৳${item.priceBdt.toLocaleString()} · Stock ${item.stock}`,
+    routeOrSku: `SKU // ${item.sku}`,
+    actor: 'Shopify Catalog',
+  });
   return item;
+}
+
+export function updateVaultProduct(
+  productId: string,
+  patch: Partial<ScaleProduct>
+): ScaleProduct | null {
+  ensureVaultBooted();
+  let updated: ScaleProduct | null = null;
+  const ts = new Date().toISOString();
+  mem.products = mem.products.map((p) => {
+    if (p.id !== productId) return p;
+    const nextBranchStock = patch.branchStock || p.branchStock;
+    const nextStock = nextBranchStock
+      ? nextBranchStock.BD_D2C + nextBranchStock.EU_WHOLESALE + nextBranchStock.JP_EXPORT
+      : patch.stock ?? p.stock;
+    updated = {
+      ...p,
+      ...patch,
+      stock: nextStock,
+      branchStock: nextBranchStock,
+      status: patch.status || (nextStock <= 20 ? 'Low Stock' : 'Active'),
+      updatedAt: ts,
+      version: (p.version || 1) + 1,
+      schemaVersion: 1,
+    };
+    return updated;
+  });
+  if (!updated) return null;
+  const saved = updated as ScaleProduct;
+  rebuildSearchIndexes();
+  void idbPut('products', mem.products);
+  notifyListeners();
+
+  void syncEntityWriteToCloudWithRevision({
+    collection: 'products',
+    docId: saved.id,
+    payload: saved as unknown as Record<string, unknown>,
+    operation: patch.archived === true ? 'archive' : patch.archived === false ? 'restore' : 'update',
+    changedFields: Object.keys(patch),
+  });
+  return saved;
+}
+
+export function archiveVaultProduct(productId: string): void {
+  updateVaultProduct(productId, {
+    archived: true,
+    archivedAt: new Date().toISOString(),
+  });
+}
+
+export function restoreVaultProduct(productId: string): void {
+  updateVaultProduct(productId, {
+    archived: false,
+    archivedAt: null,
+    archivedByUid: null,
+  });
+}
+
+export function restoreVaultRecordFromSnapshot(
+  entity: 'orders' | 'products' | 'customers' | 'suppliers',
+  docId: string,
+  snapshot: Record<string, unknown>
+): void {
+  ensureVaultBooted();
+  const ts = new Date().toISOString();
+  if (entity === 'orders') {
+    const cur = mem.orders.find((o) => o.id === docId);
+    if (!cur) return;
+    updateVaultOrder(docId, {
+      ...(snapshot as Partial<ScaleOrder>),
+      id: cur.id,
+      archived: false,
+      updatedAt: ts,
+    });
+  } else if (entity === 'products') {
+    const cur = mem.products.find((p) => p.id === docId);
+    if (!cur) return;
+    updateVaultProduct(docId, {
+      ...(snapshot as Partial<ScaleProduct>),
+      id: cur.id,
+      archived: false,
+      updatedAt: ts,
+    });
+  } else if (entity === 'customers') {
+    const cur = mem.customers.find((c) => c.id === docId);
+    if (!cur) return;
+    updateVaultCustomer(docId, {
+      ...(snapshot as Partial<ScaleCustomer>),
+      id: cur.id,
+      archived: false,
+      updatedAt: ts,
+    });
+  } else if (entity === 'suppliers') {
+    const cur = mem.suppliers.find((s) => s.id === docId);
+    if (!cur) return;
+    updateVaultSupplier(docId, {
+      ...(snapshot as Partial<ScaleSupplier>),
+      id: cur.id,
+      archived: false,
+      updatedAt: ts,
+    });
+  }
 }
 
 export function createSupplierRfq(input: {

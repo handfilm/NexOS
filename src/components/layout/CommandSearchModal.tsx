@@ -114,12 +114,13 @@ export const CommandSearchModal: React.FC<{ onSwitchToClassic?: () => void }> = 
         page: 1,
         pageSize: 4,
       });
-      custRes.pageItems.forEach((c) => {
-        const loc = [c.city, c.country].filter(Boolean).join(', ');
+      custRes.pageItems.forEach((c, idx) => {
+        const loc = [c.addressLine1, c.city, c.country].filter(Boolean).join(', ');
+        const shortCusId = `#${String(c.numericIndex ?? idx + 1).padStart(2, '0')}`;
         list.push({
           id: `cust-${c.id}`,
           group: tr(locale, 'grpBuyer'),
-          title: `${c.id} · ${c.company ? `${c.company} (${c.name})` : c.name}`,
+          title: `${shortCusId} · ${c.company ? `${c.company} (${c.name})` : c.name}`,
           meta: `${loc || '—'} · ৳${c.lifetimeSpendBdt.toLocaleString()}`,
           action: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Customers' } }),
         });

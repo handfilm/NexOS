@@ -2,217 +2,340 @@
   "entities": {
     "Product": {
       "title": "Product",
-      "description": "Hands & Head product catalog entity",
+      "description": "Hands & Head unified Shopify/Magento product SKU with multi-branch stock and lifetime envelope",
       "type": "object",
       "properties": {
-        "title": { "type": "string" },
-        "handle": { "type": "string" },
-        "description": { "type": "string" },
-        "status": { "type": "string", "enum": ["active", "draft", "archived"] },
-        "vendor": { "type": "string" },
-        "productType": { "type": "string" },
-        "totalInventory": { "type": "number" },
-        "lowStockThreshold": { "type": "number" },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "id": { "type": "string", "maxLength": 128 },
+        "sku": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 300 },
+        "handle": { "type": "string", "maxLength": 200 },
+        "collection": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 160 },
+        "brandMark": { "type": "string", "maxLength": 120 },
+        "branchId": { "type": "string", "enum": ["BD_D2C", "EU_WHOLESALE", "JP_EXPORT"] },
+        "status": { "type": "string", "maxLength": 64 },
+        "priceBdt": { "type": "number" },
+        "fobUsd": { "type": "number" },
+        "stock": { "type": "number" },
+        "branchStock": { "type": "object" },
+        "tags": { "type": "array" },
+        "archived": { "type": "boolean" },
+        "version": { "type": "number" },
+        "schemaVersion": { "type": "number" },
+        "customFields": { "type": "object" },
+        "extraRaw": { "type": "object" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["title", "status"]
+      "required": ["id", "sku", "title", "status"]
+    },
+    "Collection": {
+      "title": "Collection",
+      "description": "Shopify-style manual or rule-based product collection",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "handle": { "type": "string", "maxLength": 160 },
+        "mode": { "type": "string", "enum": ["manual", "automated"] },
+        "ruleTag": { "type": "string", "maxLength": 120 },
+        "ruleCategory": { "type": "string", "maxLength": 120 },
+        "productIds": { "type": "array" },
+        "branchId": { "type": "string", "enum": ["ALL", "BD_D2C", "EU_WHOLESALE", "JP_EXPORT"] },
+        "status": { "type": "string", "enum": ["active", "draft"] },
+        "archived": { "type": "boolean" },
+        "version": { "type": "number" },
+        "schemaVersion": { "type": "number" },
+        "customFields": { "type": "object" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "mode", "status"]
     },
     "Customer": {
       "title": "Customer",
-      "description": "Hands & Head customer and buyer entity",
+      "description": "Hands & Head customer and B2B buyer entity with PII protection",
       "type": "object",
       "properties": {
-        "name": { "type": "string" },
-        "companyName": { "type": "string" },
-        "email": { "type": "string" },
-        "phone": { "type": "string" },
-        "country": { "type": "string" },
-        "currency": { "type": "string" },
-        "totalSpent": { "type": "number" },
-        "totalOrders": { "type": "number" },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "id": { "type": "string", "maxLength": 128 },
+        "numericIndex": { "type": "number" },
+        "name": { "type": "string", "maxLength": 240 },
+        "company": { "type": "string", "maxLength": 240 },
+        "email": { "type": "string", "maxLength": 240 },
+        "phone": { "type": "string", "maxLength": 80 },
+        "addressLine1": { "type": "string", "maxLength": 400 },
+        "segment": { "type": "string", "maxLength": 120 },
+        "branchId": { "type": "string", "enum": ["BD_D2C", "EU_WHOLESALE", "JP_EXPORT"] },
+        "city": { "type": "string", "maxLength": 120 },
+        "country": { "type": "string", "maxLength": 120 },
+        "ordersCount": { "type": "number" },
+        "lifetimeSpendBdt": { "type": "number" },
+        "archived": { "type": "boolean" },
+        "version": { "type": "number" },
+        "schemaVersion": { "type": "number" },
+        "customFields": { "type": "object" },
+        "userClearedFields": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["name", "country"]
+      "required": ["id", "name"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Magento-style vendor/factory record with short numeric index",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "numericIndex": { "type": "number" },
+        "name": { "type": "string", "maxLength": 240 },
+        "division": { "type": "string", "maxLength": 120 },
+        "district": { "type": "string", "maxLength": 120 },
+        "country": { "type": "string", "maxLength": 120 },
+        "moq": { "type": "number" },
+        "leadTimeDays": { "type": "number" },
+        "capacityMonthly": { "type": "number" },
+        "contactEmail": { "type": "string", "maxLength": 240 },
+        "phone": { "type": "string", "maxLength": 80 },
+        "verified": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "version": { "type": "number" },
+        "schemaVersion": { "type": "number" },
+        "customFields": { "type": "object" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "division"]
     },
     "Order": {
       "title": "Order",
-      "description": "Hands & Head order pipeline entity with JIT Cash-Lock status",
+      "description": "Hands & Head order ledger entity with cascading stock & LTV tracking",
       "type": "object",
       "properties": {
-        "orderNumber": { "type": "string" },
-        "customerId": { "type": "string" },
-        "total": { "type": "number" },
-        "subtotal": { "type": "number" },
-        "amountPaid": { "type": "number" },
-        "currency": { "type": "string" },
-        "paymentStatus": { "type": "string", "enum": ["paid", "pending", "advance_50_pct", "refunded"] },
-        "fulfillmentStatus": { "type": "string", "enum": ["fulfilled", "unfulfilled", "partial", "cutting"] },
-        "status": { "type": "string", "enum": ["open", "cutting_authorized", "completed", "cancelled"] },
-        "productionUnlockedAt": { "type": "string" },
-        "paymentMethod": { "type": "string" },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "id": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 120 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 240 },
+        "branchId": { "type": "string", "enum": ["BD_D2C", "EU_WHOLESALE", "JP_EXPORT"] },
+        "totalBdt": { "type": "number" },
+        "totalUnits": { "type": "number" },
+        "status": { "type": "string", "maxLength": 64 },
+        "paymentStatus": { "type": "string", "maxLength": 64 },
+        "fulfillmentStatus": { "type": "string", "maxLength": 64 },
+        "paymentMethod": { "type": "string", "maxLength": 120 },
+        "archived": { "type": "boolean" },
+        "version": { "type": "number" },
+        "schemaVersion": { "type": "number" },
+        "customFields": { "type": "object" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["orderNumber", "total", "status"]
+      "required": ["id", "orderNumber", "status"]
     },
-    "B2BDeal": {
-      "title": "B2BDeal",
-      "description": "Hands & Head B2B Deal Engine Pipeline Entity",
+    "InventoryMovement": {
+      "title": "InventoryMovement",
+      "description": "Append-only multi-branch stock adjustment movement",
       "type": "object",
       "properties": {
-        "companyName": { "type": "string" },
-        "contactName": { "type": "string" },
-        "contactEmail": { "type": "string" },
-        "contactPhone": { "type": "string" },
-        "country": { "type": "string" },
-        "leadScore": { "type": "number" },
-        "temperature": { "type": "string", "enum": ["HOT", "WARM", "COLD"] },
-        "archetype": { "type": "string", "enum": ["CORPORATE ENTERPRISE", "REPEAT BUYER (3x+)", "BULK MERCHANDISE", "HIGH-TICKET LEATHER"] },
-        "stage": { "type": "string", "enum": ["New Lead", "Qualified", "Contacted", "Interested", "Lookbook Sent", "Quotation Staged", "Negotiation", "50% Advance Paid", "JIT Cutting/Production", "Delivery & Closed"] },
-        "totalAmountUsd": { "type": "number" },
-        "amountPaidUsd": { "type": "number" },
-        "status": { "type": "string", "enum": ["active", "cutting_authorized", "closed", "stagnant", "killed"] },
-        "productionUnlockedAt": { "type": "string" },
-        "lastContactedAt": { "type": "string" },
-        "lastStageChangedAt": { "type": "string" }
+        "id": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "sku": { "type": "string", "maxLength": 120 },
+        "branchId": { "type": "string", "enum": ["BD_D2C", "EU_WHOLESALE", "JP_EXPORT"] },
+        "delta": { "type": "number" },
+        "previousQty": { "type": "number" },
+        "nextQty": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 200 },
+        "actorEmail": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["companyName", "archetype", "stage"]
+      "required": ["id", "productId", "sku", "branchId", "delta", "createdAt"]
+    },
+    "PriceRule": {
+      "title": "PriceRule",
+      "description": "Magento-style tiered B2B/market/MOQ pricing and promo rule",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "code": { "type": "string", "maxLength": 80 },
+        "ruleKind": { "type": "string", "enum": ["promo_code", "b2b_tier", "market_markup", "moq_discount"] },
+        "discountType": { "type": "string", "enum": ["percentage", "fixed_bdt", "fixed_usd"] },
+        "discountValue": { "type": "number" },
+        "minMoq": { "type": "number" },
+        "branchScope": { "type": "string", "enum": ["ALL", "BD_D2C", "EU_WHOLESALE", "JP_EXPORT"] },
+        "customerSegment": { "type": "string", "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "version": { "type": "number" },
+        "schemaVersion": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "ruleKind", "discountType", "discountValue", "active"]
+    },
+    "CmsPage": {
+      "title": "CmsPage",
+      "description": "WordPress-style storefront page with slug, SEO, and revision support",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 240 },
+        "slug": { "type": "string", "maxLength": 200 },
+        "body": { "type": "string", "maxLength": 50000 },
+        "template": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "seoTitle": { "type": "string", "maxLength": 240 },
+        "seoDescription": { "type": "string", "maxLength": 500 },
+        "archived": { "type": "boolean" },
+        "version": { "type": "number" },
+        "schemaVersion": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "slug", "status"]
+    },
+    "CmsPost": {
+      "title": "CmsPost",
+      "description": "WordPress-style editorial/blog post with slug, category, and SEO metadata",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 240 },
+        "slug": { "type": "string", "maxLength": 200 },
+        "excerpt": { "type": "string", "maxLength": 600 },
+        "body": { "type": "string", "maxLength": 50000 },
+        "category": { "type": "string", "maxLength": 120 },
+        "tags": { "type": "array" },
+        "featuredMediaUrl": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "seoTitle": { "type": "string", "maxLength": 240 },
+        "seoDescription": { "type": "string", "maxLength": 500 },
+        "archived": { "type": "boolean" },
+        "version": { "type": "number" },
+        "schemaVersion": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "slug", "status"]
+    },
+    "CmsMedia": {
+      "title": "CmsMedia",
+      "description": "WordPress-style media library asset record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 240 },
+        "url": { "type": "string", "maxLength": 2000 },
+        "altText": { "type": "string", "maxLength": 300 },
+        "kind": { "type": "string", "enum": ["reel", "editorial", "product", "hardware"] },
+        "aspect": { "type": "string", "maxLength": 20 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "specTag": { "type": "string", "maxLength": 120 },
+        "archived": { "type": "boolean" },
+        "version": { "type": "number" },
+        "schemaVersion": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "url", "kind"]
+    },
+    "CmsMenu": {
+      "title": "CmsMenu",
+      "description": "WordPress-style navigation menu tree synced to storefront",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "location": { "type": "string", "enum": ["header", "footer", "mobile"] },
+        "items": { "type": "array" },
+        "archived": { "type": "boolean" },
+        "version": { "type": "number" },
+        "schemaVersion": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "location", "items"]
+    },
+    "CmsMetaobject": {
+      "title": "CmsMetaobject",
+      "description": "Structured CMS metaobject / custom fields entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "handle": { "type": "string", "maxLength": 160 },
+        "kind": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "maxLength": 240 },
+        "titleBn": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["Published", "Draft"] },
+        "fields": { "type": "array" },
+        "archived": { "type": "boolean" },
+        "version": { "type": "number" },
+        "schemaVersion": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "handle", "kind", "title", "status"]
+    },
+    "CmsRevision": {
+      "title": "CmsRevision",
+      "description": "Immutable append-only revision snapshot subcollection record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "collection": { "type": "string", "maxLength": 80 },
+        "docId": { "type": "string", "maxLength": 128 },
+        "version": { "type": "number" },
+        "operation": { "type": "string", "enum": ["create", "update", "archive", "restore"] },
+        "snapshot": { "type": "object" },
+        "changedFields": { "type": "array" },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "collection", "docId", "version", "operation", "snapshot", "actorUid", "createdAt"]
+    },
+    "TeamRole": {
+      "title": "TeamRole",
+      "description": "RBAC team member role assignment keyed by normalized email",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 240 },
+        "displayName": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["owner", "admin", "editor", "fulfillment", "viewer"] },
+        "active": { "type": "boolean" },
+        "invitedByEmail": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "email", "role", "active"]
     },
     "AuditLog": {
       "title": "AuditLog",
-      "description": "Immutable security ledger recording JIT cutting authorizations and security events",
+      "description": "Immutable security and CMS mutation audit ledger",
       "type": "object",
       "properties": {
-        "timestamp": { "type": "string" },
-        "orderId": { "type": "string" },
-        "operatorUid": { "type": "string" },
-        "amountPaid": { "type": "number" },
-        "totalAmount": { "type": "number" },
-        "currency": { "type": "string" },
-        "result": { "type": "string", "enum": ["AUTHORIZED", "BLOCKED_LESS_THAN_50_PCT", "ERROR"] },
-        "message": { "type": "string" }
+        "id": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "action": { "type": "string", "maxLength": 80 },
+        "collection": { "type": "string", "maxLength": 80 },
+        "docId": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 240 },
+        "message": { "type": "string", "maxLength": 500 }
       },
-      "required": ["timestamp", "orderId", "operatorUid", "result"]
-    },
-    "PaymentLedgerEntry": {
-      "title": "PaymentLedgerEntry",
-      "description": "Append-only payment event record in /orders/{orderId}/paymentLedger",
-      "type": "object",
-      "properties": {
-        "amount": { "type": "number" },
-        "method": { "type": "string", "enum": ["BANK_TT", "BKASH", "CASH"] },
-        "referenceId": { "type": "string" },
-        "notes": { "type": "string" },
-        "createdAt": { "type": "string" },
-        "verifiedBy": { "type": "string" }
-      },
-      "required": ["amount", "method", "referenceId"]
-    },
-    "IdempotencyKey": {
-      "title": "IdempotencyKey",
-      "description": "Idempotency gate record preventing duplicate state transitions",
-      "type": "object",
-      "properties": {
-        "key": { "type": "string" },
-        "orderId": { "type": "string" },
-        "response": { "type": "object" },
-        "createdAt": { "type": "string" },
-        "expiresAt": { "type": "string" }
-      },
-      "required": ["key", "orderId", "response"]
-    },
-    "RateLimit": {
-      "title": "RateLimit",
-      "description": "Internal brute-force protection tracking failed Master PIN attempts",
-      "type": "object",
-      "properties": {
-        "failedAttempts": { "type": "number" },
-        "lastFailedAt": { "type": "string" },
-        "updatedAt": { "type": "string" }
-      },
-      "required": ["failedAttempts"]
-    },
-    "FactoryEscrowLedgerEntry": {
-      "title": "FactoryEscrowLedgerEntry",
-      "description": "Append-only manufacturing milestone escrow payout ledger in /orders/{orderId}/factoryEscrowLedger",
-      "type": "object",
-      "properties": {
-        "trancheNumber": { "type": "number", "enum": [1, 2, 3] },
-        "amount": { "type": "number" },
-        "vendorId": { "type": "string" },
-        "vendorName": { "type": "string" },
-        "releasedAt": { "type": "string" },
-        "operatorUid": { "type": "string" },
-        "photoUrl": { "type": "string" },
-        "status": { "type": "string", "enum": ["RELEASED", "PENDING", "REJECTED"] }
-      },
-      "required": ["trancheNumber", "amount", "vendorId", "status"]
-    },
-    "FederatedCatalogProduct": {
-      "title": "FederatedCatalogProduct",
-      "description": "NEXOS multi-node normalized B2B export product in federated_catalog",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string" },
-        "sku": { "type": "string" },
-        "title": { "type": "string" },
-        "handle": { "type": "string" },
-        "description": { "type": "string" },
-        "category": { "type": "string" },
-        "origin": { "type": "string", "enum": ["shop.handsandhead.com", "arutemika.com"] },
-        "originDisplayName": { "type": "string" },
-        "status": { "type": "string", "enum": ["ACTIVE", "DRAFT", "ARCHIVED", "OUT_OF_STOCK"] },
-        "retailPriceUsd": { "type": "number" },
-        "currency": { "type": "string" },
-        "moq": { "type": "number" },
-        "wholesalePriceLadder": { "type": "array" },
-        "provenance": { "type": "object" },
-        "images": { "type": "array" },
-        "thumbnailUrl": { "type": "string" },
-        "materials": { "type": "array" },
-        "tags": { "type": "array" },
-        "specifications": { "type": "object" },
-        "inventoryCount": { "type": "number" },
-        "inStock": { "type": "boolean" },
-        "leadTimeDays": { "type": "number" },
-        "hsCode": { "type": "string" },
-        "syncVersion": { "type": "number" },
-        "redirectUrlPath": { "type": "string" },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" },
-        "lastSyncedAt": { "type": "string" },
-        "featuredScore": { "type": "number" }
-      },
-      "required": ["id", "sku", "title", "origin", "status", "retailPriceUsd", "moq", "wholesalePriceLadder", "provenance"]
-    },
-    "PrivateCatalogMetadata": {
-      "title": "PrivateCatalogMetadata",
-      "description": "Restricted internal catalog metadata isolating raw D2C source URLs",
-      "type": "object",
-      "properties": {
-        "catalogId": { "type": "string" },
-        "origin": { "type": "string" },
-        "privateSourceUrl": { "type": "string" },
-        "supplierCostUsd": { "type": "number" },
-        "factoryContactEmail": { "type": "string" },
-        "rawPayloadSnapshot": { "type": "object" },
-        "updatedAt": { "type": "string" }
-      },
-      "required": ["catalogId", "origin", "privateSourceUrl"]
+      "required": ["timestamp", "action", "actorUid"]
     },
     "UserProfile": {
       "title": "UserProfile",
       "description": "Authenticated merchant profile & active store pointer",
       "type": "object",
       "properties": {
-        "uid": { "type": "string" },
-        "email": { "type": "string" },
-        "displayName": { "type": "string" },
-        "provider": { "type": "string" },
-        "activeTenantId": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 240 },
+        "displayName": { "type": "string", "maxLength": 160 },
+        "provider": { "type": "string", "maxLength": 40 },
+        "activeTenantId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["uid", "email"]
     },
@@ -221,76 +344,75 @@
       "description": "Isolated merchant store workspace & SaaS subscription metadata",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "handle": { "type": "string" },
-        "domain": { "type": "string" },
-        "branchId": { "type": "string" },
-        "currency": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "handle": { "type": "string", "maxLength": 120 },
+        "domain": { "type": "string", "maxLength": 200 },
+        "branchId": { "type": "string", "maxLength": 40 },
+        "currency": { "type": "string", "maxLength": 16 },
         "planId": { "type": "string", "enum": ["starter", "growth", "pro_swarm"] },
         "subscriptionStatus": { "type": "string", "enum": ["active", "trialing", "past_due"] },
-        "expiresAt": { "type": "string" },
-        "ownerUid": { "type": "string" },
-        "ownerEmail": { "type": "string" },
-        "badgeCode": { "type": "string" },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "name", "handle", "domain", "planId", "ownerUid"]
+    },
+    "StoreTheme": {
+      "title": "StoreTheme",
+      "description": "Shopify-style Online Store live and draft theme with Header/Footer groups, Theme Settings, and Page Templates",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "author": { "type": "string", "maxLength": 120 },
+        "displayVersion": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["live", "draft"] },
+        "previewImageId": { "type": "string", "maxLength": 128 },
+        "headerGroup": { "type": "object" },
+        "footerGroup": { "type": "object" },
+        "themeSettings": { "type": "object" },
+        "templates": { "type": "object" },
+        "publishedAt": { "type": "string", "maxLength": 64 },
+        "archived": { "type": "boolean" },
+        "version": { "type": "number" },
+        "schemaVersion": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "status", "headerGroup", "footerGroup", "themeSettings", "templates"]
     }
   },
   "firestore": {
-    "/products/{productId}": {
-      "schema": "Product",
-      "description": "Global Firestore products collection"
-    },
-    "/customers/{customerId}": {
-      "schema": "Customer",
-      "description": "Global Firestore customers collection"
-    },
-    "/orders/{orderId}": {
-      "schema": "Order",
-      "description": "Global Firestore orders collection with JIT cutting protection"
-    },
-    "/orders/{orderId}/paymentLedger/{ledgerId}": {
-      "schema": "PaymentLedgerEntry",
-      "description": "Append-only immutable payment ledger subcollection"
-    },
-    "/orders/{orderId}/factoryEscrowLedger/{trancheId}": {
-      "schema": "FactoryEscrowLedgerEntry",
-      "description": "Append-only manufacturing milestone escrow payout subcollection"
-    },
-    "/deals/{dealId}": {
-      "schema": "B2BDeal",
-      "description": "B2B Deal Engine Pipeline collection"
-    },
-    "/auditLogs/{logId}": {
-      "schema": "AuditLog",
-      "description": "Immutable audit ledger collection"
-    },
-    "/idempotencyKeys/{key}": {
-      "schema": "IdempotencyKey",
-      "description": "Idempotency locks with 24-hour expiration"
-    },
-    "/rateLimits/{callerId}": {
-      "schema": "RateLimit",
-      "description": "Rate-limiting tracking for security gates"
-    },
-    "/federated_catalog/{catalogId}": {
-      "schema": "FederatedCatalogProduct",
-      "description": "Public multi-node normalized B2B export catalog hydrated from Firestore & CDN bundle"
-    },
-    "/federated_catalog_private/{catalogId}": {
-      "schema": "PrivateCatalogMetadata",
-      "description": "Internal isolated metadata collection protecting raw D2C URLs and supplier cost structures"
-    },
-    "/users/{uid}": {
-      "schema": "UserProfile",
-      "description": "Merchant auth profile and active store selection"
-    },
-    "/stores/{storeId}": {
-      "schema": "SaaSStoreTenant",
-      "description": "Multi-tenant merchant store workspace and subscription plan state"
-    }
+    "/products/{productId}": { "schema": "Product", "description": "Unified commerce product catalog" },
+    "/products/{productId}/revisions/{revId}": { "schema": "CmsRevision", "description": "Immutable product revision snapshots" },
+    "/collections/{collectionId}": { "schema": "Collection", "description": "Shopify-style manual & smart collections" },
+    "/collections/{collectionId}/revisions/{revId}": { "schema": "CmsRevision", "description": "Immutable collection revision snapshots" },
+    "/customers/{customerId}": { "schema": "Customer", "description": "PII-protected customer CRM records" },
+    "/customers/{customerId}/revisions/{revId}": { "schema": "CmsRevision", "description": "Immutable customer revision snapshots" },
+    "/suppliers/{supplierId}": { "schema": "Supplier", "description": "Magento-style factory & supplier registry" },
+    "/suppliers/{supplierId}/revisions/{revId}": { "schema": "CmsRevision", "description": "Immutable supplier revision snapshots" },
+    "/orders/{orderId}": { "schema": "Order", "description": "Order ledger with cascading LTV and stock sync" },
+    "/orders/{orderId}/revisions/{revId}": { "schema": "CmsRevision", "description": "Immutable order revision snapshots" },
+    "/inventory_movements/{movementId}": { "schema": "InventoryMovement", "description": "Append-only multi-branch stock audit trail" },
+    "/price_rules/{ruleId}": { "schema": "PriceRule", "description": "Magento-style B2B tier and promo pricing rules" },
+    "/price_rules/{ruleId}/revisions/{revId}": { "schema": "CmsRevision", "description": "Immutable price rule revision snapshots" },
+    "/cms_pages/{pageId}": { "schema": "CmsPage", "description": "WordPress-style storefront pages" },
+    "/cms_pages/{pageId}/revisions/{revId}": { "schema": "CmsRevision", "description": "Immutable page revision snapshots" },
+    "/cms_posts/{postId}": { "schema": "CmsPost", "description": "WordPress-style editorial blog posts" },
+    "/cms_posts/{postId}/revisions/{revId}": { "schema": "CmsRevision", "description": "Immutable blog post revision snapshots" },
+    "/cms_media/{mediaId}": { "schema": "CmsMedia", "description": "WordPress-style media library assets" },
+    "/cms_media/{mediaId}/revisions/{revId}": { "schema": "CmsRevision", "description": "Immutable media asset revision snapshots" },
+    "/cms_menus/{menuId}": { "schema": "CmsMenu", "description": "WordPress-style navigation menus" },
+    "/cms_menus/{menuId}/revisions/{revId}": { "schema": "CmsRevision", "description": "Immutable menu revision snapshots" },
+    "/cms_metaobjects/{metaId}": { "schema": "CmsMetaobject", "description": "Structured CMS metaobjects" },
+    "/cms_metaobjects/{metaId}/revisions/{revId}": { "schema": "CmsRevision", "description": "Immutable metaobject revision snapshots" },
+    "/store_themes/{themeId}": { "schema": "StoreTheme", "description": "Real-time Online Store live and draft themes" },
+    "/store_themes/{themeId}/revisions/{revId}": { "schema": "CmsRevision", "description": "Immutable store theme revision snapshots" },
+    "/team_roles/{roleId}": { "schema": "TeamRole", "description": "RBAC team member role permissions" },
+    "/auditLogs/{logId}": { "schema": "AuditLog", "description": "Append-only CMS mutation audit trail" },
+    "/users/{uid}": { "schema": "UserProfile", "description": "Merchant auth profile and active store selection" },
+    "/stores/{storeId}": { "schema": "SaaSStoreTenant", "description": "Multi-tenant merchant store workspace" }
   }
 }

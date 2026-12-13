@@ -12,6 +12,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Plus,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -22,6 +23,7 @@ import {
 import { NATIVE_LIVE_SITES } from '../../data/liveSites';
 import { LOCKED_CODEBASE_CORE } from '../../data/lockedCodebaseCore';
 import { BRANCH_DEFINITIONS } from '../../data/mockStoreData';
+import { useCmsGateway } from '../../engine/cmsSyncGateway';
 import { useRealDataVault } from '../../engine/realDataVault';
 import { tr, trBranchLabel, trBranchShort, trOsMode } from '../../i18n/translations';
 import { playOrderDopamineRing } from '../../services/dopamineAudio';
@@ -33,6 +35,7 @@ interface TopCommandBarProps {
   mobileMenuOpen: boolean;
   onToggleMobileMenu: () => void;
   onSwitchToClassic?: () => void;
+  onOpenQuickAdd?: () => void;
 }
 
 const WORKSPACE_MODES: {
@@ -116,11 +119,26 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
   mobileMenuOpen,
   onToggleMobileMenu,
   onSwitchToClassic,
+  onOpenQuickAdd,
 }) => {
   const { state, dispatch, activePlan } = useBuilderStore();
   const vault = useRealDataVault();
+  const cms = useCmsGateway();
   const locale = state.locale;
   const bn = locale === 'bn';
+
+  const syncLabel =
+    cms.syncState === 'synced'
+      ? bn
+        ? 'সিঙ্কড'
+        : 'Synced'
+      : cms.syncState === 'syncing'
+        ? bn
+          ? 'সিঙ্ক হচ্ছে'
+          : 'Syncing'
+        : bn
+          ? 'লোকাল'
+          : 'Local';
 
   const [branchOpen, setBranchOpen] = useState(false);
   const [coreLockOpen, setCoreLockOpen] = useState(false);
@@ -261,21 +279,39 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
         </div>
       </div>
 
-      {/* Center Zone: Zero-Text Search Trigger (⌕ only) */}
-      <button
-        type="button"
-        onClick={() => dispatch({ type: 'SET_COMMAND_OPEN', payload: true })}
-        title={tr(locale, 'commandIndex')}
-        aria-label={tr(locale, 'commandIndex')}
-        className="h-8 px-3 rounded-lg hh-card-box text-zinc-300 hover:text-zinc-100 text-xs flex items-center justify-between gap-3 cursor-pointer shrink-0 min-w-[72px] sm:min-w-[140px]"
-      >
-        <span className="text-base leading-none text-zinc-300" aria-hidden="true">
-          ⌕
-        </span>
-        <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-[#050508] text-[10px] font-mono text-zinc-500 border border-white/[0.08] shrink-0">
-          ⌘K
-        </kbd>
-      </button>
+      {/* Center Zone: Zero-Text Search Trigger (⌕ only) + Universal + New */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => dispatch({ type: 'SET_COMMAND_OPEN', payload: true })}
+          title={tr(locale, 'commandIndex')}
+          aria-label={tr(locale, 'commandIndex')}
+          className="h-8 px-3 rounded-lg hh-card-box text-zinc-300 hover:text-zinc-100 text-xs flex items-center justify-between gap-3 cursor-pointer shrink-0 min-w-[72px] sm:min-w-[140px]"
+        >
+          <span className="text-base leading-none text-zinc-300" aria-hidden="true">
+            ⌕
+          </span>
+          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-[#050508] text-[10px] font-mono text-zinc-500 border border-white/[0.08] shrink-0">
+            ⌘K
+          </kbd>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (onOpenQuickAdd) {
+              onOpenQuickAdd();
+            } else {
+              window.dispatchEvent(new CustomEvent('hh:open-quick-add', { detail: 'order' }));
+            }
+          }}
+          title={bn ? 'ইউনিভার্সাল + নতুন এন্ট্রি' : 'Universal Quick-Add (+ New)'}
+          className="h-8 px-2.5 rounded-lg bg-[#0d0d16] hover:bg-white/[0.08] border border-white/[0.12] text-zinc-100 text-xs font-medium inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline whitespace-nowrap">{bn ? 'নতুন' : 'New'}</span>
+        </button>
+      </div>
 
       {/* Right Zone: Icon-Only Workspace Modes (including Eye of AI) + Utilities + Classic Toggle + Profile */}
       <div className="flex items-center gap-1.5 shrink-0">
@@ -283,15 +319,23 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
         <div ref={coreLockRef} className="relative hidden sm:inline-flex">
           <HoverDetailCardButton
             onClick={() => setCoreLockOpen((v) => !v)}
-            title="Codebase Core Synced"
+            title="Lifetime CMS Sync"
             subtitle={`${vault.stats.customersCount.toLocaleString()} Customers · ${vault.stats.suppliersCount.toLocaleString()} Suppliers · ${vault.stats.ordersCount} Orders · ${vault.stats.productsCount} Products`}
-            kicker="Immutable Lock"
-            meta="SYNCED"
+            kicker={cms.userEmail ? `${cms.role || 'viewer'} · ${cms.userEmail}` : 'Local Vault + IDB'}
+            meta={syncLabel.toUpperCase()}
             active={coreLockOpen}
             align="right"
             ariaExpanded={coreLockOpen}
           >
-            <ShieldCheck className="w-4 h-4 text-emerald-400/80" />
+            <ShieldCheck
+              className={`w-4 h-4 ${
+                cms.syncState === 'synced'
+                  ? 'text-emerald-400/90'
+                  : cms.syncState === 'syncing'
+                    ? 'text-amber-300'
+                    : 'text-zinc-300'
+              }`}
+            />
           </HoverDetailCardButton>
 
           {coreLockOpen && (
@@ -301,7 +345,7 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400/90" />
                   <span>{LOCKED_CODEBASE_CORE.badgeLabel}</span>
                 </div>
-                <span className="text-[10px] font-mono text-zinc-400">READ-ONLY BASE</span>
+                <span className="text-[10px] font-mono text-zinc-400 uppercase">{syncLabel}</span>
               </div>
 
               <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">

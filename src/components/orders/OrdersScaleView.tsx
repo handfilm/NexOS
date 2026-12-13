@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Archive,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
@@ -7,23 +8,31 @@ import {
   Download,
   Eye,
   FileText,
+  History,
+  Plus,
   Printer,
+  RotateCcw,
   Search,
   Square,
   Upload,
   X,
 } from 'lucide-react';
 import {
+  archiveVaultOrder,
+  createVaultOrder,
   exportVaultEntity,
+  restoreVaultOrder,
   updateVaultOrdersStatus,
   useRealDataVault,
 } from '../../engine/realDataVault';
 import { useBuilderStore } from '../../store/builderStore';
+import { BranchId } from '../../types/builder';
 import {
   IngestionPipelineTab,
   ScaleOrder,
   ScaleOrderStatus,
 } from '../../types/scaleEnterprise';
+import { RevisionsDrawer } from '../cms/RevisionsDrawer';
 import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
 import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
 
@@ -150,12 +159,22 @@ export const OrdersScaleView: React.FC = () => {
 
   const [statusTab, setStatusTab] = useState<string>('All');
   const [channelFilter, setChannelFilter] = useState<string>('All');
+  const [archivedMode, setArchivedMode] = useState<'active' | 'archived'>('active');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [showCustomCols, setShowCustomCols] = useState(true);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [activeOrder, setActiveOrder] = useState<ScaleOrder | null>(null);
+  const [revTarget, setRevTarget] = useState<{ id: string; title: string } | null>(null);
+  const [newOrderOpen, setNewOrderOpen] = useState(false);
+  const [ordCustomerName, setOrdCustomerName] = useState('');
+  const [ordCustomerEmail, setOrdCustomerEmail] = useState('');
+  const [ordSku, setOrdSku] = useState('');
+  const [ordQty, setOrdQty] = useState(1);
+  const [ordUnitPrice, setOrdUnitPrice] = useState(0);
+  const [ordBranch, setOrdBranch] = useState<Exclude<BranchId, 'ALL'>>('BD_D2C');
+  const [ordDestination, setOrdDestination] = useState('Dhaka, Bangladesh');
   const [importOpen, setImportOpen] = useState(false);
   const [importPipeline, setImportPipeline] = useState<IngestionPipelineTab>('dropzone');
 
@@ -190,6 +209,8 @@ export const OrdersScaleView: React.FC = () => {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return vault.orders.filter((o) => {
+      if (archivedMode === 'active' && o.archived) return false;
+      if (archivedMode === 'archived' && !o.archived) return false;
       if (state.activeBranch !== 'ALL' && o.branchId !== state.activeBranch) return false;
       if (statusTab !== 'All' && o.status !== statusTab) return false;
       const ch = o.source || o.channel;
@@ -201,7 +222,7 @@ export const OrdersScaleView: React.FC = () => {
       }
       return true;
     });
-  }, [vault.orders, state.activeBranch, statusTab, channelFilter, query]);
+  }, [vault.orders, archivedMode, state.activeBranch, statusTab, channelFilter, query]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const pageItems = useMemo(
@@ -325,6 +346,22 @@ export const OrdersScaleView: React.FC = () => {
             <Download className="w-3.5 h-3.5" />
             <span>.CSV</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const firstProd = vault.products.find((p) => !p.archived);
+              if (firstProd && !ordSku) {
+                setOrdSku(firstProd.sku);
+                setOrdUnitPrice(firstProd.priceBdt);
+              }
+              setNewOrderOpen(true);
+            }}
+            className="h-9 px-3.5 rounded-md bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{bn ? 'নতুন অর্ডার' : 'New Order'}</span>
+          </button>
         </div>
       </div>
 
@@ -332,9 +369,35 @@ export const OrdersScaleView: React.FC = () => {
         <RealDataEmptyBanner entity="orders" onOpenPipeline={openPipeline} />
       ) : (
         <>
-          {/* Status + Channel Filter Bar */}
+          {/* Status + Archive + Channel Filter Bar */}
           <div className="p-3 rounded-lg hh-section-shell flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1">
+              <div className="inline-flex p-0.5 mr-2 rounded bg-[#06060b] border border-white/[0.09] text-[11px] font-mono">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArchivedMode('active');
+                    setPage(1);
+                  }}
+                  className={`px-2 py-1 rounded cursor-pointer ${
+                    archivedMode === 'active' ? 'bg-white text-[#06060b] font-bold' : 'text-zinc-400'
+                  }`}
+                >
+                  {bn ? 'সক্রিয়' : 'Active'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArchivedMode('archived');
+                    setPage(1);
+                  }}
+                  className={`px-2 py-1 rounded cursor-pointer ${
+                    archivedMode === 'archived' ? 'bg-white text-[#06060b] font-bold' : 'text-zinc-400'
+                  }`}
+                >
+                  {bn ? 'আর্কাইভ' : 'Archived'} ({vault.orders.filter((o) => o.archived).length})
+                </button>
+              </div>
               {statusTabs.map((tab) => (
                 <button
                   key={tab}
@@ -519,6 +582,15 @@ export const OrdersScaleView: React.FC = () => {
                               className="w-7 h-7 rounded bg-[#050507] border border-white/15 flex items-center justify-center text-zinc-300 hover:text-white cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRevTarget({ id: o.id, title: o.orderNumber })}
+                              title="Revisions"
+                              aria-label="Order revisions"
+                              className="w-7 h-7 rounded bg-[#050507] border border-white/15 flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
+                            >
+                              <History className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
@@ -786,6 +858,41 @@ export const OrdersScaleView: React.FC = () => {
                   <span>Packing List</span>
                 </button>
               </div>
+              <div className="grid grid-cols-2 gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRevTarget({ id: currentActiveOrder.id, title: currentActiveOrder.orderNumber })}
+                  className="h-9 px-3 rounded bg-[#0d0d16] border border-white/15 text-zinc-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <History className="w-3.5 h-3.5 text-[#facc15]" />
+                  <span>{bn ? 'রিভিশন' : 'Revisions'}</span>
+                </button>
+                {currentActiveOrder.archived ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      restoreVaultOrder(currentActiveOrder.id);
+                      setActiveOrder(null);
+                    }}
+                    className="h-9 px-3 rounded bg-[#0d0d16] border border-[#10b981]/40 text-[#10b981] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{bn ? 'রিস্টোর' : 'Restore Order'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      archiveVaultOrder(currentActiveOrder.id);
+                      setActiveOrder(null);
+                    }}
+                    className="h-9 px-3 rounded bg-[#0d0d16] border border-white/15 text-zinc-300 hover:text-[#e11d48] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                    <span>{bn ? 'সফট আর্কাইভ' : 'Archive Order'}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="pt-4 border-t border-white/10 flex justify-between text-[10px] font-mono text-zinc-500">
@@ -794,6 +901,132 @@ export const OrdersScaleView: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {newOrderOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setNewOrderOpen(false)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!ordCustomerName.trim() || !ordSku.trim()) return;
+              const created = createVaultOrder({
+                customerName: ordCustomerName,
+                customerEmail: ordCustomerEmail || null,
+                sku: ordSku,
+                qty: ordQty,
+                unitPriceBdt: ordUnitPrice,
+                branchId: ordBranch,
+                destination: ordDestination,
+              });
+              setNewOrderOpen(false);
+              setOrdCustomerName('');
+              setOrdCustomerEmail('');
+              setActiveOrder(created);
+              dispatch({
+                type: 'SET_TOAST',
+                payload: `Order ${created.orderNumber} synced across CRM & Branch Stock`,
+              });
+            }}
+            className="w-full max-w-md rounded-xl bg-[#08080e] border border-white/[0.09] p-5 space-y-3 text-white shadow-2xl text-xs"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-white/[0.09]">
+              <span className="text-sm font-bold">{bn ? 'নতুন অর্ডার তৈরি করুন' : 'Create Synced Order'}</span>
+              <button type="button" onClick={() => setNewOrderOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <input
+              type="text"
+              required
+              value={ordCustomerName}
+              onChange={(e) => setOrdCustomerName(e.target.value)}
+              placeholder={bn ? 'গ্রাহকের নাম *' : 'Customer Name *'}
+              className="w-full h-9 px-3 rounded bg-[#06060b] border border-white/15 outline-none"
+            />
+            <input
+              type="email"
+              value={ordCustomerEmail}
+              onChange={(e) => setOrdCustomerEmail(e.target.value)}
+              placeholder="Email (matches existing CRM profile)"
+              className="w-full h-9 px-3 rounded bg-[#06060b] border border-white/15 outline-none"
+            />
+            <select
+              value={ordSku}
+              onChange={(e) => {
+                const val = e.target.value;
+                setOrdSku(val);
+                const found = vault.products.find((p) => p.sku === val);
+                if (found) setOrdUnitPrice(found.priceBdt);
+              }}
+              className="w-full h-9 px-3 rounded bg-[#06060b] border border-white/15 font-mono outline-none"
+            >
+              <option value="">Select SKU *</option>
+              {vault.products
+                .filter((p) => !p.archived)
+                .map((p) => (
+                  <option key={p.id} value={p.sku}>
+                    {p.sku} · {p.title} (৳{p.priceBdt.toLocaleString()})
+                  </option>
+                ))}
+            </select>
+            <div className="grid grid-cols-3 gap-2">
+              <input
+                type="number"
+                min={1}
+                value={ordQty}
+                onChange={(e) => setOrdQty(Number(e.target.value))}
+                placeholder="Qty"
+                className="h-9 px-3 rounded bg-[#06060b] border border-white/15 font-mono outline-none"
+              />
+              <input
+                type="number"
+                min={0}
+                value={ordUnitPrice}
+                onChange={(e) => setOrdUnitPrice(Number(e.target.value))}
+                placeholder="Unit BDT"
+                className="h-9 px-3 rounded bg-[#06060b] border border-white/15 font-mono outline-none"
+              />
+              <select
+                value={ordBranch}
+                onChange={(e) => setOrdBranch(e.target.value as Exclude<BranchId, 'ALL'>)}
+                className="h-9 px-2 rounded bg-[#06060b] border border-white/15 font-mono outline-none"
+              >
+                <option value="BD_D2C">BD_D2C</option>
+                <option value="EU_WHOLESALE">GLOBAL_B2B</option>
+                <option value="JP_EXPORT">JAPAN_EXPORT</option>
+              </select>
+            </div>
+            <input
+              type="text"
+              value={ordDestination}
+              onChange={(e) => setOrdDestination(e.target.value)}
+              placeholder="Destination"
+              className="w-full h-9 px-3 rounded bg-[#06060b] border border-white/15 outline-none"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setNewOrderOpen(false)} className="h-8 px-3 rounded bg-[#0d0d16] border border-white/[0.09] text-zinc-300 cursor-pointer">
+                {bn ? 'বাতিল' : 'Cancel'}
+              </button>
+              <button type="submit" className="h-8 px-4 rounded bg-[#e11d48] text-white font-bold cursor-pointer">
+                {bn ? 'অর্ডার সংরক্ষণ' : 'Create & Sync'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {revTarget && (
+        <RevisionsDrawer
+          open={Boolean(revTarget)}
+          collection="orders"
+          docId={revTarget.id}
+          title={revTarget.title}
+          onClose={() => setRevTarget(null)}
+        />
       )}
 
       <BulkCsvImportModal

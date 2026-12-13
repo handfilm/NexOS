@@ -1,34 +1,39 @@
 import React, { useState } from 'react';
-import { Check, Eye, Globe, Maximize2, Play, Save, Zap } from 'lucide-react';
+import { Globe, History, Maximize2, Save, Zap } from 'lucide-react';
 import { RAWX_LIVE_DOMAIN } from '../../data/rawxHeavyTheme';
+import { useCmsGateway } from '../../engine/cmsSyncGateway';
 import { useRealDataVault } from '../../engine/realDataVault';
 import { tr, trSubView, trTemplateKey } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { OnlineStoreSubView } from '../../types/builder';
+import { RevisionsDrawer } from '../cms/RevisionsDrawer';
 import { getShellTokens } from '../layout/themeTokens';
 import { AgenticSwarmDeck } from '../ai/AgenticSwarmDeck';
 import { RawxLiveActivityWidget } from '../rawx/RawxLiveActivityWidget';
 import { LiveTemplateCustomizer } from './LiveTemplateCustomizer';
 import { SectionMarketplaceView } from './SectionMarketplaceView';
+import { ThemesLibraryView } from './ThemesLibraryView';
 
 const SUB_VIEWS: OnlineStoreSubView[] = [
+  'Themes',
   'Live Customizer',
   'Section Library',
-  'Themes',
   'Pages',
   'Preferences',
   'AI Swarm',
 ];
 
 export const OnlineStoreHub: React.FC = () => {
-  const { state, dispatch, resolveMedia } = useBuilderStore();
+  const { state, dispatch } = useBuilderStore();
   const vault = useRealDataVault();
+  const cms = useCmsGateway();
   const locale = state.locale;
   const t = getShellTokens(state.osVisualMode);
 
   const [seoTitle, setSeoTitle] = useState(state.settings.seoTitle);
   const [seoDesc, setSeoDesc] = useState(state.settings.seoDescription);
   const [pwdLocked, setPwdLocked] = useState(state.settings.passwordProtected);
+  const [pageRevTarget, setPageRevTarget] = useState<{ id: string; title: string } | null>(null);
 
   const sub = state.onlineStoreSubView;
 
@@ -39,7 +44,11 @@ export const OnlineStoreHub: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <div className="px-2.5 py-1.5 rounded-md bg-[#09090e] border border-[#e11d48]/45 text-[11px] font-mono font-bold text-white inline-flex items-center gap-2">
             <Zap className="w-3.5 h-3.5 text-[#facc15]" />
-            <span>RAWx HEAVY THEME &amp; LIVE STAGE OS</span>
+            <span>
+              {locale === 'bn'
+                ? 'অনলাইন স্টোর · Shopify ও RAWx ইঞ্জিন'
+                : 'ONLINE STORE · SHOPIFY & RAWx ENGINE'}
+            </span>
             <span className="text-[10px] text-[#10b981] font-normal">
               {RAWX_LIVE_DOMAIN.replace('https://', '')} · {vault.stats.productsCount} SKUs
             </span>
@@ -55,11 +64,7 @@ export const OnlineStoreHub: React.FC = () => {
                   sub === view ? 'bg-[#e11d48] text-white' : `${t.textSecondary} ${t.rowHover}`
                 }`}
               >
-                {view === 'Live Customizer'
-                  ? locale === 'bn'
-                    ? 'RAWx হেভি স্টুডিও'
-                    : 'Heavy Theme Studio'
-                  : trSubView(locale, view)}
+                {trSubView(locale, view)}
               </button>
             ))}
           </div>
@@ -88,80 +93,27 @@ export const OnlineStoreHub: React.FC = () => {
         </div>
       </div>
 
-      {/* 1. Full-Screen 3-Pane Heavy Theme Customizer & Live Bridge */}
+      {/* 1. Full-Screen 3-Pane Shopify Front Page Customizer + RAWx Heavy Studio */}
       {sub === 'Live Customizer' && <LiveTemplateCustomizer />}
 
       {/* 2. Section Library (Marketplace) */}
       {sub === 'Section Library' && <SectionMarketplaceView />}
 
-      {/* 3. Themes */}
+      {/* 3. Real-Time Shopify Themes Library */}
       {sub === 'Themes' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {state.themes.map((thm) => {
-            const media = resolveMedia(thm.previewImageId);
-            const isLive = thm.status === 'Live';
-            return (
-              <div
-                key={thm.id}
-                className={`group rounded-lg border ${
-                  isLive ? 'border-[#e11d48]' : t.border
-                } ${t.surfaceBg} overflow-hidden flex flex-col justify-between`}
-              >
-                <div className="relative h-44 bg-black overflow-hidden">
-                  <img
-                    src={media.url}
-                    alt={thm.name}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-                  <div className="absolute top-2.5 left-2.5 text-[10px] font-mono px-2 py-0.5 rounded bg-black/80 text-white">
-                    {isLive ? tr(locale, 'liveBadge') : tr(locale, 'draftBadge')} · {thm.version}
-                  </div>
-                  <div className="absolute bottom-2.5 left-3 right-3 text-white">
-                    <div className="text-sm font-bold truncate">{thm.name}</div>
-                    <div className="text-[11px] font-mono text-zinc-300">
-                      {thm.author} · {thm.updatedAt}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-3 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => dispatch({ type: 'SET_ONLINE_STORE_SUBVIEW', payload: 'Live Customizer' })}
-                    className={`px-3 py-1.5 rounded text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.secondaryBtn}`}
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    {tr(locale, 'customizeBtn')}
-                  </button>
-                  {!isLive ? (
-                    <button
-                      type="button"
-                      onClick={() => dispatch({ type: 'PUBLISH_THEME', payload: thm.id })}
-                      className={`px-3 py-1.5 rounded text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${t.primaryBtn}`}
-                    >
-                      <Play className="w-3.5 h-3.5" />
-                      {tr(locale, 'publishBtn')}
-                    </button>
-                  ) : (
-                    <span className="text-xs font-mono text-[#10b981] inline-flex items-center gap-1">
-                      <Check className="w-3.5 h-3.5" /> {tr(locale, 'liveBadge')}
-                    </span>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <ThemesLibraryView
+          onOpenCustomizer={() =>
+            dispatch({ type: 'SET_ONLINE_STORE_SUBVIEW', payload: 'Live Customizer' })
+          }
+        />
       )}
 
-      {/* 4. Pages */}
+      {/* 4. Pages (Live Synced with WordPress Content CMS) */}
       {sub === 'Pages' && (
-        <div className={`rounded-lg border ${t.border} ${t.surfaceBg} overflow-hidden`}>
+        <div className="rounded-lg hh-section-shell overflow-hidden">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className={`border-b ${t.border} text-[11px] font-mono ${t.textMuted}`}>
+              <tr className="border-b border-white/[0.09] text-[11px] font-mono text-zinc-400 bg-[#08080e]">
                 <th className="py-2.5 px-4">{tr(locale, 'thPage')}</th>
                 <th className="py-2.5 px-3">{tr(locale, 'thHandle')}</th>
                 <th className="py-2.5 px-3">{tr(locale, 'thTemplate')}</th>
@@ -169,30 +121,42 @@ export const OnlineStoreHub: React.FC = () => {
                 <th className="py-2.5 px-4 text-right">{tr(locale, 'thEdit')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/5 text-xs">
-              {state.pages.map((pg) => (
-                <tr key={pg.id} className={t.rowHover}>
-                  <td className="py-3 px-4">
-                    <div className={`font-semibold ${t.textPrimary}`}>{pg.title}</div>
-                    <div className={`text-[11px] ${t.textMuted}`}>{pg.summary}</div>
-                  </td>
-                  <td className={`py-3 px-3 font-mono ${t.textSecondary}`}>{pg.handle}</td>
-                  <td className="py-3 px-3 font-mono text-[#facc15]">{trTemplateKey(locale, pg.template)}</td>
-                  <td className="py-3 px-3 font-mono text-[#10b981]">{pg.visibility}</td>
-                  <td className="py-3 px-4 text-right">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        dispatch({ type: 'SET_TEMPLATE_KEY', payload: pg.template });
-                        dispatch({ type: 'SET_ONLINE_STORE_SUBVIEW', payload: 'Live Customizer' });
-                      }}
-                      className={`px-3 py-1 rounded text-xs font-semibold cursor-pointer ${t.secondaryBtn}`}
-                    >
-                      {tr(locale, 'openBuilderBtn')}
-                    </button>
-                  </td>
-                </tr>
-              ))}
+            <tbody className="divide-y divide-white/[0.05] text-xs">
+              {cms.pages
+                .filter((pg) => !pg.archived)
+                .map((pg) => (
+                  <tr key={pg.id} className="hh-row-interactive hover:bg-white/[0.035]">
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-white">{pg.title}</div>
+                      <div className="text-[11px] text-zinc-500 truncate max-w-[320px]">{pg.body}</div>
+                    </td>
+                    <td className="py-3 px-3 font-mono text-zinc-300">{pg.slug}</td>
+                    <td className="py-3 px-3 font-mono text-[#facc15]">{trTemplateKey(locale, pg.template)}</td>
+                    <td className="py-3 px-3 font-mono text-[#10b981]">{pg.status}</td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setPageRevTarget({ id: pg.id, title: pg.title })}
+                          title="Revisions"
+                          className="w-7 h-7 rounded bg-[#0d0d16] border border-white/[0.09] flex items-center justify-center text-zinc-300 cursor-pointer"
+                        >
+                          <History className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            dispatch({ type: 'SET_TEMPLATE_KEY', payload: pg.template });
+                            dispatch({ type: 'SET_ONLINE_STORE_SUBVIEW', payload: 'Live Customizer' });
+                          }}
+                          className={`px-3 py-1 rounded text-xs font-semibold cursor-pointer ${t.secondaryBtn}`}
+                        >
+                          {tr(locale, 'openBuilderBtn')}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>
@@ -252,6 +216,16 @@ export const OnlineStoreHub: React.FC = () => {
 
       {/* Live RAWx Cross-Tab Event Bridge */}
       <RawxLiveActivityWidget compact={sub === 'Live Customizer'} maxRows={5} />
+
+      {pageRevTarget && (
+        <RevisionsDrawer
+          open={Boolean(pageRevTarget)}
+          collection="cms_pages"
+          docId={pageRevTarget.id}
+          title={pageRevTarget.title}
+          onClose={() => setPageRevTarget(null)}
+        />
+      )}
     </div>
   );
 };

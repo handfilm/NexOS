@@ -1,16 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Archive,
   ChevronLeft,
   ChevronRight,
   Columns,
   Download,
   Eye,
+  History,
   Layers,
   LayoutGrid,
   List,
   Minus,
   Package,
   Plus,
+  RotateCcw,
+  Save,
   Search,
   Upload,
   X,
@@ -18,11 +22,17 @@ import {
 import {
   addVaultProduct,
   adjustVaultProductStock,
+  archiveVaultProduct,
   exportVaultEntity,
+  restoreVaultProduct,
+  updateVaultProduct,
   useRealDataVault,
 } from '../../engine/realDataVault';
 import { useBuilderStore } from '../../store/builderStore';
 import { IngestionPipelineTab, ScaleProduct, ScaleProductCollection } from '../../types/scaleEnterprise';
+import { CollectionsView } from '../cms/CollectionsView';
+import { MultiBranchInventoryView } from '../cms/MultiBranchInventoryView';
+import { RevisionsDrawer } from '../cms/RevisionsDrawer';
 import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
 import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
 
@@ -31,6 +41,8 @@ export const ProductsScaleView: React.FC = () => {
   const vault = useRealDataVault();
   const bn = state.locale === 'bn';
 
+  const [cmsSubTab, setCmsSubTab] = useState<'products' | 'collections' | 'branch_stock'>('products');
+  const [archivedMode, setArchivedMode] = useState<'active' | 'archived'>('active');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
   const [collectionFilter, setCollectionFilter] = useState<string>('All');
   const [query, setQuery] = useState('');
@@ -38,6 +50,10 @@ export const ProductsScaleView: React.FC = () => {
   const [pageSize, setPageSize] = useState(50);
   const [showCustomCols, setShowCustomCols] = useState(true);
   const [previewProd, setPreviewProd] = useState<ScaleProduct | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editPrice, setEditPrice] = useState(0);
+  const [editTags, setEditTags] = useState('');
+  const [revTarget, setRevTarget] = useState<{ id: string; title: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importPipeline, setImportPipeline] = useState<IngestionPipelineTab>('dropzone');
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -49,6 +65,13 @@ export const ProductsScaleView: React.FC = () => {
   const [newHardware, setNewHardware] = useState('');
   const [newPriceBdt, setNewPriceBdt] = useState(0);
   const [newStock, setNewStock] = useState(0);
+
+  const openProductDrawer = (p: ScaleProduct) => {
+    setPreviewProd(p);
+    setEditTitle(p.title);
+    setEditPrice(p.priceBdt);
+    setEditTags((p.tags || []).join(', '));
+  };
 
   const customCols = vault.customColumns.products || [];
   const visibleCustomCols = showCustomCols ? customCols : [];
@@ -64,6 +87,8 @@ export const ProductsScaleView: React.FC = () => {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return vault.products.filter((p) => {
+      if (archivedMode === 'active' && p.archived) return false;
+      if (archivedMode === 'archived' && !p.archived) return false;
       if (state.activeBranch !== 'ALL' && p.branchId !== state.activeBranch) return false;
       if (collectionFilter !== 'All' && p.collection !== collectionFilter) return false;
       if (q) {
@@ -73,7 +98,7 @@ export const ProductsScaleView: React.FC = () => {
       }
       return true;
     });
-  }, [vault.products, state.activeBranch, collectionFilter, query]);
+  }, [vault.products, archivedMode, state.activeBranch, collectionFilter, query]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const pageItems = useMemo(
@@ -212,7 +237,73 @@ export const ProductsScaleView: React.FC = () => {
         </div>
       </div>
 
-      {vault.products.length === 0 ? (
+      {/* Sub-navigation: Products | Collections | Branch Stock */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.09] pb-3">
+        <div className="inline-flex p-0.5 rounded-md border border-white/[0.09] bg-[#08080e] text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => setCmsSubTab('products')}
+            className={`px-3 py-1.5 rounded cursor-pointer transition-colors ${
+              cmsSubTab === 'products' ? 'bg-[#e11d48] text-white' : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            {bn ? 'পণ্য ও SKU' : 'Products'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setCmsSubTab('collections')}
+            className={`px-3 py-1.5 rounded cursor-pointer transition-colors ${
+              cmsSubTab === 'collections' ? 'bg-[#e11d48] text-white' : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            {bn ? 'কালেকশন' : 'Collections'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setCmsSubTab('branch_stock')}
+            className={`px-3 py-1.5 rounded cursor-pointer transition-colors ${
+              cmsSubTab === 'branch_stock' ? 'bg-[#e11d48] text-white' : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            {bn ? 'ব্রাঞ্চ স্টক' : 'Branch Stock'}
+          </button>
+        </div>
+
+        {cmsSubTab === 'products' && (
+          <div className="inline-flex p-0.5 rounded-md border border-white/[0.09] bg-[#08080e] text-[11px] font-mono">
+            <button
+              type="button"
+              onClick={() => {
+                setArchivedMode('active');
+                setPage(1);
+              }}
+              className={`px-2.5 py-1 rounded cursor-pointer ${
+                archivedMode === 'active' ? 'bg-white text-[#06060b] font-bold' : 'text-zinc-400'
+              }`}
+            >
+              {bn ? 'সক্রিয়' : 'Active'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setArchivedMode('archived');
+                setPage(1);
+              }}
+              className={`px-2.5 py-1 rounded cursor-pointer ${
+                archivedMode === 'archived' ? 'bg-white text-[#06060b] font-bold' : 'text-zinc-400'
+              }`}
+            >
+              {bn ? 'আর্কাইভ' : 'Archived'} ({vault.products.filter((p) => p.archived).length})
+            </button>
+          </div>
+        )}
+      </div>
+
+      {cmsSubTab === 'collections' ? (
+        <CollectionsView />
+      ) : cmsSubTab === 'branch_stock' ? (
+        <MultiBranchInventoryView />
+      ) : vault.products.length === 0 ? (
         <RealDataEmptyBanner entity="products" onOpenPipeline={openPipeline} />
       ) : (
         <>
@@ -356,7 +447,16 @@ export const ProductsScaleView: React.FC = () => {
                             </button>
                             <button
                               type="button"
-                              onClick={() => setPreviewProd(p)}
+                              onClick={() => setRevTarget({ id: p.id, title: p.sku })}
+                              title="Revisions"
+                              aria-label="Product revisions"
+                              className="w-6 h-6 rounded border border-white/15 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer"
+                            >
+                              <History className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openProductDrawer(p)}
                               aria-label="Preview product"
                               className="w-6 h-6 rounded bg-[#e11d48] text-white flex items-center justify-center cursor-pointer"
                             >
@@ -421,7 +521,7 @@ export const ProductsScaleView: React.FC = () => {
                 {pageItems.map((p) => (
                   <div
                     key={p.id}
-                    onClick={() => setPreviewProd(p)}
+                    onClick={() => openProductDrawer(p)}
                     className="group rounded-lg hh-kpi-card overflow-hidden cursor-pointer"
                   >
                     <div className="relative aspect-[4/3] bg-black overflow-hidden flex items-center justify-center">
@@ -468,9 +568,9 @@ export const ProductsScaleView: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-[#0C0C10] border border-white/15 rounded-xl overflow-hidden text-white shadow-2xl"
+            className="w-full max-w-lg bg-[#08080e] border border-white/[0.09] rounded-xl overflow-hidden text-white shadow-2xl"
           >
-            <div className="relative h-56 bg-black flex items-center justify-center">
+            <div className="relative h-52 bg-black flex items-center justify-center">
               {previewProd.mediaUrl ? (
                 <img
                   src={previewProd.mediaUrl}
@@ -490,19 +590,46 @@ export const ProductsScaleView: React.FC = () => {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
+            <div className="p-5 space-y-3 max-h-[62vh] overflow-y-auto text-xs">
               <div className="flex items-center justify-between text-[11px] font-mono text-[#facc15]">
                 <span>{previewProd.collection} · {previewProd.sku}</span>
                 <span>{previewProd.brandMark || '—'}</span>
               </div>
-              <h3 className="text-lg font-bold">{previewProd.title}</h3>
-              {previewProd.specLabel && (
-                <div className="text-xs text-zinc-400">{previewProd.specLabel}</div>
-              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10px] font-mono text-zinc-500 mb-1">TITLE</label>
+                  <input
+                    type="text"
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className="w-full h-8 px-2.5 rounded bg-[#06060b] border border-white/15 outline-none text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-mono text-zinc-500 mb-1">PRICE (BDT)</label>
+                  <input
+                    type="number"
+                    value={editPrice}
+                    onChange={(e) => setEditPrice(Number(e.target.value))}
+                    className="w-full h-8 px-2.5 rounded bg-[#06060b] border border-white/15 font-mono outline-none text-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[10px] font-mono text-zinc-500 mb-1">TAGS</label>
+                <input
+                  type="text"
+                  value={editTags}
+                  onChange={(e) => setEditTags(e.target.value)}
+                  className="w-full h-8 px-2.5 rounded bg-[#06060b] border border-white/15 font-mono outline-none text-white"
+                />
+              </div>
+
               <div className="grid grid-cols-3 gap-3 pt-2 border-t border-white/10 text-xs font-mono tabular-nums">
                 <div>
-                  <div className="text-zinc-500">D2C Price</div>
-                  <div className="font-bold mt-0.5">৳{previewProd.priceBdt.toLocaleString()}</div>
+                  <div className="text-zinc-500">Stock</div>
+                  <div className="font-bold mt-0.5">{previewProd.stock}</div>
                 </div>
                 <div>
                   <div className="text-zinc-500">FOB Export</div>
@@ -519,39 +646,62 @@ export const ProductsScaleView: React.FC = () => {
                   </div>
                 </div>
               </div>
-              {(previewProd.totalRevenueBdt != null || previewProd.lastSoldAt) && (
-                <div className="grid grid-cols-2 gap-3 text-xs font-mono text-zinc-400">
-                  <div>
-                    Revenue: {previewProd.totalRevenueBdt != null ? `৳${previewProd.totalRevenueBdt.toLocaleString()}` : '—'}
-                  </div>
-                  <div>
-                    Last Sold: {previewProd.lastSoldAt ? previewProd.lastSoldAt.slice(0, 10) : '—'}
-                  </div>
-                </div>
-              )}
-              {previewProd.images && previewProd.images.length > 1 && (
-                <div className="grid grid-cols-4 gap-2 pt-1">
-                  {previewProd.images.map((im, i) => (
-                    <img
-                      key={i}
-                      src={im.url}
-                      alt={im.alt || previewProd.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-14 object-cover rounded border border-white/10"
-                    />
-                  ))}
-                </div>
-              )}
-              {previewProd.customFields && Object.keys(previewProd.customFields).length > 0 && (
-                <div className="p-3 rounded bg-[#050507] border border-white/10 divide-y divide-white/5 text-xs font-mono">
-                  {Object.entries(previewProd.customFields).map(([k, v]) => (
-                    <div key={k} className="py-1 flex items-center justify-between gap-2">
-                      <span className="text-zinc-400 truncate">{k}</span>
-                      <span className="text-zinc-200 truncate max-w-[200px]">{v || '—'}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateVaultProduct(previewProd.id, {
+                      title: editTitle.trim() || previewProd.title,
+                      priceBdt: Number(editPrice) || 0,
+                      tags: editTags
+                        .split(',')
+                        .map((t) => t.trim())
+                        .filter(Boolean),
+                    });
+                    dispatch({ type: 'SET_TOAST', payload: `Updated ${previewProd.sku}` });
+                    setPreviewProd(null);
+                  }}
+                  className="h-9 px-3 rounded bg-[#e11d48] hover:bg-[#be123c] text-white font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{bn ? 'সংরক্ষণ' : 'Save'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRevTarget({ id: previewProd.id, title: previewProd.sku })}
+                  className="h-9 px-3 rounded bg-[#0d0d16] border border-white/15 text-zinc-200 font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <History className="w-3.5 h-3.5 text-[#facc15]" />
+                  <span>{bn ? 'রিভিশন' : 'Revisions'}</span>
+                </button>
+                {previewProd.archived ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      restoreVaultProduct(previewProd.id);
+                      setPreviewProd(null);
+                    }}
+                    className="h-9 px-3 rounded bg-[#0d0d16] border border-[#10b981]/40 text-[#10b981] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{bn ? 'রিস্টোর' : 'Restore'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      archiveVaultProduct(previewProd.id);
+                      setPreviewProd(null);
+                    }}
+                    className="h-9 px-3 rounded bg-[#0d0d16] border border-white/15 text-zinc-300 hover:text-[#e11d48] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                    <span>{bn ? 'আর্কাইভ' : 'Archive'}</span>
+                  </button>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() => {
@@ -561,9 +711,9 @@ export const ProductsScaleView: React.FC = () => {
                   });
                   setPreviewProd(null);
                 }}
-                className="w-full py-2 rounded bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full py-2 rounded bg-[#0d0d16] border border-white/15 text-zinc-200 hover:text-white font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Layers className="w-3.5 h-3.5" />
+                <Layers className="w-3.5 h-3.5 text-[#facc15]" />
                 <span>Bind SKU to Active Section</span>
               </button>
             </div>
@@ -667,6 +817,16 @@ export const ProductsScaleView: React.FC = () => {
             </div>
           </form>
         </div>
+      )}
+
+      {revTarget && (
+        <RevisionsDrawer
+          open={Boolean(revTarget)}
+          collection="products"
+          docId={revTarget.id}
+          title={revTarget.title}
+          onClose={() => setRevTarget(null)}
+        />
       )}
 
       <BulkCsvImportModal

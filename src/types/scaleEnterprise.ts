@@ -17,6 +17,7 @@ export interface CustomerPurchaseHistoryEntry {
 
 export interface ScaleCustomer {
   id: string;
+  numericIndex?: number;
   name: string;
   company?: string;
   contactPerson?: string | null;
@@ -35,6 +36,16 @@ export interface ScaleCustomer {
   createdAt: string | null;
   purchaseHistory?: CustomerPurchaseHistoryEntry[];
   customFields?: Record<string, string>;
+  userClearedFields?: string[];
+  archived?: boolean;
+  archivedAt?: string | null;
+  archivedByUid?: string | null;
+  version?: number;
+  schemaVersion?: number;
+  updatedAt?: string | null;
+  updatedByUid?: string | null;
+  updatedByEmail?: string | null;
+  extraRaw?: Record<string, unknown>;
 }
 
 export type SupplierDivision =
@@ -89,6 +100,16 @@ export interface ScaleSupplier {
   notes?: string | null;
   verified: boolean;
   customFields?: Record<string, string>;
+  archived?: boolean;
+  archivedAt?: string | null;
+  archivedByUid?: string | null;
+  version?: number;
+  schemaVersion?: number;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  updatedByUid?: string | null;
+  updatedByEmail?: string | null;
+  extraRaw?: Record<string, unknown>;
 }
 
 export type ScaleOrderStatus = string;
@@ -150,9 +171,24 @@ export interface ScaleOrder {
   createdAt: string | null;
   isoDate: string | null;
   customFields?: Record<string, string>;
+  archived?: boolean;
+  archivedAt?: string | null;
+  archivedByUid?: string | null;
+  version?: number;
+  schemaVersion?: number;
+  updatedAt?: string | null;
+  updatedByUid?: string | null;
+  updatedByEmail?: string | null;
+  extraRaw?: Record<string, unknown>;
 }
 
 export type ScaleProductCollection = string;
+
+export interface ProductBranchStock {
+  BD_D2C: number;
+  EU_WHOLESALE: number;
+  JP_EXPORT: number;
+}
 
 export interface ScaleProduct {
   id: string;
@@ -171,6 +207,7 @@ export interface ScaleProduct {
   priceBdt: number;
   fobUsd: number | null;
   stock: number;
+  branchStock?: ProductBranchStock;
   status: string;
   supplierId: string | null;
   mediaUrl: string | null;
@@ -180,8 +217,17 @@ export interface ScaleProduct {
   totalRevenueBdt?: number | null;
   lastSoldAt?: string | null;
   buyerCustomerIds?: string[];
+  createdAt?: string | null;
   updatedAt?: string | null;
   customFields?: Record<string, string>;
+  archived?: boolean;
+  archivedAt?: string | null;
+  archivedByUid?: string | null;
+  version?: number;
+  schemaVersion?: number;
+  updatedByUid?: string | null;
+  updatedByEmail?: string | null;
+  extraRaw?: Record<string, unknown>;
 }
 
 export interface RfqRecord {

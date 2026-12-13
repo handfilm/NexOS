@@ -89,6 +89,7 @@ function hydrateCoreCustomers(): ScaleCustomer[] {
 
     out[i] = {
       id,
+      numericIndex: i + 1,
       name,
       company,
       email,
@@ -435,6 +436,82 @@ export function cloneLockedRfqs(): RfqRecord[] {
   return LOCKED_CORE_RFQS.map((r) => ({ ...r }));
 }
 
+const LOCKED_CUSTOMER_MAP = new Map<string, ScaleCustomer>();
+LOCKED_CORE_CUSTOMERS.forEach((c) => LOCKED_CUSTOMER_MAP.set(c.id, c));
+
+export function getLockedCoreCustomerById(id: string): ScaleCustomer | undefined {
+  return LOCKED_CUSTOMER_MAP.get(id);
+}
+
+/**
+ * Non-destructive additive merger that protects immutable core customer data
+ * (addresses, phones, emails, purchased SKUs, and order histories) from being
+ * wiped out by partial IndexedDB, CSV, or Firestore payloads.
+ */
+export function safeMergeCustomerRecord(
+  base: ScaleCustomer,
+  incoming: Partial<ScaleCustomer>
+): ScaleCustomer {
+  const cleared = new Set(incoming.userClearedFields || []);
+  const pickStr = <T extends string | null | undefined>(
+    incVal: T,
+    baseVal: T,
+    fieldKey: string
+  ): T => {
+    if (cleared.has(fieldKey)) return (incVal ?? null) as T;
+    if (typeof incVal === 'string' && incVal.trim().length > 0) return incVal;
+    return baseVal;
+  };
+
+  const mergedSkus = Array.from(
+    new Set([...(base.purchasedSkus || []), ...(incoming.purchasedSkus || [])])
+  ).filter(Boolean);
+
+  const histByKey = new Map<string, CustomerPurchaseHistoryEntry>();
+  (base.purchaseHistory || []).forEach((h) => {
+    histByKey.set(h.orderId || h.orderNumber, h);
+  });
+  (incoming.purchaseHistory || []).forEach((h) => {
+    histByKey.set(h.orderId || h.orderNumber, h);
+  });
+  const mergedHistory = Array.from(histByKey.values());
+
+  return {
+    ...base,
+    ...incoming,
+    id: base.id || incoming.id || '',
+    numericIndex: base.numericIndex ?? incoming.numericIndex,
+    name: pickStr(incoming.name, base.name, 'name') || base.name,
+    company: pickStr(incoming.company, base.company, 'company'),
+    email: pickStr(incoming.email, base.email, 'email'),
+    phone: pickStr(incoming.phone, base.phone, 'phone'),
+    addressLine1: pickStr(incoming.addressLine1, base.addressLine1, 'addressLine1'),
+    city: pickStr(incoming.city, base.city, 'city'),
+    country: pickStr(incoming.country, base.country, 'country'),
+    segment: pickStr(incoming.segment, base.segment, 'segment') || base.segment,
+    createdAt: base.createdAt || incoming.createdAt || null,
+    lastOrderAt: incoming.lastOrderAt || base.lastOrderAt || null,
+    ordersCount: Math.max(base.ordersCount || 0, incoming.ordersCount || 0),
+    lifetimeSpendBdt: Math.max(base.lifetimeSpendBdt || 0, incoming.lifetimeSpendBdt || 0),
+    tags:
+      Array.isArray(incoming.tags) && incoming.tags.length > 0
+        ? Array.from(new Set(incoming.tags))
+        : base.tags,
+    purchasedSkus: mergedSkus.length > 0 ? mergedSkus : base.purchasedSkus,
+    purchaseHistory: mergedHistory.length > 0 ? mergedHistory : base.purchaseHistory,
+    customFields:
+      base.customFields || incoming.customFields
+        ? { ...(base.customFields || {}), ...(incoming.customFields || {}) }
+        : undefined,
+    extraRaw:
+      base.extraRaw || incoming.extraRaw
+        ? { ...(base.extraRaw || {}), ...(incoming.extraRaw || {}) }
+        : undefined,
+    userClearedFields:
+      cleared.size > 0 ? Array.from(cleared) : base.userClearedFields,
+  };
+}
+
 export function mergeWithLockedCustomers(incoming?: ScaleCustomer[] | null): ScaleCustomer[] {
   const base = cloneLockedCustomers();
   if (!Array.isArray(incoming) || incoming.length === 0) return base;
@@ -446,12 +523,16 @@ export function mergeWithLockedCustomers(incoming?: ScaleCustomer[] | null): Sca
     if (!item || !item.id) continue;
     const hit = idxById.get(item.id);
     if (hit !== undefined) {
-      base[hit] = { ...base[hit], ...item };
+      base[hit] = safeMergeCustomerRecord(base[hit], item);
     } else {
       additions.push(item);
     }
   }
-  return additions.length > 0 ? [...additions, ...base] : base;
+  const merged = additions.length > 0 ? [...additions, ...base] : base;
+  return merged.map((c, idx) => ({
+    ...c,
+    numericIndex: c.numericIndex ?? idx + 1,
+  }));
 }
 
 export function mergeWithLockedSuppliers(incoming?: ScaleSupplier[] | null): ScaleSupplier[] {

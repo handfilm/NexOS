@@ -31,6 +31,7 @@ import { SaasSalesLandingPage } from './saas/SaasSalesLandingPage';
 import { ShopifyBridgeDrawer } from './saas/ShopifyBridgeDrawer';
 import { SuppliersScaleView } from './suppliers/SuppliersScaleView';
 import { EyeOfAiStudio } from './vision/EyeOfAiStudio';
+import { QuickAddEntityKind, UniversalQuickAddModal } from './cms/UniversalQuickAddModal';
 
 interface HandsAndHeadPlatformProps {
   onSwitchToClassic?: () => void;
@@ -40,7 +41,19 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
   const { state, dispatch } = useBuilderStore();
   const vault = useRealDataVault();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAddEntity, setQuickAddEntity] = useState<QuickAddEntityKind>('order');
   const t = getShellTokens(state.osVisualMode);
+
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent<QuickAddEntityKind | undefined>).detail;
+      if (detail) setQuickAddEntity(detail);
+      setQuickAddOpen(true);
+    };
+    window.addEventListener('hh:open-quick-add', handler);
+    return () => window.removeEventListener('hh:open-quick-add', handler);
+  }, []);
 
   useEffect(() => {
     const timers: ReturnType<typeof setInterval>[] = [];
@@ -122,6 +135,10 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
         mobileMenuOpen={mobileMenuOpen}
         onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
         onSwitchToClassic={onSwitchToClassic}
+        onOpenQuickAdd={() => {
+          setQuickAddEntity('order');
+          setQuickAddOpen(true);
+        }}
       />
 
       <div className="flex-1 min-h-0 flex relative overflow-hidden">
@@ -195,6 +212,11 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
       <ShopifyBridgeDrawer
         open={state.shopifyDrawerOpen}
         onClose={() => dispatch({ type: 'SET_SHOPIFY_DRAWER_OPEN', payload: false })}
+      />
+      <UniversalQuickAddModal
+        open={quickAddOpen}
+        onClose={() => setQuickAddOpen(false)}
+        defaultEntity={quickAddEntity}
       />
 
       {state.activeNav === 'Home' &&

@@ -1,10 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Archive,
   ChevronLeft,
   ChevronRight,
   Columns,
   Download,
   Factory,
+  History,
+  Plus,
+  RotateCcw,
   Search,
   Send,
   ShieldCheck,
@@ -12,13 +16,17 @@ import {
   X,
 } from 'lucide-react';
 import {
+  addVaultSupplier,
+  archiveVaultSupplier,
   createSupplierRfq,
   exportVaultEntity,
   queryVaultSuppliers,
+  restoreVaultSupplier,
   useRealDataVault,
 } from '../../engine/realDataVault';
 import { useBuilderStore } from '../../store/builderStore';
 import { IngestionPipelineTab, ScaleSupplier } from '../../types/scaleEnterprise';
+import { RevisionsDrawer } from '../cms/RevisionsDrawer';
 import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
 import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
 
@@ -28,6 +36,7 @@ export const SuppliersScaleView: React.FC = () => {
   const bn = state.locale === 'bn';
 
   const [query, setQuery] = useState('');
+  const [archivedMode, setArchivedMode] = useState<'active' | 'archived'>('active');
   const [division, setDivision] = useState<string>('All');
   const [district, setDistrict] = useState<string>('All');
   const [compliance, setCompliance] = useState<string>('All');
@@ -42,6 +51,14 @@ export const SuppliersScaleView: React.FC = () => {
   const [rfqTargetFob, setRfqTargetFob] = useState(14.5);
   const [rfqSample72h, setRfqSample72h] = useState(false);
   const [rfqNotes, setRfqNotes] = useState('');
+  const [revTarget, setRevTarget] = useState<{ id: string; title: string } | null>(null);
+  const [addSupplierOpen, setAddSupplierOpen] = useState(false);
+  const [supName, setSupName] = useState('');
+  const [supDivision, setSupDivision] = useState('Full-Grain Leather');
+  const [supDistrict, setSupDistrict] = useState('Dhaka');
+  const [supMoq, setSupMoq] = useState(150);
+  const [supLeadDays, setSupLeadDays] = useState(18);
+  const [supEmail, setSupEmail] = useState('');
   const [importOpen, setImportOpen] = useState(false);
   const [importPipeline, setImportPipeline] = useState<IngestionPipelineTab>('dropzone');
 
@@ -96,9 +113,10 @@ export const SuppliersScaleView: React.FC = () => {
         only72hSample: false,
         page,
         pageSize,
+        archivedMode,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [vault.version, query, division, district, compliance, maxMoq, page, pageSize]
+    [vault.version, query, division, district, compliance, maxMoq, page, pageSize, archivedMode]
   );
 
   const supplierNumberById = useMemo(() => {
@@ -208,6 +226,15 @@ export const SuppliersScaleView: React.FC = () => {
             <Download className="w-3.5 h-3.5" />
             <span>.CSV</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setAddSupplierOpen(true)}
+            className="h-9 px-3.5 rounded-md bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{bn ? 'নতুন সাপ্লায়ার' : 'Add Supplier'}</span>
+          </button>
         </div>
       </div>
 
@@ -278,6 +305,32 @@ export const SuppliersScaleView: React.FC = () => {
           {/* Product Type Tabs & District/Compliance/MOQ Controls */}
           <div className="p-3 rounded-lg hh-section-shell space-y-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex p-0.5 mr-1 rounded bg-[#06060b] border border-white/[0.09] text-[11px] font-mono">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArchivedMode('active');
+                    setPage(1);
+                  }}
+                  className={`px-2 py-1 rounded cursor-pointer ${
+                    archivedMode === 'active' ? 'bg-white text-[#06060b] font-bold' : 'text-zinc-400'
+                  }`}
+                >
+                  {bn ? 'সক্রিয়' : 'Active'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArchivedMode('archived');
+                    setPage(1);
+                  }}
+                  className={`px-2 py-1 rounded cursor-pointer ${
+                    archivedMode === 'archived' ? 'bg-white text-[#06060b] font-bold' : 'text-zinc-400'
+                  }`}
+                >
+                  {bn ? 'আর্কাইভ' : 'Archived'} ({vault.suppliers.filter((s) => s.archived).length})
+                </button>
+              </div>
               {divisions.map((div) => (
                 <button
                   key={div}
@@ -642,6 +695,42 @@ export const SuppliersScaleView: React.FC = () => {
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRevTarget({ id: rfqSupplier.id, title: rfqSupplier.name })}
+                  className="h-9 rounded bg-[#0d0d16] border border-white/15 text-zinc-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <History className="w-3.5 h-3.5 text-[#facc15]" />
+                  <span>{bn ? 'রিভিশন' : 'Revisions'}</span>
+                </button>
+                {rfqSupplier.archived ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      restoreVaultSupplier(rfqSupplier.id);
+                      setRfqSupplier(null);
+                    }}
+                    className="h-9 rounded bg-[#0d0d16] border border-[#10b981]/40 text-[#10b981] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{bn ? 'রিস্টোর' : 'Restore'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      archiveVaultSupplier(rfqSupplier.id);
+                      setRfqSupplier(null);
+                    }}
+                    className="h-9 rounded bg-[#0d0d16] border border-white/15 text-zinc-300 hover:text-[#e11d48] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                    <span>{bn ? 'আর্কাইভ' : 'Archive'}</span>
+                  </button>
+                )}
+              </div>
+
               <button
                 type="submit"
                 className="w-full h-9 rounded bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
@@ -681,6 +770,109 @@ export const SuppliersScaleView: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {addSupplierOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setAddSupplierOpen(false)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!supName.trim()) return;
+              const created = addVaultSupplier({
+                name: supName,
+                division: supDivision,
+                district: supDistrict,
+                moq: supMoq || null,
+                leadTimeDays: supLeadDays || null,
+                contactEmail: supEmail || null,
+              });
+              setAddSupplierOpen(false);
+              setSupName('');
+              setSupEmail('');
+              dispatch({
+                type: 'SET_TOAST',
+                payload: `Added supplier ${created.name} (ID ${String(created.numericIndex || 1).padStart(2, '0')})`,
+              });
+            }}
+            className="w-full max-w-md rounded-xl bg-[#08080e] border border-white/[0.09] p-5 space-y-3 text-white shadow-2xl text-xs"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-white/[0.09]">
+              <span className="text-sm font-bold">{bn ? 'নতুন সাপ্লায়ার যুক্ত করুন' : 'Add Supplier'}</span>
+              <button type="button" onClick={() => setAddSupplierOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <input
+              type="text"
+              required
+              value={supName}
+              onChange={(e) => setSupName(e.target.value)}
+              placeholder="Factory / Tannery Name *"
+              className="w-full h-9 px-3 rounded bg-[#06060b] border border-white/15 outline-none"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                value={supDivision}
+                onChange={(e) => setSupDivision(e.target.value)}
+                placeholder="Division / Product Type"
+                className="h-9 px-3 rounded bg-[#06060b] border border-white/15 outline-none"
+              />
+              <input
+                type="text"
+                value={supDistrict}
+                onChange={(e) => setSupDistrict(e.target.value)}
+                placeholder="District"
+                className="h-9 px-3 rounded bg-[#06060b] border border-white/15 outline-none"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="number"
+                value={supMoq}
+                onChange={(e) => setSupMoq(Number(e.target.value))}
+                placeholder="MOQ"
+                className="h-9 px-3 rounded bg-[#06060b] border border-white/15 font-mono outline-none"
+              />
+              <input
+                type="number"
+                value={supLeadDays}
+                onChange={(e) => setSupLeadDays(Number(e.target.value))}
+                placeholder="Lead Time (Days)"
+                className="h-9 px-3 rounded bg-[#06060b] border border-white/15 font-mono outline-none"
+              />
+            </div>
+            <input
+              type="email"
+              value={supEmail}
+              onChange={(e) => setSupEmail(e.target.value)}
+              placeholder="Contact Email (Optional)"
+              className="w-full h-9 px-3 rounded bg-[#06060b] border border-white/15 outline-none"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setAddSupplierOpen(false)} className="h-8 px-3 rounded bg-[#0d0d16] border border-white/[0.09] text-zinc-300 cursor-pointer">
+                {bn ? 'বাতিল' : 'Cancel'}
+              </button>
+              <button type="submit" className="h-8 px-4 rounded bg-[#e11d48] text-white font-bold cursor-pointer">
+                {bn ? 'সংরক্ষণ' : 'Save Supplier'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {revTarget && (
+        <RevisionsDrawer
+          open={Boolean(revTarget)}
+          collection="suppliers"
+          docId={revTarget.id}
+          title={revTarget.title}
+          onClose={() => setRevTarget(null)}
+        />
       )}
 
       <BulkCsvImportModal

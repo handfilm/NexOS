@@ -557,11 +557,11 @@ export function trNav(locale: LocaleCode, id: PrimaryNavId): string {
 }
 
 const SUBVIEW_BN: Record<OnlineStoreSubView, string> = {
-  Themes: 'থিম',
-  Pages: 'পেজ',
+  Themes: 'থিমসমূহ',
+  Pages: 'পেজসমূহ',
   Preferences: 'পছন্দসমূহ',
   'Section Library': 'সেকশন লাইব্রেরি',
-  'Live Customizer': 'লাইভ কাস্টমাইজার',
+  'Live Customizer': 'ফ্রন্ট-পেজ বিল্ডার',
   'AI Swarm': 'AI সোয়ার্ম',
 };
 

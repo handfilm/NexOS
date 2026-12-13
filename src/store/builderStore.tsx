@@ -375,7 +375,7 @@ function getInitialState(): PlatformState {
   };
 
   const base: PlatformState = {
-    locale: 'en',
+    locale: 'bn',
     shellMode: 'Admin Overview',
     osVisualMode: 'AI Command Stage',
     activeBranch: 'ALL',
@@ -477,7 +477,11 @@ function getInitialState(): PlatformState {
           : tenants[0].id;
       return {
         ...base,
-        locale: parsed.locale === 'bn' ? 'bn' : 'en',
+        locale: parsed.banglaDefaultSeeded
+          ? parsed.locale === 'en'
+            ? 'en'
+            : 'bn'
+          : 'bn',
         osVisualMode: parsed.osVisualMode ? normalizeOsMode(parsed.osVisualMode) : base.osVisualMode,
         activeBranch: parsed.activeBranch || base.activeBranch,
         templates: hydratedTemplates,
@@ -1965,6 +1969,7 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
     try {
       const payload = {
         locale: state.locale,
+        banglaDefaultSeeded: true,
         osVisualMode: state.osVisualMode,
         activeBranch: state.activeBranch,
         templates: state.templates,

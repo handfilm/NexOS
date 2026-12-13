@@ -1,20 +1,29 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Archive,
   ChevronLeft,
   ChevronRight,
   Columns,
   Download,
+  History,
+  Pencil,
   Plus,
+  RotateCcw,
+  Save,
   Search,
+  Sparkles,
   Upload,
   UserCheck,
   X,
 } from 'lucide-react';
 import {
   addVaultCustomer,
+  archiveVaultCustomer,
   exportVaultEntity,
   getCustomerOrders,
   queryVaultCustomers,
+  restoreVaultCustomer,
+  updateVaultCustomer,
   useRealDataVault,
 } from '../../engine/realDataVault';
 import { trSegment } from '../../i18n/translations';
@@ -23,6 +32,7 @@ import {
   IngestionPipelineTab,
   ScaleCustomer,
 } from '../../types/scaleEnterprise';
+import { RevisionsDrawer } from '../cms/RevisionsDrawer';
 import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
 import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
 
@@ -33,20 +43,49 @@ export const CustomersScaleView: React.FC = () => {
 
   const [query, setQuery] = useState('');
   const [segment, setSegment] = useState<string>('All');
+  const [archivedMode, setArchivedMode] = useState<'active' | 'archived'>('active');
   const [sortBy, setSortBy] = useState<'id_asc' | 'ltv_desc' | 'orders_desc'>('id_asc');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [showCustomCols, setShowCustomCols] = useState(true);
 
   const [selectedCustomer, setSelectedCustomer] = useState<ScaleCustomer | null>(null);
+  const [drawerEditMode, setDrawerEditMode] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editCompany, setEditCompany] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editAddressLine1, setEditAddressLine1] = useState('');
+  const [editCity, setEditCity] = useState('');
+  const [editCountry, setEditCountry] = useState('');
+  const [editSegment, setEditSegment] = useState('');
+  const [revTarget, setRevTarget] = useState<{ id: string; title: string } | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importPipeline, setImportPipeline] = useState<IngestionPipelineTab>('dropzone');
+
+  const syncEditFieldsFromCustomer = (c: ScaleCustomer) => {
+    setEditName(c.name || '');
+    setEditCompany(c.company || '');
+    setEditEmail(c.email || '');
+    setEditPhone(c.phone || '');
+    setEditAddressLine1(c.addressLine1 || '');
+    setEditCity(c.city || '');
+    setEditCountry(c.country || '');
+    setEditSegment(c.segment || '');
+  };
+
+  const openCustomerDrawer = (c: ScaleCustomer) => {
+    setSelectedCustomer(c);
+    setDrawerEditMode(false);
+    syncEditFieldsFromCustomer(c);
+  };
 
   const [newName, setNewName] = useState('');
   const [newCompany, setNewCompany] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [newAddressLine1, setNewAddressLine1] = useState('');
   const [newCity, setNewCity] = useState('');
   const [newCountry, setNewCountry] = useState('');
   const [newSegment, setNewSegment] = useState<string>('retail-customer');
@@ -73,10 +112,24 @@ export const CustomersScaleView: React.FC = () => {
         sortBy,
         page,
         pageSize,
+        archivedMode,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [vault.version, query, segment, state.activeBranch, sortBy, page, pageSize]
+    [vault.version, query, segment, archivedMode, state.activeBranch, sortBy, page, pageSize]
   );
+
+  const customerNumberById = useMemo(() => {
+    const map = new Map<string, number>();
+    vault.customers.forEach((cust, idx) => {
+      map.set(cust.id, cust.numericIndex ?? idx + 1);
+    });
+    return map;
+  }, [vault.customers]);
+
+  const formatSubtleCustomerId = (cust: ScaleCustomer, fallbackIndex = 1): string => {
+    const n = cust.numericIndex ?? customerNumberById.get(cust.id) ?? fallbackIndex;
+    return `#${String(n).padStart(2, '0')}`;
+  };
 
   const totalPages = Math.max(1, Math.ceil(result.totalMatched / pageSize));
 
@@ -107,6 +160,7 @@ export const CustomersScaleView: React.FC = () => {
       company: newCompany,
       email: newEmail,
       phone: newPhone,
+      addressLine1: newAddressLine1,
       segment: newSegment,
       city: newCity,
       country: newCountry,
@@ -116,12 +170,68 @@ export const CustomersScaleView: React.FC = () => {
     setNewCompany('');
     setNewEmail('');
     setNewPhone('');
+    setNewAddressLine1('');
     setNewCity('');
     setNewCountry('');
     setSelectedCustomer(created);
+    setDrawerEditMode(false);
+    syncEditFieldsFromCustomer(created);
+    const subtleNum = formatSubtleCustomerId(created, 1);
     dispatch({
       type: 'SET_TOAST',
-      payload: bn ? `নতুন গ্রাহক সংরক্ষিত: ${created.id}` : `Saved customer ${created.id} to IndexedDB`,
+      payload: bn
+        ? `নতুন গ্রাহক সংরক্ষিত: ${created.name} (${subtleNum})`
+        : `Saved customer ${created.name} (${subtleNum})`,
+    });
+  };
+
+  const handleSaveCustomerEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCustomer) return;
+
+    const existingCleared = new Set(selectedCustomer.userClearedFields || []);
+    const optionalChecks: Array<[keyof ScaleCustomer, string]> = [
+      ['company', editCompany],
+      ['email', editEmail],
+      ['phone', editPhone],
+      ['addressLine1', editAddressLine1],
+      ['city', editCity],
+      ['country', editCountry],
+    ];
+
+    optionalChecks.forEach(([key, draftVal]) => {
+      const trimmed = draftVal.trim();
+      const prevVal = selectedCustomer[key];
+      const hadPrev = typeof prevVal === 'string' && prevVal.trim().length > 0;
+      if (!trimmed && (hadPrev || existingCleared.has(String(key)))) {
+        existingCleared.add(String(key));
+      } else if (trimmed) {
+        existingCleared.delete(String(key));
+      }
+    });
+
+    const saved = updateVaultCustomer(selectedCustomer.id, {
+      name: editName.trim() || selectedCustomer.name,
+      company: editCompany.trim() || undefined,
+      email: editEmail.trim() || null,
+      phone: editPhone.trim() || null,
+      addressLine1: editAddressLine1.trim() || null,
+      city: editCity.trim() || null,
+      country: editCountry.trim() || null,
+      segment: editSegment.trim() || selectedCustomer.segment,
+      userClearedFields: Array.from(existingCleared),
+    });
+
+    if (saved) {
+      setSelectedCustomer(saved);
+      syncEditFieldsFromCustomer(saved);
+    }
+    setDrawerEditMode(false);
+    dispatch({
+      type: 'SET_TOAST',
+      payload: bn
+        ? `গ্রাহক আপডেট সংরক্ষিত: ${saved?.name || selectedCustomer.name}`
+        : `Updated ${saved?.name || selectedCustomer.name}`,
     });
   };
 
@@ -281,9 +391,35 @@ export const CustomersScaleView: React.FC = () => {
             </div>
           </div>
 
-          {/* Segment Tabs & Sort */}
+          {/* Segment Tabs, Active/Archived & Sort */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex p-0.5 mr-1 rounded-md border border-white/[0.09] bg-[#08080e] text-[11px] font-mono">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArchivedMode('active');
+                    setPage(1);
+                  }}
+                  className={`px-2 py-1 rounded cursor-pointer ${
+                    archivedMode === 'active' ? 'bg-white text-[#06060b] font-bold' : 'text-zinc-400'
+                  }`}
+                >
+                  {bn ? 'সক্রিয়' : 'Active'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArchivedMode('archived');
+                    setPage(1);
+                  }}
+                  className={`px-2 py-1 rounded cursor-pointer ${
+                    archivedMode === 'archived' ? 'bg-white text-[#06060b] font-bold' : 'text-zinc-400'
+                  }`}
+                >
+                  {bn ? 'আর্কাইভ' : 'Archived'} ({vault.customers.filter((c) => c.archived).length})
+                </button>
+              </div>
               {dynamicSegments.map((tab) => (
                 <button
                   key={tab}
@@ -360,14 +496,17 @@ export const CustomersScaleView: React.FC = () => {
                       </td>
                     </tr>
                   )}
-                  {result.pageItems.map((c) => (
+                  {result.pageItems.map((c, idx) => (
                     <tr
                       key={c.id}
-                      onClick={() => setSelectedCustomer(c)}
+                      onClick={() => openCustomerDrawer(c)}
                       className="hh-row-interactive hover:bg-white/[0.035] cursor-pointer"
                     >
-                      <td className="py-2.5 px-4 font-mono text-[11px] text-[#facc15] whitespace-nowrap">
-                        {c.id}
+                      <td
+                        title={c.id}
+                        className="py-2.5 px-4 font-mono text-[11px] text-zinc-500 tabular-nums whitespace-nowrap"
+                      >
+                        {formatSubtleCustomerId(c, (page - 1) * pageSize + idx + 1)}
                       </td>
                       <td className="py-2.5 px-3">
                         <div className="font-semibold text-white">{c.company || c.name || '—'}</div>
@@ -378,7 +517,10 @@ export const CustomersScaleView: React.FC = () => {
                       <td className="py-2.5 px-3 font-mono text-zinc-300 whitespace-nowrap">
                         {c.segment ? trSegment(state.locale, c.segment) : '—'}
                       </td>
-                      <td className="py-2.5 px-3 text-zinc-300 whitespace-nowrap">
+                      <td
+                        title={c.addressLine1 || undefined}
+                        className="py-2.5 px-3 text-zinc-300 whitespace-nowrap"
+                      >
                         {[c.city, c.country].filter(Boolean).join(', ') || '—'}
                       </td>
                       <td className="py-2.5 px-3 font-mono text-[11px] text-zinc-400 whitespace-nowrap">
@@ -469,7 +611,12 @@ export const CustomersScaleView: React.FC = () => {
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-white/10">
                 <div>
-                  <div className="text-[11px] font-mono text-[#facc15]">{selectedCustomer.id}</div>
+                  <div
+                    title={selectedCustomer.id}
+                    className="text-[11px] font-mono text-zinc-500 tabular-nums"
+                  >
+                    {formatSubtleCustomerId(selectedCustomer, 1)} · {selectedCustomer.id}
+                  </div>
                   <div className="text-lg font-bold text-white">
                     {selectedCustomer.company || selectedCustomer.name || '—'}
                   </div>
@@ -484,25 +631,177 @@ export const CustomersScaleView: React.FC = () => {
                 </button>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-[#050507] border border-white/10 space-y-1.5 text-xs">
-                <div className="flex items-center gap-2 font-semibold text-white">
-                  <UserCheck className="w-4 h-4 text-[#10b981]" />
-                  <span>{selectedCustomer.name || '—'}</span>
+              {!drawerEditMode ? (
+                <div className="p-3.5 rounded-lg bg-[#050507] border border-white/10 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold text-white">
+                      <UserCheck className="w-4 h-4 text-[#10b981]" />
+                      <span>{selectedCustomer.name || '—'}</span>
+                    </div>
+                    {selectedCustomer.archived && (
+                      <span className="text-[10px] font-mono text-zinc-500">
+                        {bn ? 'আর্কাইভড' : 'Archived'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-zinc-400 font-mono">
+                    Email: {selectedCustomer.email || '—'}
+                  </div>
+                  <div className="text-zinc-400 font-mono">
+                    Phone: {selectedCustomer.phone || '—'}
+                  </div>
+                  <div className="text-zinc-400">
+                    Address: {selectedCustomer.addressLine1 || '—'}
+                  </div>
+                  <div className="text-zinc-400">
+                    {[selectedCustomer.city, selectedCustomer.country].filter(Boolean).join(', ') || '—'} ·{' '}
+                    {selectedCustomer.segment || '—'}
+                  </div>
+                  <div className="text-zinc-500 font-mono text-[10px] pt-1 flex justify-between">
+                    <span>Created: {selectedCustomer.createdAt ? selectedCustomer.createdAt.slice(0, 10) : '—'}</span>
+                    <span>Last Order: {selectedCustomer.lastOrderAt ? selectedCustomer.lastOrderAt.slice(0, 10) : '—'}</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/[0.06]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        syncEditFieldsFromCustomer(selectedCustomer);
+                        setDrawerEditMode(true);
+                      }}
+                      className="h-7 px-2.5 rounded bg-[#08080e] border border-white/15 hover:border-white/30 text-zinc-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3 text-zinc-400" />
+                      <span>{bn ? 'সম্পাদনা' : 'Edit'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRevTarget({ id: selectedCustomer.id, title: selectedCustomer.name })}
+                      className="h-7 px-2.5 rounded bg-[#08080e] border border-white/15 text-zinc-200 text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <History className="w-3 h-3 text-[#facc15]" />
+                      <span>{bn ? 'রিভিশন' : 'Revisions'}</span>
+                    </button>
+                    {selectedCustomer.archived ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          restoreVaultCustomer(selectedCustomer.id);
+                          setSelectedCustomer(null);
+                        }}
+                        className="h-7 px-2.5 rounded bg-[#08080e] border border-[#10b981]/40 text-[#10b981] text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>{bn ? 'রিস্টোর' : 'Restore'}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          archiveVaultCustomer(selectedCustomer.id);
+                          setSelectedCustomer(null);
+                        }}
+                        className="h-7 px-2.5 rounded bg-[#08080e] border border-white/15 text-zinc-400 hover:text-[#e11d48] text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Archive className="w-3 h-3" />
+                        <span>{bn ? 'আর্কাইভ' : 'Archive'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="font-mono text-zinc-400">Email: {selectedCustomer.email || '—'}</div>
-                <div className="font-mono text-zinc-400">Phone: {selectedCustomer.phone || '—'}</div>
-                <div className="text-zinc-300">
-                  Address: {selectedCustomer.addressLine1 || '—'}
-                </div>
-                <div className="text-zinc-400 font-mono text-[11px]">
-                  {[selectedCustomer.city, selectedCustomer.country].filter(Boolean).join(', ') || '—'}
-                  {selectedCustomer.segment ? ` · ${selectedCustomer.segment}` : ''}
-                </div>
-                <div className="text-zinc-500 font-mono text-[10px] pt-1 flex justify-between">
-                  <span>Created: {selectedCustomer.createdAt ? selectedCustomer.createdAt.slice(0, 10) : '—'}</span>
-                  <span>Last Order: {selectedCustomer.lastOrderAt ? selectedCustomer.lastOrderAt.slice(0, 10) : '—'}</span>
-                </div>
-              </div>
+              ) : (
+                <form
+                  onSubmit={handleSaveCustomerEdit}
+                  className="p-3.5 rounded-lg bg-[#050507] border border-white/15 space-y-2.5 text-xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-white">
+                      {bn ? 'গ্রাহক তথ্য সম্পাদনা' : 'Edit Customer Details'}
+                    </span>
+                    <span className="text-[10px] font-mono text-zinc-500">
+                      {formatSubtleCustomerId(selectedCustomer, 1)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      placeholder={bn ? 'নাম *' : 'Full Name *'}
+                      className="h-8 px-2.5 rounded bg-[#08080e] border border-white/10 text-zinc-200 outline-none focus:border-white/30"
+                    />
+                    <input
+                      type="text"
+                      value={editCompany}
+                      onChange={(e) => setEditCompany(e.target.value)}
+                      placeholder={bn ? 'কোম্পানি' : 'Company'}
+                      className="h-8 px-2.5 rounded bg-[#08080e] border border-white/10 text-zinc-200 outline-none focus:border-white/30"
+                    />
+                    <input
+                      type="email"
+                      value={editEmail}
+                      onChange={(e) => setEditEmail(e.target.value)}
+                      placeholder="Email"
+                      className="h-8 px-2.5 rounded bg-[#08080e] border border-white/10 font-mono text-zinc-200 outline-none focus:border-white/30"
+                    />
+                    <input
+                      type="text"
+                      value={editPhone}
+                      onChange={(e) => setEditPhone(e.target.value)}
+                      placeholder="Phone"
+                      className="h-8 px-2.5 rounded bg-[#08080e] border border-white/10 font-mono text-zinc-200 outline-none focus:border-white/30"
+                    />
+                    <input
+                      type="text"
+                      value={editAddressLine1}
+                      onChange={(e) => setEditAddressLine1(e.target.value)}
+                      placeholder={bn ? 'রাস্তা / বাসা ঠিকানা' : 'Address (House, Road, Area)'}
+                      className="sm:col-span-2 h-8 px-2.5 rounded bg-[#08080e] border border-white/10 text-zinc-200 outline-none focus:border-white/30"
+                    />
+                    <input
+                      type="text"
+                      value={editCity}
+                      onChange={(e) => setEditCity(e.target.value)}
+                      placeholder="City"
+                      className="h-8 px-2.5 rounded bg-[#08080e] border border-white/10 text-zinc-200 outline-none focus:border-white/30"
+                    />
+                    <input
+                      type="text"
+                      value={editCountry}
+                      onChange={(e) => setEditCountry(e.target.value)}
+                      placeholder="Country"
+                      className="h-8 px-2.5 rounded bg-[#08080e] border border-white/10 text-zinc-200 outline-none focus:border-white/30"
+                    />
+                    <input
+                      type="text"
+                      value={editSegment}
+                      onChange={(e) => setEditSegment(e.target.value)}
+                      placeholder="Segment"
+                      className="sm:col-span-2 h-8 px-2.5 rounded bg-[#08080e] border border-white/10 text-zinc-200 outline-none focus:border-white/30"
+                    />
+                  </div>
+                  <div className="flex items-center justify-end gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        syncEditFieldsFromCustomer(selectedCustomer);
+                        setDrawerEditMode(false);
+                      }}
+                      className="h-7 px-2.5 rounded bg-[#08080e] border border-white/15 text-zinc-300 text-[11px] cursor-pointer"
+                    >
+                      {bn ? 'বাতিল' : 'Cancel'}
+                    </button>
+                    <button
+                      type="submit"
+                      className="h-7 px-3 rounded bg-[#e11d48] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Save className="w-3 h-3" />
+                      <span>{bn ? 'সংরক্ষণ' : 'Save'}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
 
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div className="p-3 rounded bg-[#050507] border border-white/10">
@@ -591,9 +890,31 @@ export const CustomersScaleView: React.FC = () => {
               </div>
             </div>
 
-            <div className="pt-4 border-t border-white/10 text-[10px] font-mono text-zinc-500 flex justify-between">
-              <span>HANDS &amp; HEAD · {selectedCustomer.branchId}</span>
-              <span>{selectedCustomer.tags.join(' · ') || '—'}</span>
+            <div className="pt-4 border-t border-white/10 space-y-2.5">
+              <div className="text-[10px] font-mono text-zinc-500 flex justify-between">
+                <span>HANDS &amp; HEAD · {selectedCustomer.branchId}</span>
+                <span>{selectedCustomer.tags.join(' · ') || '—'}</span>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const custLabel = `${selectedCustomer.name} (${formatSubtleCustomerId(selectedCustomer, 1)})`;
+                    setSelectedCustomer(null);
+                    dispatch({ type: 'SET_NAV', payload: { nav: 'Agentic' } });
+                    dispatch({
+                      type: 'SET_TOAST',
+                      payload: bn
+                        ? `AI ASSISTANT খোলা হয়েছে · ${custLabel}`
+                        : `AI ASSISTANT opened for ${custLabel}`,
+                    });
+                  }}
+                  className="h-8 px-3 rounded bg-[#050507] hover:bg-[#101018] border border-white/15 text-[11px] font-mono font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#facc15]" />
+                  <span>AI ASSISTANT</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -652,6 +973,13 @@ export const CustomersScaleView: React.FC = () => {
                 placeholder="Phone"
                 className="h-9 px-3 rounded bg-[#050507] border border-white/15 outline-none"
               />
+              <input
+                type="text"
+                value={newAddressLine1}
+                onChange={(e) => setNewAddressLine1(e.target.value)}
+                placeholder={bn ? 'ঠিকানা (বাসা, রোড, এলাকা)' : 'Address (House, Road, Area)'}
+                className="h-9 px-3 rounded bg-[#050507] border border-white/15 outline-none"
+              />
               <div className="grid grid-cols-2 gap-2">
                 <input
                   type="text"
@@ -694,6 +1022,16 @@ export const CustomersScaleView: React.FC = () => {
             </div>
           </form>
         </div>
+      )}
+
+      {revTarget && (
+        <RevisionsDrawer
+          open={Boolean(revTarget)}
+          collection="customers"
+          docId={revTarget.id}
+          title={revTarget.title}
+          onClose={() => setRevTarget(null)}
+        />
       )}
 
       <BulkCsvImportModal

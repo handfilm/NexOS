@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { SAAS_PLANS } from '../../data/seedPlatform';
+import { OWNER_EMAIL, useCmsGateway } from '../../engine/cmsSyncGateway';
 import {
   evaluateFeatureGate,
   signInWithGooglePopup,
@@ -30,6 +31,7 @@ const BRANCH_OPTIONS: { id: BranchId; label: string; labelBn: string }[] = [
 
 export const GoogleAuthModal: React.FC = () => {
   const { state, dispatch, activeTenant, activePlan } = useBuilderStore();
+  const cms = useCmsGateway();
   const bn = state.locale === 'bn';
 
   const [authBusy, setAuthBusy] = useState(false);
@@ -187,11 +189,23 @@ export const GoogleAuthModal: React.FC = () => {
                   <span>{bn ? 'Google সাইন-ইন ও ক্লাউড Firestore সিঙ্ক' : 'Google Sign-In & Cloud Firestore Sync'}</span>
                 </div>
                 <div className="text-[11px] font-mono text-zinc-400 mt-0.5">
-                  {state.tenants.length} {bn ? 'টি স্টোর যুক্ত' : 'stores'} · {activeTenant.domain} · {state.cloudSync.status.toUpperCase()}
+                  {state.tenants.length} {bn ? 'টি স্টোর যুক্ত' : 'stores'} · {activeTenant.domain} ·{' '}
+                  {cms.syncState === 'synced' ? 'SYNCED' : cms.syncState === 'syncing' ? 'SYNCING' : 'LOCAL'} ·{' '}
+                  {(cms.userEmail?.toLowerCase() === OWNER_EMAIL ? 'OWNER' : cms.role || 'LOCAL').toUpperCase()}
                 </div>
               </div>
 
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    dispatch({ type: 'SET_AUTH_MODAL_OPEN', payload: false });
+                    dispatch({ type: 'SET_NAV', payload: { nav: 'Settings' } });
+                  }}
+                  className="h-8 px-2.5 rounded-md bg-[#101018] border border-white/10 text-xs font-mono text-zinc-300 hover:text-white cursor-pointer"
+                >
+                  {bn ? 'টিম রোল' : 'Team Roles'}
+                </button>
                 <button
                   type="button"
                   onClick={handleGoogleSignIn}
