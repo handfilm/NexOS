@@ -50,18 +50,6 @@ interface AgentFlowResult {
   logged: boolean;
 }
 
-const SUPPLIER_REGIONS = [
-  'All',
-  'Dhaka',
-  'Gazipur',
-  'Savar',
-  'Narayanganj',
-  'Ashulia',
-  'Chattogram',
-  'Tokyo/Himeji',
-  'Dongguan',
-] as const;
-
 const SUPPLIER_MOQ_CAPS: { label: string; value: number | null }[] = [
   { label: 'Any MOQ', value: null },
   { label: 'MOQ <= 100', value: 100 },
@@ -74,15 +62,6 @@ const SUPPLIER_CAP_MINS: { label: string; value: number }[] = [
   { label: '25K+/mo', value: 25000 },
   { label: '60K+/mo', value: 60000 },
 ];
-
-const ORDER_STATUS_FILTERS = [
-  'All',
-  'In Production',
-  'Paid',
-  'LC Opened',
-  'QA Passed ±1.2mm',
-  'Shipped',
-] as const;
 
 const RAWX_PREVIEW_DOMAINS = [
   {
@@ -129,6 +108,28 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
   // Catalog & CRM filter controls
   const [crmFocus, setCrmFocus] = useState<'all' | 'skus' | 'customers'>('all');
 
+  const supplierRegions = useMemo(() => {
+    const counts = new Map<string, number>();
+    vault.suppliers.forEach((s) => {
+      if (s.district) counts.set(s.district, (counts.get(s.district) || 0) + 1);
+    });
+    const top = Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 7)
+      .map(([d]) => d);
+    return ['All', ...top];
+  }, [vault.suppliers]);
+
+  const orderStatusFilters = useMemo(() => {
+    const seen = new Set<string>();
+    vault.orders.forEach((o) => {
+      if (o.status) seen.add(o.status);
+      if (o.paymentStatus) seen.add(o.paymentStatus);
+      if (o.fulfillmentStatus) seen.add(o.fulfillmentStatus);
+    });
+    return ['All', ...Array.from(seen)];
+  }, [vault.orders]);
+
   const [lastResult, setLastResult] = useState<AgentFlowResult | null>(() => {
     const t0 = performance.now();
     const topOrders = vault.orders.slice(0, 5);
@@ -140,15 +141,15 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
       latencyMs: Math.max(0.4, Number((t1 - t0).toFixed(1))),
       headline: `${vault.stats.ordersCount} Orders Synced · ৳${vault.stats.totalGmvBdt.toLocaleString()} GMV`,
       summaryMetrics: [
-        { label: 'Orders', value: `${vault.stats.ordersCount}+` },
+        { label: 'Orders', value: `${vault.stats.ordersCount}` },
         { label: 'Pipeline GMV', value: `৳${Math.round(vault.stats.totalGmvBdt / 1000).toLocaleString()}K` },
-        { label: 'Open PO', value: `${vault.stats.openProductionOrders}` },
+        { label: 'Open', value: `${vault.stats.openProductionOrders}` },
       ],
       orders: topOrders,
       activityPayload: {
         type: 'SECTION_UPDATED',
-        title: `Order Agent Checked ${vault.stats.ordersCount}+ Orders & Revenue Pulse`,
-        detail: `GMV ৳${vault.stats.totalGmvBdt.toLocaleString()} · Open PO ${vault.stats.openProductionOrders} · AOV ৳${vault.stats.avgOrderValueBdt.toLocaleString()}`,
+        title: `Order Agent Checked ${vault.stats.ordersCount} Orders & Revenue Pulse`,
+        detail: `GMV ৳${vault.stats.totalGmvBdt.toLocaleString()} · Open ${vault.stats.openProductionOrders} · AOV ৳${vault.stats.avgOrderValueBdt.toLocaleString()}`,
         routeOrSku: 'ORDERS // PULSE',
         actor: 'Order Agent',
       },
@@ -161,7 +162,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
       {
         id: 'order' as FlowAgentId,
         title: bn ? 'অর্ডার এজেন্ট' : 'Order Agent',
-        metric: `${vault.stats.ordersCount}+ Orders`,
+        metric: `${vault.stats.ordersCount} Orders`,
         sub: `৳${Math.round(vault.stats.totalGmvBdt / 1000).toLocaleString()}K GMV · ${vault.stats.openProductionOrders} Open`,
         accentHex: '#e11d48',
         icon: <ShoppingBag className="w-4 h-4" />,
@@ -169,15 +170,15 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
       {
         id: 'supplier' as FlowAgentId,
         title: bn ? 'সাপ্লায়ার এজেন্ট' : 'Supplier Agent',
-        metric: `${vault.stats.suppliersCount.toLocaleString()}+ Suppliers`,
-        sub: 'Capacity · MOQ · Region Filter',
+        metric: `${vault.stats.suppliersCount.toLocaleString()} Suppliers`,
+        sub: 'Capacity · MOQ · District Filter',
         accentHex: '#38bdf8',
         icon: <Factory className="w-4 h-4" />,
       },
       {
         id: 'catalog_crm' as FlowAgentId,
         title: bn ? 'ক্যাটালগ ও CRM এজেন্ট' : 'Catalog & CRM Agent',
-        metric: `${vault.stats.productsCount}+ SKUs · ${vault.stats.customersCount.toLocaleString()}+`,
+        metric: `${vault.stats.productsCount} SKUs · ${vault.stats.customersCount.toLocaleString()}`,
         sub: 'SKUs · Buyers · LTV Segments',
         accentHex: '#10b981',
         icon: <Users className="w-4 h-4" />,
@@ -243,16 +244,21 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
       const statusTarget = overrides?.orderStatus ?? orderStatusFilter;
       const q = cmd.toLowerCase();
       const matched = vault.orders.filter((o) => {
-        if (statusTarget !== 'All' && !o.status.toLowerCase().includes(statusTarget.toLowerCase())) {
-          return false;
+        if (statusTarget !== 'All') {
+          const st = (o.status || '').toLowerCase();
+          const ps = (o.paymentStatus || '').toLowerCase();
+          const fs = (o.fulfillmentStatus || '').toLowerCase();
+          const t = statusTarget.toLowerCase();
+          if (st !== t && ps !== t && fs !== t) return false;
         }
         if (!q || /order|pulse|revenue|gmv|check/.test(q)) {
-          if (statusTarget === 'All' && /paid|open|production|shipped|lc|qa/.test(q)) {
-            if (/paid/.test(q)) return o.status === 'Paid';
-            if (/production|open/.test(q)) return o.status === 'In Production';
-            if (/lc/.test(q)) return o.status === 'LC Opened';
-            if (/qa/.test(q)) return o.status.includes('QA');
-            if (/shipped/.test(q)) return o.status === 'Shipped';
+          if (statusTarget === 'All' && /paid|unpaid|open|completed|delivered|fulfilled|unfulfilled/.test(q)) {
+            if (/unpaid/.test(q)) return (o.paymentStatus || '').toLowerCase() === 'unpaid';
+            if (/paid/.test(q)) return (o.paymentStatus || '').toLowerCase() === 'paid';
+            if (/open/.test(q)) return (o.status || '').toLowerCase() === 'open';
+            if (/completed/.test(q)) return (o.status || '').toLowerCase() === 'completed';
+            if (/unfulfilled/.test(q)) return (o.fulfillmentStatus || '').toLowerCase() === 'unfulfilled';
+            if (/delivered|fulfilled/.test(q)) return (o.fulfillmentStatus || '').toLowerCase() === 'delivered' || (o.fulfillmentStatus || '').toLowerCase() === 'fulfilled';
           }
           return true;
         }
@@ -267,7 +273,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
 
       const subsetGmv = matched.reduce((acc, o) => acc + o.totalBdt, 0);
       const openCount = matched.filter(
-        (o) => o.status === 'In Production' || o.status === 'LC Opened'
+        (o) => (o.status || '').toLowerCase() === 'open'
       ).length;
 
       finishWithResult({
@@ -277,13 +283,13 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
         summaryMetrics: [
           { label: 'Matched', value: `${matched.length}/${vault.stats.ordersCount}` },
           { label: 'Volume GMV', value: `৳${subsetGmv.toLocaleString()}` },
-          { label: 'Open PO', value: `${openCount}` },
+          { label: 'Open', value: `${openCount}` },
         ],
         orders: matched.slice(0, 6),
         activityPayload: {
           type: 'SECTION_UPDATED',
           title: `Order Agent: ${matched.length} Orders Checked (${statusTarget})`,
-          detail: `Revenue Pulse ৳${subsetGmv.toLocaleString()} · ${openCount} Open Production Orders`,
+          detail: `Revenue Pulse ৳${subsetGmv.toLocaleString()} · ${openCount} Open Orders`,
           routeOrSku: matched[0]?.orderNumber || 'ORDERS // VAULT',
           actor: 'Order Agent',
         },
@@ -296,13 +302,12 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
       const moqVal = overrides?.supMaxMoq !== undefined ? overrides.supMaxMoq : supMaxMoq;
       const minCapVal = overrides?.supMinCap ?? supMinCap;
 
-      // Auto-parse district or MOQ hints from command text if user typed them
       let qClean = cmd;
       let inferredDistrict = regionVal;
-      for (const dist of SUPPLIER_REGIONS) {
-        if (dist !== 'All' && cmd.toLowerCase().includes(dist.toLowerCase().split('/')[0])) {
+      for (const dist of supplierRegions) {
+        if (dist !== 'All' && cmd.toLowerCase().includes(dist.toLowerCase())) {
           inferredDistrict = dist;
-          qClean = qClean.replace(new RegExp(dist.split('/')[0], 'ig'), '').trim();
+          qClean = qClean.replace(new RegExp(dist, 'ig'), '').trim();
           break;
         }
       }
@@ -323,7 +328,9 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
         pageSize: 60,
       });
 
-      const capacityFiltered = res.pageItems.filter((s) => s.capacityMonthly >= minCapVal);
+      const capacityFiltered = res.pageItems.filter(
+        (s) => minCapVal === 0 || (s.capacityMonthly != null && s.capacityMonthly >= minCapVal)
+      );
 
       finishWithResult({
         agentId: 'supplier',
@@ -333,14 +340,14 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
         headline: `${res.totalMatched.toLocaleString()} Suppliers Found (${res.queryMs}ms)`,
         summaryMetrics: [
           { label: 'Matched', value: `${res.totalMatched.toLocaleString()}/${vault.stats.suppliersCount.toLocaleString()}` },
-          { label: 'LWG Gold', value: `${res.lwgGoldCount.toLocaleString()}` },
-          { label: '72h Sample', value: `${res.sample72hCount.toLocaleString()}` },
+          { label: 'Bonded RMG', value: `${res.lwgGoldCount.toLocaleString()}` },
+          { label: 'With Lead Time', value: `${res.sample72hCount.toLocaleString()}` },
         ],
         suppliers: capacityFiltered.slice(0, 6),
         activityPayload: {
           type: 'SECTION_UPDATED',
-          title: `Supplier Agent Queried ${res.totalMatched.toLocaleString()} Verified Suppliers`,
-          detail: `Region ${inferredDistrict} · ${effectiveMoq ? `MOQ <= ${effectiveMoq}` : 'All MOQ'} · ${res.lwgGoldCount} LWG Gold`,
+          title: `Supplier Agent Queried ${res.totalMatched.toLocaleString()} Suppliers`,
+          detail: `Region ${inferredDistrict} · ${effectiveMoq ? `MOQ <= ${effectiveMoq}` : 'All MOQ'} · ${res.lwgGoldCount} Bonded/Audited`,
           routeOrSku: `SUPPLIERS // ${inferredDistrict.toUpperCase()}`,
           actor: 'Supplier Agent',
         },
@@ -368,14 +375,14 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
           p.sku.toLowerCase().includes(s) ||
           p.title.toLowerCase().includes(s) ||
           p.collection.toLowerCase().includes(s) ||
-          p.gsmOrMm.toLowerCase().includes(s) ||
+          (p.gsmOrMm || '').toLowerCase().includes(s) ||
           p.category.toLowerCase().includes(s)
         );
       });
 
       finishWithResult({
         agentId: 'catalog_crm',
-        commandText: cmd || 'Catalog (36+ SKUs) & CRM (15,265+ Customers)',
+        commandText: cmd || `Catalog (${vault.stats.productsCount} SKUs) & CRM (${vault.stats.customersCount.toLocaleString()} Customers)`,
         headline: `${matchedProducts.length} SKUs & ${custRes.totalMatched.toLocaleString()} Buyers Matched`,
         summaryMetrics: [
           { label: 'SKUs', value: `${matchedProducts.length}/${vault.stats.productsCount}` },
@@ -387,7 +394,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
         activityPayload: {
           type: 'SKU_PUSHED',
           title: `Catalog & CRM Agent Synced ${matchedProducts.length} SKUs & ${custRes.totalMatched.toLocaleString()} Buyers`,
-          detail: `Top SKU: ${matchedProducts[0]?.sku || 'RAWX-01'} · CRM Pool LTV ৳${Math.round(custRes.totalLtvBdt / 1_000_000).toLocaleString()}M`,
+          detail: `Top SKU: ${matchedProducts[0]?.sku || '—'} · CRM Pool LTV ৳${Math.round(custRes.totalLtvBdt / 1_000_000).toLocaleString()}M`,
           routeOrSku: matchedProducts[0]?.sku ? `SKU // ${matchedProducts[0].sku}` : 'CRM // VAULT',
           actor: 'Catalog & CRM Agent',
         },
@@ -565,9 +572,9 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
               {bn ? 'এজেন্টিক ফ্লো ও ৪-এজেন্ট সোয়ার্ম' : 'Agent Swarm & Agentic Flow'}
             </div>
             <div className="text-[11px] font-mono text-zinc-400 tabular-nums truncate">
-              AI ASSISTANT · {vault.stats.customersCount.toLocaleString()}+ CUST ·{' '}
-              {vault.stats.suppliersCount.toLocaleString()}+ SUP · {vault.stats.ordersCount}+ ORD ·{' '}
-              {vault.stats.productsCount}+ SKUS
+              AI ASSISTANT · {vault.stats.customersCount.toLocaleString()} CUST ·{' '}
+              {vault.stats.suppliersCount.toLocaleString()} SUP · {vault.stats.ordersCount} ORD ·{' '}
+              {vault.stats.productsCount} SKUS
             </div>
           </div>
         </div>
@@ -750,7 +757,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
         {/* Interactive Agent-Specific Controls */}
         {selectedAgent === 'order' && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {ORDER_STATUS_FILTERS.map((st) => (
+            {orderStatusFilters.map((st) => (
               <button
                 key={st}
                 type="button"
@@ -773,7 +780,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
         {selectedAgent === 'supplier' && (
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              {SUPPLIER_REGIONS.map((reg) => (
+              {supplierRegions.map((reg) => (
                 <button
                   key={reg}
                   type="button"
@@ -835,8 +842,8 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
             {(
               [
                 { id: 'all', label: 'SKUs + Customers' },
-                { id: 'skus', label: `36+ SKUs Only` },
-                { id: 'customers', label: `15,265+ Customers Only` },
+                { id: 'skus', label: `${vault.stats.productsCount} SKUs Only` },
+                { id: 'customers', label: `${vault.stats.customersCount.toLocaleString()} Customers Only` },
               ] as const
             ).map((opt) => (
               <button
@@ -954,13 +961,15 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
                       <div className="min-w-0">
                         <div className="font-semibold text-zinc-100 truncate">{sup.name}</div>
                         <div className="text-[11px] font-mono text-zinc-400 truncate">
-                          {sup.district} · {sup.division} · {sup.compliance.join(', ')}
+                          {sup.district || '—'} · {sup.division || '—'} · {sup.compliance.join(', ') || '—'}
                         </div>
                       </div>
                       <div className="text-right shrink-0 font-mono tabular-nums">
-                        <div className="text-[#38bdf8] font-semibold">MOQ {sup.moq}</div>
+                        <div className="text-[#38bdf8] font-semibold">
+                          {sup.moqDisplay || (sup.moq != null ? `MOQ ${sup.moq}` : '—')}
+                        </div>
                         <div className="text-[10px] text-zinc-400">
-                          {sup.capacityMonthly.toLocaleString()}/mo
+                          {sup.capacityDisplay || (sup.capacityMonthly != null ? `${sup.capacityMonthly.toLocaleString()}/mo` : '—')}
                         </div>
                       </div>
                     </div>
@@ -987,7 +996,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
                         <div className="min-w-0">
                           <div className="font-semibold text-zinc-100 truncate">{prod.title}</div>
                           <div className="text-[10px] font-mono text-zinc-400 truncate">
-                            {prod.sku} · {prod.gsmOrMm}
+                            {prod.sku} · {prod.gsmOrMm || prod.category}
                           </div>
                         </div>
                         <div className="font-mono text-right shrink-0 tabular-nums">
@@ -1005,7 +1014,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
                   <div className="divide-y divide-white/[0.06] rounded-lg bg-[#050507] border border-white/[0.08]">
                     <div className="px-3 py-1.5 text-[10px] font-mono text-zinc-500 flex items-center gap-1.5">
                       <Users className="w-3 h-3" />
-                      <span>MATCHED CRM BUYERS ({vault.stats.customersCount.toLocaleString()}+)</span>
+                      <span>MATCHED CRM BUYERS ({vault.stats.customersCount.toLocaleString()})</span>
                     </div>
                     {lastResult.customers.map((cust) => (
                       <div
@@ -1018,7 +1027,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
                             {cust.company || cust.name}
                           </div>
                           <div className="text-[10px] font-mono text-zinc-400 truncate">
-                            {cust.city}, {cust.country} · {cust.segment}
+                            {[cust.city, cust.country].filter(Boolean).join(', ') || '—'} · {cust.segment}
                           </div>
                         </div>
                         <div className="font-mono text-right shrink-0 tabular-nums">

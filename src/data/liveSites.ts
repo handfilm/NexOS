@@ -19,8 +19,8 @@ export const NATIVE_LIVE_SITES: NativeLiveSiteEntry[] = [
     kind: 'storefront',
     badge: '18-STAGE CINEMA',
     summary:
-      'Flagship RAWx Hide & Steel trilingual storefront featuring 3-Reel Sync Theater, 5-Rail Slider Cinema, and locked 30+ SKU drops.',
-    highlightMetrics: ['18 Living Stages', '420 GSM + 2.4mm Hide', 'Live Schema Sync'],
+      'Flagship RAWx Hide & Steel trilingual storefront featuring 3-Reel Sync Theater, 5-Rail Slider Cinema, and live codebase SKU drops.',
+    highlightMetrics: ['18 Living Stages', '11 Codebase SKUs', 'Live Schema Sync'],
     accentHex: '#e11d48',
   },
   {
@@ -67,8 +67,8 @@ export const NATIVE_LIVE_SITES: NativeLiveSiteEntry[] = [
     kind: 'b2b',
     badge: 'FOB / LC PORTAL',
     summary:
-      'Export wholesale terminal for EU & Japan buyers managing MOQ specs, container lead times, and irrevocable LC documentation.',
-    highlightMetrics: ['2,700+ Suppliers', '±1.2mm QA Spec', 'FOB Chattogram'],
+      'Export wholesale terminal for buyers managing MOQ specs, container lead times, and verified RMG factory routing.',
+    highlightMetrics: ['2,749 Suppliers', 'BONDED RMG', 'FOB Chattogram'],
     accentHex: '#10b981',
   },
   {
@@ -79,8 +79,8 @@ export const NATIVE_LIVE_SITES: NativeLiveSiteEntry[] = [
     kind: 'storefront',
     badge: 'BDT VAULT',
     summary:
-      'Bangladesh same-day D2C storefront powered by Nagad instant checkout, COD courier dispatch, and 15,000+ customer loyalty CRM.',
-    highlightMetrics: ['15,000+ Customers', 'Same-Day Dhaka', 'Nagad + COD'],
+      'Bangladesh D2C storefront connected directly to the 15,254 customer directory and 44 codebase orders.',
+    highlightMetrics: ['15,254 Customers', 'Same-Day Dhaka', 'Nagad + COD'],
     accentHex: '#fb923c',
   },
   {

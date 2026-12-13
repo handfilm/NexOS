@@ -174,7 +174,14 @@ let _quotaReached = false;
  *   using writeBatch(db) and doc(db, "customers", docId) with { merge: true }.
  * - Handles free-tier Firestore quota exhaustion transparently without error throwing or retries.
  */
-export async function ensureFirestoreSeeded(bundledRecords?: any[]): Promise<boolean> {
+export async function ensureFirestoreSeeded(_bundledRecords?: any[]): Promise<boolean> {
+  // Seeding disabled: UI connects directly to existing codebase datasets without importing/appending seed data.
+  _seedingComplete = true;
+  return true;
+}
+
+/* Legacy auto-seed block disabled below */
+async function _disabledLegacySeed(bundledRecords?: any[]): Promise<boolean> {
   if (_seedingComplete || _quotaReached) return true;
   if (_isSeeding) return false;
 
@@ -445,8 +452,8 @@ export function isMockOrder(o: any): boolean {
   const id = String(o.id || o.rawId || '');
   const num = String(o.orderNumber || '');
   const name = String(o.customerName || o.customerSnapshot?.name || o.contactName || '');
-  if (id === 'ord-1048' || id === 'ord-1047' || id === 'BD-RFQ-0D2510A5') return true;
-  if (num === 'ord-1048' || num === 'ord-1047' || num === 'BD-RFQ-0D2510A5') return true;
+  if (id === 'ord-1048' || id === 'ord-1047') return true;
+  if (num === 'ord-1048' || num === 'ord-1047') return true;
   if (name === 'Amsterdam Goods B.V.' || name === 'London Retail Group') return true;
   return false;
 }

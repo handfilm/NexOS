@@ -245,11 +245,11 @@ export const NativeLiveBrowserModal: React.FC = () => {
                     <div className="p-3 rounded bg-[#050507] border border-white/10 space-y-1">
                       <div className="text-zinc-500">LOCKED DATA CORE</div>
                       <div className="text-white font-bold">
-                        {vault.stats.customersCount.toLocaleString()}+ Customers ·{' '}
-                        {vault.stats.suppliersCount.toLocaleString()}+ Suppliers
+                        {vault.stats.customersCount.toLocaleString()} Customers ·{' '}
+                        {vault.stats.suppliersCount.toLocaleString()} Suppliers
                       </div>
                       <div className="text-[#facc15]">
-                        {vault.stats.ordersCount}+ Orders · {vault.stats.productsCount}+ SKUs
+                        {vault.stats.ordersCount} Orders · {vault.stats.productsCount} SKUs
                       </div>
                     </div>
                     <div className="p-3 rounded bg-[#050507] border border-white/10 space-y-1">
@@ -289,19 +289,25 @@ export const NativeLiveBrowserModal: React.FC = () => {
                           key={p.id}
                           className="rounded-xl overflow-hidden hh-card-box flex flex-col"
                         >
-                          <div className="h-44 bg-black overflow-hidden relative">
-                            <img
-                              src={p.mediaUrl}
-                              alt={p.title}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
-                            />
+                          <div className="h-44 bg-black overflow-hidden relative flex items-center justify-center">
+                            {p.mediaUrl ? (
+                              <img
+                                src={p.mediaUrl}
+                                alt={p.title}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <span className="text-xs font-mono text-zinc-600">{p.sku}</span>
+                            )}
                             <div className="absolute inset-0 bg-gradient-to-t from-[#090910] via-transparent to-transparent" />
                           </div>
                           <div className="p-3.5 space-y-1">
                             <div className="text-xs font-bold text-white truncate">{p.title}</div>
                             <div className="text-[11px] font-mono text-zinc-400 tabular-nums">
-                              {p.sku} · {p.gsmOrMm} · FOB ${p.fobUsd}
+                              {[p.sku, p.gsmOrMm, p.fobUsd != null ? `FOB $${p.fobUsd}` : `৳${p.priceBdt.toLocaleString()}`]
+                                .filter(Boolean)
+                                .join(' · ')}
                             </div>
                           </div>
                         </div>

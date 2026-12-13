@@ -82,7 +82,7 @@ export const RawxLiveActivityWidget: React.FC<RawxLiveActivityWidgetProps> = ({
             </div>
             {!compact && (
               <div className="text-[11px] font-mono text-zinc-500 truncate">
-                BroadcastChannel(rawx_admin_bus) · rawx_activity_log_v1
+                BroadcastChannel(rawx_admin_bus) · rawx_activity_log_v2
               </div>
             )}
           </div>

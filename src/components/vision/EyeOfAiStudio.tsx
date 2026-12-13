@@ -21,6 +21,7 @@ import {
 import {
   EYE_STUDIO_SAMPLES,
   EyeStudioSamplePreset,
+  PixelTelemetry,
   analyzePixelTelemetry,
   computeReadIqAnalysis,
   runDeterministicEyeScan,
@@ -111,7 +112,7 @@ export const EyeOfAiStudio: React.FC = () => {
   };
 
   const runOpticalCaptureScan = () => {
-    let telemetry = undefined;
+    let telemetry: PixelTelemetry | undefined = undefined;
     let frameDataUrl = capturedDataUrl || undefined;
 
     if (cameraActive && videoRef.current && canvasRef.current) {
@@ -158,7 +159,7 @@ export const EyeOfAiStudio: React.FC = () => {
       const img = new Image();
       img.onload = () => {
         const cvs = canvasRef.current;
-        let tel = undefined;
+        let tel: PixelTelemetry | undefined = undefined;
         if (cvs) {
           cvs.width = Math.min(480, img.width || 480);
           cvs.height = Math.min(360, img.height || 360);

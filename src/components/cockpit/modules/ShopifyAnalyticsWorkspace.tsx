@@ -15,6 +15,7 @@ import {
 import { AnalyticsSubTab } from '../shopifyCockpitConfig';
 import { AdminPersistedState } from '../adminStateStore';
 import { OrderRecord } from '../../../lib/persistence';
+import { LOCKED_CODEBASE_CORE } from '../../../data/lockedCodebaseCore';
 
 export interface ShopifyAnalyticsWorkspaceProps {
   subTab: AnalyticsSubTab;
@@ -33,15 +34,17 @@ interface GlobeCity {
   status: string;
 }
 
-const LIVE_CITIES: GlobeCity[] = [
-  { id: 'c-dac', city: 'Dhaka', country: 'Bangladesh', lat: 23.81, lon: 90.41, visitors: 18, status: '3 active checkouts' },
-  { id: 'c-cgp', city: 'Chattogram', country: 'Bangladesh', lat: 22.35, lon: 91.78, visitors: 6, status: '1 checking out' },
-  { id: 'c-ams', city: 'Amsterdam', country: 'Netherlands', lat: 52.37, lon: 4.9, visitors: 5, status: 'B2B Catalog browsing' },
-  { id: 'c-ber', city: 'Berlin', country: 'Germany', lat: 52.52, lon: 13.4, visitors: 4, status: 'RAWx Lookbook' },
-  { id: 'c-lon', city: 'London', country: 'United Kingdom', lat: 51.5, lon: -0.12, visitors: 3, status: '2 active carts' },
-  { id: 'c-tyo', city: 'Tokyo', country: 'Japan', lat: 35.67, lon: 139.65, visitors: 2, status: 'Arutemika sample spec' },
-  { id: 'c-nyc', city: 'New York', country: 'United States', lat: 40.71, lon: -74.0, visitors: 4, status: 'Leather Vault D2C' },
-];
+const CITY_COORDS: Record<string, { lat: number; lon: number; country: string }> = {
+  dhaka: { lat: 23.81, lon: 90.41, country: 'Bangladesh' },
+  chattogram: { lat: 22.35, lon: 91.78, country: 'Bangladesh' },
+  chittagong: { lat: 22.35, lon: 91.78, country: 'Bangladesh' },
+  sylhet: { lat: 24.89, lon: 91.87, country: 'Bangladesh' },
+  rajshahi: { lat: 24.37, lon: 88.6, country: 'Bangladesh' },
+  khulna: { lat: 22.84, lon: 89.54, country: 'Bangladesh' },
+  gazipur: { lat: 24.0, lon: 90.42, country: 'Bangladesh' },
+  narayanganj: { lat: 23.62, lon: 90.5, country: 'Bangladesh' },
+  savar: { lat: 23.86, lon: 90.26, country: 'Bangladesh' },
+};
 
 interface ReportDefinition {
   id: string;
@@ -53,14 +56,6 @@ interface ReportDefinition {
   valueLabel: string;
 }
 
-const INITIAL_REPORTS: ReportDefinition[] = [
-  { id: 'rep-1', name: 'Sales over time', category: 'Sales', lastViewed: 'Today', metric: 'Gross sales', dimension: 'Day', valueLabel: '৳714,300' },
-  { id: 'rep-2', name: 'Sales by product', category: 'Sales', lastViewed: 'Yesterday', metric: 'Net sales', dimension: 'Product title', valueLabel: '48 SKUs' },
-  { id: 'rep-3', name: 'Sessions by location', category: 'Acquisition', lastViewed: '2 days ago', metric: 'Sessions', dimension: 'Country / City', valueLabel: '28,420 sessions' },
-  { id: 'rep-4', name: 'Arutemika B2B sample conversion', category: 'B2B Export', lastViewed: 'Dec 8', metric: 'Conversion rate', dimension: 'Mold cohort', valueLabel: '18.4%' },
-  { id: 'rep-5', name: 'Percent of inventory sold', category: 'Inventory', lastViewed: 'Dec 7', metric: 'Sell-through %', dimension: 'SKU', valueLabel: '62.8%' },
-];
-
 export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps> = ({
   subTab,
   onChangeSubTab,
@@ -71,8 +66,45 @@ export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps>
   const [compareMode, setCompareMode] = useState<'Previous period' | 'Previous year'>('Previous period');
   const [currency, setCurrency] = useState<'BDT' | 'USD' | 'EUR'>('BDT');
 
+  const liveCities = useMemo<GlobeCity[]>(() => {
+    const cityCounts = new Map<string, { city: string; country: string; count: number; openCount: number }>();
+    LOCKED_CODEBASE_CORE.orders.forEach((o) => {
+      const rawCity = (o.destination || '').split(',')[0]?.trim();
+      if (!rawCity) return;
+      const key = rawCity.toLowerCase();
+      const prev = cityCounts.get(key) || { city: rawCity, country: 'Bangladesh', count: 0, openCount: 0 };
+      prev.count += 1;
+      if (o.status.toLowerCase() === 'open') prev.openCount += 1;
+      cityCounts.set(key, prev);
+    });
+    return Array.from(cityCounts.entries())
+      .map(([key, info], idx) => {
+        const coords = CITY_COORDS[key] || { lat: 23.81, lon: 90.41, country: info.country };
+        return {
+          id: `c-${idx}-${key}`,
+          city: info.city,
+          country: coords.country,
+          lat: coords.lat,
+          lon: coords.lon,
+          visitors: info.count,
+          status: `${info.openCount} open · ${info.count} orders`,
+        };
+      })
+      .sort((a, b) => b.visitors - a.visitors);
+  }, []);
+
   // Reports & Exploration
-  const [reports, setReports] = useState<ReportDefinition[]>(INITIAL_REPORTS);
+  const [reports, setReports] = useState<ReportDefinition[]>(() => {
+    const orderTotalBdt = LOCKED_CODEBASE_CORE.orders.reduce((s, o) => s + o.totalBdt, 0);
+    const totalClicks = LOCKED_CODEBASE_CORE.adSpend.reduce((s, r) => s + r.clicks, 0);
+    const totalUnitsSold = LOCKED_CODEBASE_CORE.products.reduce((s, p) => s + (p.unitsSold || 0), 0);
+    return [
+      { id: 'rep-1', name: 'Sales over time', category: 'Sales', lastViewed: 'Codebase Sync', metric: 'Gross sales', dimension: 'Day', valueLabel: `৳${orderTotalBdt.toLocaleString()}` },
+      { id: 'rep-2', name: 'Sales by product', category: 'Sales', lastViewed: 'Codebase Sync', metric: 'Net sales', dimension: 'Product title', valueLabel: `${LOCKED_CODEBASE_CORE.products.length} SKUs` },
+      { id: 'rep-3', name: 'Ad clicks & funnel events', category: 'Acquisition', lastViewed: 'Codebase Sync', metric: 'Clicks / Events', dimension: 'Day', valueLabel: `${totalClicks.toLocaleString()} clicks · ${LOCKED_CODEBASE_CORE.funnelEvents.length} events` },
+      { id: 'rep-4', name: 'Units sold ledger', category: 'Inventory', lastViewed: 'Codebase Sync', metric: 'Units sold', dimension: 'SKU', valueLabel: `${totalUnitsSold.toLocaleString()} units` },
+    ];
+  });
   const [reportSearch, setReportSearch] = useState('');
   const [explorationOpen, setExplorationOpen] = useState(false);
   const [expForm, setExpForm] = useState({
@@ -87,7 +119,7 @@ export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps>
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [globeRotation, setGlobeRotation] = useState(1.15);
   const [citySearch, setCitySearch] = useState('');
-  const [highlightedCityId, setHighlightedCityId] = useState<string | null>('c-dac');
+  const [highlightedCityId, setHighlightedCityId] = useState<string | null>(null);
   const draggingRef = useRef<{ active: boolean; startX: number; startRot: number }>({
     active: false,
     startX: 0,
@@ -99,82 +131,64 @@ export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps>
   const formatMoney = (bdt: number) => `${sym}${Math.round(bdt * fxRate).toLocaleString()}`;
 
   const kpiSeries = useMemo(() => {
-    const mult = dateRange === 'Last 7 days' ? 0.31 : dateRange === 'Last 90 days' ? 2.75 : 1;
-    const activeOrders = orders.filter((o) => String(o.status || '').toLowerCase() !== 'cancelled');
-    const liveGross = activeOrders.reduce((s, o: any) => s + (Number(o.total || o.amount) || 0), 0);
-    const liveRefunds = activeOrders.reduce((s, o: any) => s + (Number(o.refundedBdt) || 0), 0);
-    const liveNet = Math.max(0, liveGross - liveRefunds);
-    const catalogSales30d = adminState.products
-      .filter((p) => p.status !== 'Archived')
-      .reduce((s, p) => s + (Number(p.sales30d) || 0), 0);
-    const grossSales = Math.round(catalogSales30d * mult + liveNet);
-    const fulfilledOrdersCount = activeOrders.filter(
-      (o) => String(o.fulfillmentStatus || '').toLowerCase() === 'fulfilled'
-    ).length;
-    const totalOrders = Math.round(299 * mult) + activeOrders.length;
-    const sessions = Math.round(28420 * mult);
-    const aov = Math.round(grossSales / Math.max(totalOrders, 1));
-    const points = Array.from({ length: 12 }, (_, i) => {
-      const wave = Math.sin(i * 0.65) * 14000 + i * 3200;
-      const liveBump = i === 11 ? liveNet * 0.25 : 0;
-      return {
-        label: `D${i + 1}`,
-        current: Math.round((48000 + wave) * (mult > 1 ? 1.4 : 1) + liveBump),
-        prior: Math.round((41000 + wave * 0.85) * (mult > 1 ? 1.3 : 1)),
-      };
-    });
-
-    // Live channel shares blended smoothly with baseline
-    const channelTotals = {
-      online: catalogSales30d * 0.48 * mult,
-      b2b: catalogSales30d * 0.34 * mult,
-      arutemika: catalogSales30d * 0.12 * mult,
-      pos: catalogSales30d * 0.06 * mult,
-    };
-    for (const o of activeOrders as any[]) {
-      const val = Math.max(0, (Number(o.total || o.amount) || 0) - (Number(o.refundedBdt) || 0));
-      const ch = String(o.channel || 'Online Store').toLowerCase();
-      if (ch.includes('b2b')) channelTotals.b2b += val;
-      else if (ch.includes('arutemika')) channelTotals.arutemika += val;
-      else if (ch.includes('pos') || ch.includes('whatsapp')) channelTotals.pos += val;
-      else channelTotals.online += val;
-    }
-    const chSum = Math.max(
-      channelTotals.online + channelTotals.b2b + channelTotals.arutemika + channelTotals.pos,
-      1
+    const baseOrders = LOCKED_CODEBASE_CORE.orders;
+    const activePassed = orders.filter((o) => String(o.status || '').toLowerCase() !== 'cancelled');
+    const sourceOrders = activePassed.length >= baseOrders.length ? activePassed : baseOrders;
+    const grossSales = sourceOrders.reduce(
+      (s, o: any) => s + (Number(o.totalBdt ?? o.total ?? o.amount) || 0),
+      0
     );
-    const channels = [
-      {
-        name: 'Online Store (shop.handsandhead.com)',
-        val: Math.round(channelTotals.online),
-        share: `${Math.round((channelTotals.online / chSum) * 100)}%`,
-      },
-      {
-        name: 'B2B Export (b2b.handsandhead.com)',
-        val: Math.round(channelTotals.b2b),
-        share: `${Math.round((channelTotals.b2b / chSum) * 100)}%`,
-      },
-      {
-        name: 'Arutemika Wholesale (arutemika.com)',
-        val: Math.round(channelTotals.arutemika),
-        share: `${Math.round((channelTotals.arutemika / chSum) * 100)}%`,
-      },
-      {
-        name: 'POS & WhatsApp Sidekick Flow',
-        val: Math.round(channelTotals.pos),
-        share: `${Math.max(0, 100 - Math.round((channelTotals.online / chSum) * 100) - Math.round((channelTotals.b2b / chSum) * 100) - Math.round((channelTotals.arutemika / chSum) * 100))}%`,
-      },
-    ];
+    const liveRefunds = sourceOrders.reduce((s, o: any) => s + (Number(o.refundedBdt) || 0), 0);
+    const fulfilledOrdersCount = sourceOrders.filter((o: any) => {
+      const st = String(o.fulfillmentStatus || o.status || '').toLowerCase();
+      return st === 'fulfilled' || st === 'completed' || st === 'delivered';
+    }).length;
+    const totalOrders = sourceOrders.length;
+    const repeatCustomers = LOCKED_CODEBASE_CORE.customers.filter((c) => c.ordersCount > 1).length;
+    const repeatRatePct =
+      LOCKED_CODEBASE_CORE.customers.length > 0
+        ? ((repeatCustomers / LOCKED_CODEBASE_CORE.customers.length) * 100).toFixed(1)
+        : '0.0';
+    const totalAdClicks = LOCKED_CODEBASE_CORE.adSpend.reduce((s, r) => s + r.clicks, 0);
+    const aov = totalOrders > 0 ? Math.round(grossSales / totalOrders) : 0;
 
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const todayLiveSales = activeOrders
-      .filter((o: any) => String(o.createdAt || '').startsWith(todayStr))
-      .reduce((s, o: any) => s + Math.max(0, (Number(o.total || o.amount) || 0) - (Number(o.refundedBdt) || 0)), 0);
-    const unfulfilledLive = activeOrders.filter(
-      (o) => String(o.fulfillmentStatus || 'unfulfilled').toLowerCase() !== 'fulfilled'
-    ).length;
-    const paidLive = activeOrders.filter(
-      (o) => String(o.paymentStatus || '').toLowerCase() === 'paid'
+    // Group real codebase orders & ad spend by date
+    const byDate = new Map<string, number>();
+    baseOrders.forEach((o) => {
+      const day = String(o.createdAt || '').slice(0, 10) || 'Undated';
+      byDate.set(day, (byDate.get(day) || 0) + (o.totalBdt || 0));
+    });
+    const points = Array.from(byDate.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-12)
+      .map(([day, val]) => ({
+        label: day.slice(5) || day,
+        current: Math.round(val),
+        prior: 0,
+      }));
+
+    // Channel breakdown strictly from real orders
+    const chMap = new Map<string, number>();
+    sourceOrders.forEach((o: any) => {
+      const ch = String(o.channel || o.source || 'Unknown').trim() || 'Unknown';
+      const val = Number(o.totalBdt ?? o.total ?? o.amount) || 0;
+      chMap.set(ch, (chMap.get(ch) || 0) + val);
+    });
+    const chSum = Math.max(Array.from(chMap.values()).reduce((s, v) => s + v, 0), 1);
+    const channels = Array.from(chMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, val]) => ({
+        name,
+        val: Math.round(val),
+        share: `${Math.round((val / chSum) * 100)}%`,
+      }));
+
+    const unfulfilledLive = sourceOrders.filter((o: any) => {
+      const st = String(o.fulfillmentStatus || o.status || '').toLowerCase();
+      return st !== 'fulfilled' && st !== 'completed' && st !== 'delivered';
+    }).length;
+    const paidLive = sourceOrders.filter(
+      (o: any) => String(o.paymentStatus || '').toLowerCase() === 'paid'
     ).length;
 
     return {
@@ -182,15 +196,16 @@ export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps>
       liveRefunds,
       totalOrders,
       fulfilledOrdersCount,
-      sessions,
+      repeatRatePct,
+      sessions: totalAdClicks,
       aov,
       points,
       channels,
-      todayLiveSales: 58400 + todayLiveSales,
+      todayLiveSales: grossSales,
       unfulfilledLive,
       paidLive,
     };
-  }, [dateRange, orders, adminState.products]);
+  }, [orders]);
 
   // Dotted Globe Renderer
   useEffect(() => {
@@ -247,8 +262,8 @@ export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps>
       }
     }
 
-    // Plot active LIVE_CITIES
-    for (const c of LIVE_CITIES) {
+    // Plot active liveCities from codebase orders
+    for (const c of liveCities) {
       const phi = (c.lat * Math.PI) / 180;
       const lam = (c.lon * Math.PI) / 180 - globeRotation;
       const x3d = Math.cos(phi) * Math.sin(lam);
@@ -279,13 +294,13 @@ export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps>
         ctx.fillText(`${c.city} (${c.visitors})`, px + 8, py + 4);
       }
     }
-  }, [subTab, globeRotation, highlightedCityId]);
+  }, [subTab, globeRotation, highlightedCityId, liveCities]);
 
   const filteredCities = useMemo(() => {
     const q = citySearch.trim().toLowerCase();
-    if (!q) return LIVE_CITIES;
-    return LIVE_CITIES.filter((c) => c.city.toLowerCase().includes(q) || c.country.toLowerCase().includes(q));
-  }, [citySearch]);
+    if (!q) return liveCities;
+    return liveCities.filter((c) => c.city.toLowerCase().includes(q) || c.country.toLowerCase().includes(q));
+  }, [citySearch, liveCities]);
 
   const focusCity = (city: GlobeCity) => {
     setHighlightedCityId(city.id);
@@ -392,10 +407,10 @@ export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps>
           {/* KPI Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {[
-              { label: 'Gross sales', value: formatMoney(kpiSeries.grossSales), delta: '+18.4%' },
-              { label: 'Returning customer rate', value: '34.2%', delta: '+4.1%' },
-              { label: 'Orders fulfilled', value: kpiSeries.totalOrders.toLocaleString(), delta: '+12.8%' },
-              { label: 'Average order value', value: formatMoney(kpiSeries.aov), delta: '+6.2%' },
+              { label: 'Gross sales', value: formatMoney(kpiSeries.grossSales), delta: `${kpiSeries.totalOrders} orders` },
+              { label: 'Returning customer rate', value: `${kpiSeries.repeatRatePct}%`, delta: 'Codebase' },
+              { label: 'Orders completed', value: `${kpiSeries.fulfilledOrdersCount}/${kpiSeries.totalOrders}`, delta: 'Synced' },
+              { label: 'Average order value', value: formatMoney(kpiSeries.aov), delta: `${currency}` },
             ].map((k) => (
               <div key={k.label} className="shopify-card p-4">
                 <div className="text-xs font-medium text-[#616161]">{k.label}</div>
@@ -602,7 +617,7 @@ export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps>
             />
 
             <div className="w-full flex flex-wrap gap-1.5 justify-center pt-2 border-t border-[#EBEBEB]">
-              {LIVE_CITIES.map((c) => (
+              {liveCities.map((c) => (
                 <button
                   key={c.id}
                   type="button"
@@ -624,15 +639,15 @@ export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps>
             <div className="grid grid-cols-2 gap-3">
               <div className="shopify-card p-3.5">
                 <div className="text-[11px] text-[#616161] flex items-center gap-1">
-                  <Users className="w-3.5 h-3.5 text-[#008060]" /> Visitors right now
+                  <Users className="w-3.5 h-3.5 text-[#008060]" /> Orders mapped
                 </div>
                 <div className="text-2xl font-bold text-[#303030] tabular-nums mt-1">
-                  {LIVE_CITIES.reduce((s, c) => s + c.visitors, 0)}
+                  {liveCities.reduce((s, c) => s + c.visitors, 0)}
                 </div>
               </div>
               <div className="shopify-card p-3.5">
                 <div className="text-[11px] text-[#616161] flex items-center gap-1">
-                  <CreditCard className="w-3.5 h-3.5 text-[#008060]" /> Total sales today
+                  <CreditCard className="w-3.5 h-3.5 text-[#008060]" /> Codebase sales
                 </div>
                 <div className="text-2xl font-bold text-[#303030] tabular-nums mt-1">
                   {formatMoney(kpiSeries.todayLiveSales)}
@@ -640,10 +655,10 @@ export const ShopifyAnalyticsWorkspace: React.FC<ShopifyAnalyticsWorkspaceProps>
               </div>
               <div className="shopify-card p-3.5">
                 <div className="text-[11px] text-[#616161] flex items-center gap-1">
-                  <ShoppingCart className="w-3.5 h-3.5 text-[#616161]" /> Active carts
+                  <ShoppingCart className="w-3.5 h-3.5 text-[#616161]" /> Open drafts
                 </div>
                 <div className="text-lg font-bold text-[#303030] tabular-nums mt-1">
-                  {11 + adminState.draftOrders.filter((d) => d.status !== 'Completed').length} carts
+                  {adminState.draftOrders.filter((d) => d.status !== 'Completed').length} drafts
                 </div>
               </div>
               <div className="shopify-card p-3.5">

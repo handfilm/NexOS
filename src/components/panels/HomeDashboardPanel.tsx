@@ -45,7 +45,11 @@ export const HomeDashboardPanel: React.FC = () => {
     [scale.products, state.activeBranch]
   );
 
-  const unfulfilled = scopedOrders.filter((o) => o.status !== 'Delivered');
+  const unfulfilled = scopedOrders.filter((o) => {
+    const st = (o.status || '').toLowerCase();
+    const fs = (o.fulfillmentStatus || '').toLowerCase();
+    return st !== 'completed' && st !== 'delivered' && fs !== 'delivered' && fs !== 'fulfilled';
+  });
   const lowStock = scopedProducts.filter((p) => p.stock <= 20);
   const grossRevenue = scopedOrders.reduce((acc, o) => acc + o.totalBdt, 0);
   const homeSections = state.templates.Home;
@@ -113,7 +117,7 @@ export const HomeDashboardPanel: React.FC = () => {
             ৳{grossRevenue.toLocaleString()}
           </div>
           <div className="text-[11px] font-mono text-[#10b981] mt-1">
-            +18.4% · {scopedOrders.length} {tr(locale, 'activeOrdersSuffix')}
+            {scopedOrders.length} {tr(locale, 'activeOrdersSuffix')} · {scale.stats.customersCount.toLocaleString()} CUST
           </div>
         </div>
 
@@ -252,7 +256,8 @@ export const HomeDashboardPanel: React.FC = () => {
               </div>
             )}
             {scopedOrders.slice(0, 5).map((ord) => {
-              const nextStatus = ord.status === 'Delivered' ? 'Shipped' : 'Delivered';
+              const nextStatus =
+                ord.status === 'completed' || ord.status === 'Delivered' ? 'open' : 'completed';
               return (
                 <div
                   key={ord.id}
@@ -268,7 +273,7 @@ export const HomeDashboardPanel: React.FC = () => {
                       </span>
                     </div>
                     <div className={`text-[11px] font-mono mt-0.5 ${t.textMuted} truncate`}>
-                      {ord.channel} · {ord.destination} · {ord.status}
+                      {ord.source || ord.channel} · {ord.destination} · {ord.status || '—'}
                     </div>
                   </div>
 
@@ -395,17 +400,21 @@ export const HomeDashboardPanel: React.FC = () => {
               key={prod.id}
               className={`group rounded-md border ${t.border} ${t.surfaceElevatedBg} overflow-hidden transition-transform duration-150 hover:-translate-y-0.5`}
             >
-              <div className="relative h-28 bg-black overflow-hidden">
-                <img
-                  src={prod.mediaUrl}
-                  alt={prod.title}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                />
+              <div className="relative h-28 bg-black overflow-hidden flex items-center justify-center">
+                {prod.mediaUrl ? (
+                  <img
+                    src={prod.mediaUrl}
+                    alt={prod.title}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                ) : (
+                  <Package className="w-7 h-7 text-zinc-700" />
+                )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
                 <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[11px] font-mono text-white">
                   <span>{prod.sku}</span>
-                  <span>{prod.gsmOrMm}</span>
+                  <span>{prod.gsmOrMm || prod.category}</span>
                 </div>
               </div>
               <div className="p-2.5 flex items-center justify-between gap-2">

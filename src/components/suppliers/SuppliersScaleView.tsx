@@ -32,7 +32,6 @@ export const SuppliersScaleView: React.FC = () => {
   const [district, setDistrict] = useState<string>('All');
   const [compliance, setCompliance] = useState<string>('All');
   const [maxMoq, setMaxMoq] = useState<number | null>(null);
-  const [only72h, setOnly72h] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [showCustomCols, setShowCustomCols] = useState(true);
@@ -41,8 +40,8 @@ export const SuppliersScaleView: React.FC = () => {
   const [rfqSku, setRfqSku] = useState('');
   const [rfqQty, setRfqQty] = useState(250);
   const [rfqTargetFob, setRfqTargetFob] = useState(14.5);
-  const [rfqSample72h, setRfqSample72h] = useState(true);
-  const [rfqNotes, setRfqNotes] = useState('AQL 1.5 inspection · ±1.2mm stitch & buckle calibration');
+  const [rfqSample72h, setRfqSample72h] = useState(false);
+  const [rfqNotes, setRfqNotes] = useState('');
   const [importOpen, setImportOpen] = useState(false);
   const [importPipeline, setImportPipeline] = useState<IngestionPipelineTab>('dropzone');
 
@@ -52,9 +51,15 @@ export const SuppliersScaleView: React.FC = () => {
   const divisions = useMemo(() => {
     const s = new Set<string>();
     vault.suppliers.forEach((sup) => {
-      if (sup.division) s.add(sup.division);
+      if (sup.productTypes && sup.productTypes.length > 0) {
+        sup.productTypes.forEach((pt) => {
+          if (pt) s.add(pt);
+        });
+      } else if (sup.division) {
+        s.add(sup.division);
+      }
     });
-    return ['All', ...Array.from(s)];
+    return ['All', ...Array.from(s).slice(0, 14)];
   }, [vault.suppliers]);
 
   const districts = useMemo(() => {
@@ -75,6 +80,11 @@ export const SuppliersScaleView: React.FC = () => {
     return ['All', ...Array.from(s)];
   }, [vault.suppliers]);
 
+  const bondedCount = useMemo(
+    () => vault.suppliers.filter((s) => s.bondStatus === 'BONDED').length,
+    [vault.suppliers]
+  );
+
   const result = useMemo(
     () =>
       queryVaultSuppliers({
@@ -83,12 +93,12 @@ export const SuppliersScaleView: React.FC = () => {
         district,
         compliance,
         maxMoq,
-        only72hSample: only72h,
+        only72hSample: false,
         page,
         pageSize,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [vault.version, query, division, district, compliance, maxMoq, only72h, page, pageSize]
+    [vault.version, query, division, district, compliance, maxMoq, page, pageSize]
   );
 
   const totalPages = Math.max(1, Math.ceil(result.totalMatched / pageSize));
@@ -101,7 +111,7 @@ export const SuppliersScaleView: React.FC = () => {
   const handleDispatchRfq = (e: React.FormEvent) => {
     e.preventDefault();
     if (!rfqSupplier) return;
-    const skuVal = rfqSku.trim() || vault.products[0]?.sku || 'CUSTOM-RFQ';
+    const skuVal = rfqSku.trim() || vault.products[0]?.sku || '';
     const rec = createSupplierRfq({
       supplierId: rfqSupplier.id,
       supplierName: rfqSupplier.name,
@@ -132,7 +142,7 @@ export const SuppliersScaleView: React.FC = () => {
             </span>
           </h1>
           <div className="text-xs font-mono text-zinc-400 mt-0.5 tabular-nums">
-            IndexedDB Real-Data Vault · {result.totalMatched.toLocaleString()} matched in {result.queryMs}ms
+            Codebase Supplier Directory · {result.totalMatched.toLocaleString()} matched in {result.queryMs}ms
           </div>
         </div>
 
@@ -146,7 +156,7 @@ export const SuppliersScaleView: React.FC = () => {
                 setQuery(e.target.value);
                 setPage(1);
               }}
-              placeholder={bn ? 'SUP ID, নাম, জেলা, অডিট...' : 'Search ID, mill, district, audit...'}
+              placeholder={bn ? 'SUP ID, নাম, জেলা, EPB...' : 'Search ID, mill, district, EPB...'}
               className="bg-transparent text-xs text-white placeholder:text-zinc-500 outline-none w-56"
             />
           </div>
@@ -200,13 +210,13 @@ export const SuppliersScaleView: React.FC = () => {
               </div>
             </div>
             <div className="p-3.5 rounded-lg bg-[#09090e] border border-white/10">
-              <div className="text-[11px] font-mono text-zinc-500">72H SAMPLE READY</div>
+              <div className="text-[11px] font-mono text-zinc-500">BONDED RMG</div>
               <div className="text-lg font-bold text-[#facc15] font-mono tabular-nums mt-0.5">
-                {result.sample72hCount.toLocaleString()}
+                {bondedCount.toLocaleString()}
               </div>
             </div>
             <div className="p-3.5 rounded-lg bg-[#09090e] border border-white/10">
-              <div className="text-[11px] font-mono text-zinc-500">LWG GOLD CERTIFIED</div>
+              <div className="text-[11px] font-mono text-zinc-500">COMPLIANCE AUDITED</div>
               <div className="text-lg font-bold text-[#10b981] font-mono tabular-nums mt-0.5">
                 {result.lwgGoldCount.toLocaleString()}
               </div>
@@ -219,7 +229,7 @@ export const SuppliersScaleView: React.FC = () => {
             </div>
           </div>
 
-          {/* Division Tabs & District/Compliance/MOQ Controls */}
+          {/* Product Type Tabs & District/Compliance/MOQ Controls */}
           <div className="p-3 rounded-lg bg-[#09090e] border border-white/10 space-y-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {divisions.map((div) => (
@@ -284,25 +294,11 @@ export const SuppliersScaleView: React.FC = () => {
                 className="h-8 px-2.5 rounded bg-[#050507] border border-white/15 text-xs font-mono text-zinc-200 outline-none"
               >
                 <option value="">Any MOQ</option>
-                <option value="200">MOQ ≤ 200</option>
-                <option value="300">MOQ ≤ 300</option>
                 <option value="500">MOQ ≤ 500</option>
+                <option value="2500">MOQ ≤ 2,500</option>
+                <option value="5000">MOQ ≤ 5,000</option>
+                <option value="10000">MOQ ≤ 10,000</option>
               </select>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setOnly72h((v) => !v);
-                  setPage(1);
-                }}
-                className={`h-8 px-3 rounded text-xs font-mono font-bold cursor-pointer transition-colors ${
-                  only72h
-                    ? 'bg-[#facc15] text-[#050507]'
-                    : 'bg-[#050507] border border-white/15 text-zinc-300'
-                }`}
-              >
-                72H SAMPLE ONLY
-              </button>
             </div>
           </div>
 
@@ -313,8 +309,8 @@ export const SuppliersScaleView: React.FC = () => {
                 <thead className="sticky top-0 z-10 bg-[#050507] border-b border-white/10">
                   <tr className="text-[11px] font-mono text-zinc-400">
                     <th className="py-2.5 px-4">ID</th>
-                    <th className="py-2.5 px-3">Factory / Atelier</th>
-                    <th className="py-2.5 px-3">Division</th>
+                    <th className="py-2.5 px-3">Factory / Capacity</th>
+                    <th className="py-2.5 px-3">Product Types</th>
                     <th className="py-2.5 px-3">District</th>
                     <th className="py-2.5 px-3">Compliance</th>
                     {visibleCustomCols.map((col) => (
@@ -323,7 +319,7 @@ export const SuppliersScaleView: React.FC = () => {
                       </th>
                     ))}
                     <th className="py-2.5 px-3 text-right">MOQ</th>
-                    <th className="py-2.5 px-3 text-right">Lead / 72H</th>
+                    <th className="py-2.5 px-3 text-right">Lead / Bond</th>
                     <th className="py-2.5 px-4 text-right">RFQ</th>
                   </tr>
                 </thead>
@@ -338,18 +334,22 @@ export const SuppliersScaleView: React.FC = () => {
                         {s.id}
                       </td>
                       <td className="py-2.5 px-3">
-                        <div className="font-semibold text-white">{s.name}</div>
+                        <div className="font-semibold text-white">{s.name || '—'}</div>
                         <div className="text-[10px] font-mono text-zinc-500">
-                          {s.capacityMonthly.toLocaleString()} pcs/mo · ★ {s.rating}
+                          {s.capacityDisplay ||
+                            (s.capacityMonthly != null
+                              ? `${s.capacityMonthly.toLocaleString()} pcs/mo`
+                              : '—')}
+                          {s.rating != null ? ` · ★ ${s.rating}` : ''}
                         </div>
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-zinc-300 whitespace-nowrap">
+                      <td className="py-2.5 px-3 font-mono text-zinc-300 max-w-[190px] truncate">
                         {s.division || '—'}
                       </td>
                       <td className="py-2.5 px-3 text-zinc-300 whitespace-nowrap">
                         {[s.district, s.country].filter(Boolean).join(', ') || '—'}
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-[11px] text-[#10b981] whitespace-nowrap">
+                      <td className="py-2.5 px-3 font-mono text-[11px] text-[#10b981] max-w-[220px] truncate">
                         {s.compliance.join(' · ') || '—'}
                       </td>
                       {visibleCustomCols.map((col) => (
@@ -361,12 +361,14 @@ export const SuppliersScaleView: React.FC = () => {
                         </td>
                       ))}
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums text-white whitespace-nowrap">
-                        {s.moq} pcs
+                        {s.moqDisplay || (s.moq != null ? `${s.moq.toLocaleString()} pcs` : '—')}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                        <span className="text-zinc-300">{s.leadTimeDays}d</span>
-                        {s.sample72h && (
-                          <span className="text-[#facc15] font-bold"> · 72H</span>
+                        <span className="text-zinc-300">
+                          {s.leadTimeDays != null ? `${s.leadTimeDays}d` : '—'}
+                        </span>
+                        {s.bondStatus && (
+                          <span className="text-[#facc15] font-bold"> · {s.bondStatus}</span>
                         )}
                       </td>
                       <td className="py-2.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
@@ -385,7 +387,7 @@ export const SuppliersScaleView: React.FC = () => {
               </table>
             </div>
 
-            {/* Pagination Footer (25 / 50 / 100 / 250) */}
+            {/* Pagination Footer */}
             <div className="px-4 py-2.5 bg-[#050507] border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-zinc-400">
               <span className="tabular-nums">
                 Showing {result.totalMatched === 0 ? 0 : (page - 1) * pageSize + 1}–
@@ -434,7 +436,7 @@ export const SuppliersScaleView: React.FC = () => {
         </>
       )}
 
-      {/* Direct RFQ + Custom Fields Drawer */}
+      {/* Supplier Dossier & Direct RFQ Drawer */}
       {rfqSupplier && (
         <div
           className="fixed inset-0 z-50 bg-black/75 flex justify-end"
@@ -448,7 +450,8 @@ export const SuppliersScaleView: React.FC = () => {
               <div className="flex items-center justify-between pb-3 border-b border-white/10">
                 <div>
                   <div className="text-[11px] font-mono text-[#facc15]">
-                    DIRECT RFQ · {rfqSupplier.id}
+                    {rfqSupplier.epbId ? `${rfqSupplier.epbId} · ` : ''}
+                    {rfqSupplier.id}
                   </div>
                   <div className="text-base font-bold text-white">{rfqSupplier.name}</div>
                 </div>
@@ -462,16 +465,41 @@ export const SuppliersScaleView: React.FC = () => {
                 </button>
               </div>
 
-              <div className="p-3 rounded bg-[#050507] border border-white/10 space-y-1 text-xs">
+              <div className="p-3 rounded bg-[#050507] border border-white/10 space-y-1.5 text-xs">
                 <div className="flex items-center gap-2 text-zinc-200 font-semibold">
-                  <Factory className="w-3.5 h-3.5 text-[#e11d48]" />
+                  <Factory className="w-3.5 h-3.5 text-[#e11d48] shrink-0" />
                   <span>
-                    {rfqSupplier.division} · {rfqSupplier.district}, {rfqSupplier.country}
+                    {rfqSupplier.division || '—'} · {[rfqSupplier.district, rfqSupplier.country].filter(Boolean).join(', ') || '—'}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#10b981]">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>{rfqSupplier.compliance.join(' · ') || 'Verified'}</span>
+                <div className="text-zinc-400">
+                  Address: {rfqSupplier.factoryAddress || '—'}
+                </div>
+                <div className="text-zinc-400 font-mono text-[11px]">
+                  Contact: {[rfqSupplier.contactPerson, rfqSupplier.designation].filter(Boolean).join(' · ') || '—'}
+                </div>
+                <div className="text-zinc-400 font-mono text-[11px]">
+                  Phone: {rfqSupplier.phone || '—'} · Email: {rfqSupplier.contactEmail || '—'}
+                </div>
+                <div className="text-zinc-400 font-mono text-[11px]">
+                  Website: {rfqSupplier.website || '—'}
+                </div>
+                <div className="text-zinc-400 font-mono text-[11px]">
+                  Machinery: {rfqSupplier.machineryLines || '—'} · Source: {rfqSupplier.verificationSource || '—'}
+                </div>
+                {rfqSupplier.exportMarkets && rfqSupplier.exportMarkets.length > 0 && (
+                  <div className="text-zinc-400 text-[11px]">
+                    Markets: {rfqSupplier.exportMarkets.join(', ')}
+                  </div>
+                )}
+                {rfqSupplier.notes && (
+                  <div className="text-zinc-300 text-[11px] pt-1 border-t border-white/5">
+                    {rfqSupplier.notes}
+                  </div>
+                )}
+                <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#10b981] pt-1">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>{rfqSupplier.compliance.join(' · ') || '—'}</span>
                 </div>
               </div>
 
@@ -541,7 +569,7 @@ export const SuppliersScaleView: React.FC = () => {
                     checked={rfqSample72h}
                     onChange={(e) => setRfqSample72h(e.target.checked)}
                   />
-                  <span>Request 72H Express Prototype Sample</span>
+                  <span>Request Express Sample</span>
                 </label>
 
                 <div>
@@ -550,6 +578,7 @@ export const SuppliersScaleView: React.FC = () => {
                     rows={3}
                     value={rfqNotes}
                     onChange={(e) => setRfqNotes(e.target.value)}
+                    placeholder="Optional RFQ notes..."
                     className="w-full p-2.5 rounded bg-[#050507] border border-white/15 outline-none text-xs resize-none"
                   />
                 </div>
@@ -565,17 +594,24 @@ export const SuppliersScaleView: React.FC = () => {
 
               <div className="pt-3 border-t border-white/10 space-y-2">
                 <div className="text-[10px] font-mono text-zinc-500">
-                  RECENT RFQ LOG ({vault.rfqs.length})
+                  CODEBASE &amp; SENT RFQ LOG ({vault.rfqs.length})
                 </div>
                 {vault.rfqs.slice(0, 4).map((r) => (
                   <div
                     key={r.id}
-                    className="p-2.5 rounded bg-[#050507] border border-white/10 text-[11px] font-mono flex items-center justify-between"
+                    className="p-2.5 rounded bg-[#050507] border border-white/10 text-[11px] font-mono space-y-0.5"
                   >
-                    <span className="truncate text-zinc-300">
-                      {r.id} · {r.sku} ({r.quantity})
-                    </span>
-                    <span className="text-[#facc15] shrink-0">{r.status}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-white font-bold">
+                        {r.id} · {r.sku || r.category || 'RMG'} ({r.quantity.toLocaleString()} pcs)
+                      </span>
+                      <span className="text-[#facc15] shrink-0">{r.status}</span>
+                    </div>
+                    <div className="text-[10px] text-zinc-400 truncate">
+                      {[r.buyerEmail, r.targetFobUsd != null ? `$${r.targetFobUsd}` : '', r.notes]
+                        .filter(Boolean)
+                        .join(' · ') || '—'}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -583,7 +619,7 @@ export const SuppliersScaleView: React.FC = () => {
 
             <div className="pt-4 border-t border-white/10 text-[10px] font-mono text-zinc-500 flex justify-between">
               <span>{rfqSupplier.contactEmail || '—'}</span>
-              <span>MOQ {rfqSupplier.moq}</span>
+              <span>{rfqSupplier.moqDisplay || (rfqSupplier.moq != null ? `MOQ ${rfqSupplier.moq}` : '—')}</span>
             </div>
           </div>
         </div>

@@ -22,7 +22,6 @@ import { useBuilderStore } from '../../store/builderStore';
 import {
   IngestionPipelineTab,
   ScaleCustomer,
-  ScaleCustomerSegment,
 } from '../../types/scaleEnterprise';
 import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
 import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
@@ -48,19 +47,21 @@ export const CustomersScaleView: React.FC = () => {
   const [newCompany, setNewCompany] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
-  const [newCity, setNewCity] = useState('Dhaka');
-  const [newCountry, setNewCountry] = useState('Bangladesh');
-  const [newSegment, setNewSegment] = useState<ScaleCustomerSegment>('VIP D2C');
+  const [newCity, setNewCity] = useState('');
+  const [newCountry, setNewCountry] = useState('');
+  const [newSegment, setNewSegment] = useState<string>('retail-customer');
 
   const customCols = vault.customColumns.customers || [];
   const visibleCustomCols = showCustomCols ? customCols : [];
 
   const dynamicSegments = useMemo(() => {
-    const set = new Set<string>(['VIP D2C', 'B2B Key Account', 'EU Distributor', 'JP Concept Store']);
+    const tagSet = new Set<string>();
     vault.customers.forEach((c) => {
-      if (c.segment) set.add(c.segment);
+      c.tags.forEach((t) => {
+        if (t) tagSet.add(t);
+      });
     });
-    return ['All', ...Array.from(set), 'Repeat 5+ Orders'];
+    return ['All', ...Array.from(tagSet), 'Repeat 5+ Orders'];
   }, [vault.customers]);
 
   const result = useMemo(
@@ -85,6 +86,14 @@ export const CustomersScaleView: React.FC = () => {
     [selectedCustomer, vault.version]
   );
 
+  const embeddedHistoryEntries = useMemo(() => {
+    if (!selectedCustomer?.purchaseHistory) return [];
+    const seen = new Set(customerLinkedOrders.flatMap((o) => [o.id, o.orderNumber]));
+    return selectedCustomer.purchaseHistory.filter(
+      (h) => !seen.has(h.orderId) && !seen.has(h.orderNumber)
+    );
+  }, [selectedCustomer, customerLinkedOrders]);
+
   const openPipeline = (pipe: IngestionPipelineTab) => {
     setImportPipeline(pipe);
     setImportOpen(true);
@@ -92,7 +101,7 @@ export const CustomersScaleView: React.FC = () => {
 
   const handleCreateCustomer = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim() || !newEmail.trim()) return;
+    if (!newName.trim()) return;
     const created = addVaultCustomer({
       name: newName,
       company: newCompany,
@@ -107,6 +116,8 @@ export const CustomersScaleView: React.FC = () => {
     setNewCompany('');
     setNewEmail('');
     setNewPhone('');
+    setNewCity('');
+    setNewCountry('');
     setSelectedCustomer(created);
     dispatch({
       type: 'SET_TOAST',
@@ -126,7 +137,7 @@ export const CustomersScaleView: React.FC = () => {
             </span>
           </h1>
           <div className="text-xs font-mono text-zinc-400 mt-0.5 tabular-nums">
-            IndexedDB Real-Data Vault · {result.totalMatched.toLocaleString()} matched in {result.queryMs}ms
+            Codebase CRM Index · {result.totalMatched.toLocaleString()} matched in {result.queryMs}ms
           </div>
         </div>
 
@@ -142,8 +153,8 @@ export const CustomersScaleView: React.FC = () => {
               }}
               placeholder={
                 bn
-                  ? 'ID, নাম, ইমেইল, শহর, কাস্টম ফিল্ড...'
-                  : 'Search ID, name, email, city, custom col...'
+                  ? 'ID, নাম, ইমেইল, ফোন, শহর...'
+                  : 'Search ID, name, email, phone, city...'
               }
               className="bg-transparent text-xs text-white placeholder:text-zinc-500 outline-none w-52 sm:w-64"
             />
@@ -195,7 +206,6 @@ export const CustomersScaleView: React.FC = () => {
         </div>
       </div>
 
-      {/* Zero-Mock Real-Data Empty Banner */}
       {vault.customers.length === 0 ? (
         <RealDataEmptyBanner entity="customers" onOpenPipeline={openPipeline} />
       ) : (
@@ -267,7 +277,7 @@ export const CustomersScaleView: React.FC = () => {
               aria-label="Sort customers"
               className="h-8 px-2.5 rounded-md bg-[#09090e] border border-white/10 text-xs font-mono text-zinc-200 outline-none"
             >
-              <option value="id_asc">ID Ascending</option>
+              <option value="id_asc">ID / Codebase Order</option>
               <option value="ltv_desc">Highest LTV (৳)</option>
               <option value="orders_desc">Most Orders</option>
             </select>
@@ -280,7 +290,7 @@ export const CustomersScaleView: React.FC = () => {
                 <thead className="sticky top-0 z-10 bg-[#050507] border-b border-white/10">
                   <tr className="text-[11px] font-mono text-zinc-400">
                     <th className="py-2.5 px-4">ID</th>
-                    <th className="py-2.5 px-3">{bn ? 'অ্যাকাউন্ট / ক্রেতা' : 'Account / Buyer'}</th>
+                    <th className="py-2.5 px-3">{bn ? 'অ্যাকাউন্ট / ক্রেতা' : 'Customer / Contact'}</th>
                     <th className="py-2.5 px-3">{bn ? 'সেগমেন্ট' : 'Segment'}</th>
                     <th className="py-2.5 px-3">{bn ? 'অবস্থান' : 'Location'}</th>
                     <th className="py-2.5 px-3">{bn ? 'ট্যাগ' : 'Tags'}</th>
@@ -311,14 +321,13 @@ export const CustomersScaleView: React.FC = () => {
                         {c.id}
                       </td>
                       <td className="py-2.5 px-3">
-                        <div className="font-semibold text-white">{c.company || c.name}</div>
+                        <div className="font-semibold text-white">{c.company || c.name || '—'}</div>
                         <div className="text-[11px] font-mono text-zinc-500">
-                          {c.company ? `${c.name} · ` : ''}
-                          {c.email || c.phone}
+                          {[c.email, c.phone].filter(Boolean).join(' · ') || '—'}
                         </div>
                       </td>
                       <td className="py-2.5 px-3 font-mono text-zinc-300 whitespace-nowrap">
-                        {trSegment(state.locale, c.segment)}
+                        {c.segment ? trSegment(state.locale, c.segment) : '—'}
                       </td>
                       <td className="py-2.5 px-3 text-zinc-300 whitespace-nowrap">
                         {[c.city, c.country].filter(Boolean).join(', ') || '—'}
@@ -346,7 +355,7 @@ export const CustomersScaleView: React.FC = () => {
               </table>
             </div>
 
-            {/* Pagination Footer (25 / 50 / 100 / 250) */}
+            {/* Pagination Footer */}
             <div className="px-4 py-2.5 bg-[#050507] border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-zinc-400">
               <div className="tabular-nums">
                 Showing{' '}
@@ -398,7 +407,7 @@ export const CustomersScaleView: React.FC = () => {
         </>
       )}
 
-      {/* Customer Profile & Custom Fields + Linked Order History Drawer */}
+      {/* Customer Profile & Real Order History Drawer */}
       {selectedCustomer && (
         <div
           className="fixed inset-0 z-50 bg-black/75 flex justify-end"
@@ -413,7 +422,7 @@ export const CustomersScaleView: React.FC = () => {
                 <div>
                   <div className="text-[11px] font-mono text-[#facc15]">{selectedCustomer.id}</div>
                   <div className="text-lg font-bold text-white">
-                    {selectedCustomer.company || selectedCustomer.name}
+                    {selectedCustomer.company || selectedCustomer.name || '—'}
                   </div>
                 </div>
                 <button
@@ -429,13 +438,20 @@ export const CustomersScaleView: React.FC = () => {
               <div className="p-3.5 rounded-lg bg-[#050507] border border-white/10 space-y-1.5 text-xs">
                 <div className="flex items-center gap-2 font-semibold text-white">
                   <UserCheck className="w-4 h-4 text-[#10b981]" />
-                  <span>{selectedCustomer.name}</span>
+                  <span>{selectedCustomer.name || '—'}</span>
                 </div>
-                <div className="font-mono text-zinc-400">{selectedCustomer.email || '—'}</div>
-                <div className="font-mono text-zinc-400">{selectedCustomer.phone || '—'}</div>
-                <div className="text-zinc-300 pt-1">
-                  {[selectedCustomer.city, selectedCustomer.country].filter(Boolean).join(', ')} ·{' '}
-                  {selectedCustomer.segment}
+                <div className="font-mono text-zinc-400">Email: {selectedCustomer.email || '—'}</div>
+                <div className="font-mono text-zinc-400">Phone: {selectedCustomer.phone || '—'}</div>
+                <div className="text-zinc-300">
+                  Address: {selectedCustomer.addressLine1 || '—'}
+                </div>
+                <div className="text-zinc-400 font-mono text-[11px]">
+                  {[selectedCustomer.city, selectedCustomer.country].filter(Boolean).join(', ') || '—'}
+                  {selectedCustomer.segment ? ` · ${selectedCustomer.segment}` : ''}
+                </div>
+                <div className="text-zinc-500 font-mono text-[10px] pt-1 flex justify-between">
+                  <span>Created: {selectedCustomer.createdAt ? selectedCustomer.createdAt.slice(0, 10) : '—'}</span>
+                  <span>Last Order: {selectedCustomer.lastOrderAt ? selectedCustomer.lastOrderAt.slice(0, 10) : '—'}</span>
                 </div>
               </div>
 
@@ -454,11 +470,20 @@ export const CustomersScaleView: React.FC = () => {
                 </div>
               </div>
 
+              {selectedCustomer.purchasedSkus && selectedCustomer.purchasedSkus.length > 0 && (
+                <div className="p-3 rounded bg-[#050507] border border-white/10 text-xs">
+                  <div className="text-[10px] font-mono text-zinc-500 mb-1">PURCHASED SKUS</div>
+                  <div className="font-mono text-zinc-200">
+                    {selectedCustomer.purchasedSkus.join(', ')}
+                  </div>
+                </div>
+              )}
+
               {selectedCustomer.customFields &&
                 Object.keys(selectedCustomer.customFields).length > 0 && (
                   <div className="space-y-1.5">
                     <div className="text-[11px] font-mono text-[#facc15] uppercase">
-                      IMPORTED CUSTOM FIELDS ({Object.keys(selectedCustomer.customFields).length})
+                      CUSTOM FIELDS ({Object.keys(selectedCustomer.customFields).length})
                     </div>
                     <div className="p-3 rounded bg-[#050507] border border-white/10 divide-y divide-white/5 text-xs font-mono">
                       {Object.entries(selectedCustomer.customFields).map(([k, v]) => (
@@ -475,11 +500,12 @@ export const CustomersScaleView: React.FC = () => {
 
               <div className="space-y-2">
                 <div className="text-[11px] font-mono text-zinc-400 uppercase">
-                  {bn ? 'সম্পর্কিত অর্ডার ইতিহাস' : 'LINKED ORDER HISTORY'} ({customerLinkedOrders.length})
+                  {bn ? 'সম্পর্কিত অর্ডার ইতিহাস' : 'LINKED ORDER HISTORY'} (
+                  {customerLinkedOrders.length + embeddedHistoryEntries.length})
                 </div>
-                {customerLinkedOrders.length === 0 ? (
+                {customerLinkedOrders.length === 0 && embeddedHistoryEntries.length === 0 ? (
                   <div className="p-3 rounded bg-[#050507] border border-white/10 text-xs text-zinc-500">
-                    No matching orders linked by customer ID/email in local IndexedDB ledger yet.
+                    No matching orders linked in codebase data.
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -493,7 +519,21 @@ export const CustomersScaleView: React.FC = () => {
                           <span className="text-[#facc15]">{ord.totalDisplay}</span>
                         </div>
                         <div className="font-mono text-[11px] text-zinc-400">
-                          {ord.status} · {ord.supplierId || 'Direct'} · {ord.skuSummary}
+                          {ord.status} · {ord.source || ord.channel || '—'} · {ord.skuSummary}
+                        </div>
+                      </div>
+                    ))}
+                    {embeddedHistoryEntries.map((h) => (
+                      <div
+                        key={h.orderId || h.orderNumber}
+                        className="p-3 rounded bg-[#050507] border border-white/10 text-xs space-y-1"
+                      >
+                        <div className="flex items-center justify-between font-mono">
+                          <span className="font-bold text-white">{h.orderNumber || h.orderId}</span>
+                          <span className="text-[#facc15]">৳{h.total.toLocaleString()}</span>
+                        </div>
+                        <div className="font-mono text-[11px] text-zinc-400">
+                          {h.date ? h.date.slice(0, 10) : '—'} · {h.itemsCount} items
                         </div>
                       </div>
                     ))}
@@ -504,7 +544,7 @@ export const CustomersScaleView: React.FC = () => {
 
             <div className="pt-4 border-t border-white/10 text-[10px] font-mono text-zinc-500 flex justify-between">
               <span>HANDS &amp; HEAD · {selectedCustomer.branchId}</span>
-              <span>{selectedCustomer.tags.join(' · ')}</span>
+              <span>{selectedCustomer.tags.join(' · ') || '—'}</span>
             </div>
           </div>
         </div>
@@ -551,17 +591,16 @@ export const CustomersScaleView: React.FC = () => {
               />
               <input
                 type="email"
-                required
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
-                placeholder="Email *"
+                placeholder="Email (Optional)"
                 className="h-9 px-3 rounded bg-[#050507] border border-white/15 outline-none"
               />
               <input
                 type="text"
                 value={newPhone}
                 onChange={(e) => setNewPhone(e.target.value)}
-                placeholder="Phone (+8801...)"
+                placeholder="Phone"
                 className="h-9 px-3 rounded bg-[#050507] border border-white/15 outline-none"
               />
               <div className="grid grid-cols-2 gap-2">
@@ -580,16 +619,13 @@ export const CustomersScaleView: React.FC = () => {
                   className="h-9 px-3 rounded bg-[#050507] border border-white/15 outline-none"
                 />
               </div>
-              <select
+              <input
+                type="text"
                 value={newSegment}
-                onChange={(e) => setNewSegment(e.target.value as ScaleCustomerSegment)}
+                onChange={(e) => setNewSegment(e.target.value)}
+                placeholder="Segment / Tag"
                 className="h-9 px-3 rounded bg-[#050507] border border-white/15 outline-none"
-              >
-                <option value="VIP D2C">VIP D2C</option>
-                <option value="B2B Key Account">B2B Key Account</option>
-                <option value="EU Distributor">EU Distributor</option>
-                <option value="JP Concept Store">JP Concept Store</option>
-              </select>
+              />
             </div>
 
             <div className="flex justify-end gap-2 pt-2">

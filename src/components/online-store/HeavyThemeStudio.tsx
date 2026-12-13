@@ -1635,12 +1635,12 @@ export const HeavyThemeStudio: React.FC = () => {
                   </div>
                 )}
 
-              {/* LIVE_SKU_DROP_GRID Bound Locked 36+ Products Picker */}
+              {/* LIVE_SKU_DROP_GRID Bound Locked Products Picker */}
               {selectedSection.type === 'LIVE_SKU_DROP_GRID' && (
                 <div className="space-y-2 pt-3 border-t border-white/10">
                   <div className="flex items-center justify-between text-[10px] font-mono">
                     <span className="text-[#10b981] font-bold">
-                      BIND LOCKED SKUS ({vault.stats.productsCount}+)
+                      BIND LOCKED SKUS ({vault.stats.productsCount})
                     </span>
                     <span className="text-zinc-400">
                       {(selectedSection.props.boundSkuCodes || []).length} bound

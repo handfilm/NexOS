@@ -22,8 +22,14 @@ export interface RawxActivityEvent {
   source: 'cross_tab' | 'in_app' | 'seed' | 'simulation';
 }
 
+import {
+  LOCKED_CORE_COUNTS,
+  LOCKED_CORE_ORDERS,
+  LOCKED_CORE_PRODUCTS,
+} from '../data/lockedCodebaseCore';
+
 export const RAWX_ACTIVITY_CHANNEL = 'rawx_admin_bus';
-export const RAWX_ACTIVITY_STORAGE_KEY = 'rawx_activity_log_v1';
+export const RAWX_ACTIVITY_STORAGE_KEY = 'rawx_activity_log_v2';
 const MAX_ACTIVITY_EVENTS = 200;
 
 const CURRENT_TAB_ID = `tab-${Math.random().toString(36).slice(2, 7)}`;
@@ -42,55 +48,71 @@ function formatTimeDisplay(iso: string): string {
 
 function buildSeededRawxEvents(): RawxActivityEvent[] {
   const now = Date.now();
+  const sampleOrder = LOCKED_CORE_ORDERS[0];
+  const sampleProductA = LOCKED_CORE_PRODUCTS.find((p) => p.sku === 'HH-TEE-01-M') || LOCKED_CORE_PRODUCTS[0];
+  const sampleProductB = LOCKED_CORE_PRODUCTS.find((p) => p.sku === 'HH-WLT-01') || LOCKED_CORE_PRODUCTS[1];
+
   const seeds: Omit<RawxActivityEvent, 'id' | 'timestampIso' | 'timeDisplay' | 'tabId'>[] = [
     {
       type: 'THEME_PUBLISHED',
-      title: 'RAWx Heavy Schema Synced to Storefront Edge',
-      detail: '18 live stages & 36 locked SKUs published for D2C & B2B buyers',
+      title: 'Codebase Core Connected to Admin OS',
+      detail: `${LOCKED_CORE_COUNTS.products} SKUs · ${LOCKED_CORE_COUNTS.orders} orders · ${LOCKED_CORE_COUNTS.customers.toLocaleString()} customers`,
       routeOrSku: `${RAWX_LIVE_DOMAIN}/#main-hub`,
-      actor: 'RAWx Theme Studio',
+      actor: 'Codebase Vault',
       source: 'seed',
     },
-    {
-      type: 'SKU_PUSHED',
-      title: 'Full-Grain Moto Jacket Bound to Hero Cinema',
-      detail: 'RAWX-JKT-01 (1.4mm Full-Grain Cowhide · Gazipur LWG Gold)',
-      routeOrSku: 'SKU // RAWX-JKT-01',
-      actor: 'Catalog Sync',
-      source: 'seed',
-    },
+    ...(sampleProductA
+      ? [
+          {
+            type: 'SKU_PUSHED' as const,
+            title: `${sampleProductA.title} Connected`,
+            detail: `${sampleProductA.sku} · ৳${sampleProductA.priceBdt.toLocaleString()} · Stock ${sampleProductA.stock}`,
+            routeOrSku: `SKU // ${sampleProductA.sku}`,
+            actor: 'Catalog Ledger',
+            source: 'seed' as const,
+          },
+        ]
+      : []),
     {
       type: 'STORY_VIEW',
-      title: 'Visitor Opened Lookbook Story: Hide & 316L Steel',
-      detail: 'Session routed from Tokyo B2B buyer cohort (15,265 CRM pool)',
-      routeOrSku: '/stories/hide-and-316l-vault',
-      actor: 'RAWx Storefront',
+      title: 'Customer Directory Mounted Without Transformation',
+      detail: `${LOCKED_CORE_COUNTS.customers.toLocaleString()} customer profiles loaded from codebase JSON`,
+      routeOrSku: '/customers',
+      actor: 'CRM Ledger',
       source: 'seed',
     },
-    {
-      type: 'REEL_SHUFFLE',
-      title: '3-Reel Sync Theater Stride Shuffled (+1/+200/+30)',
-      detail: 'Motion plates cycled across 5-Rail Slider Cinema without duplicates',
-      routeOrSku: '/stage/slider-cinema',
-      actor: 'Living Autopilot',
-      source: 'seed',
-    },
+    ...(sampleProductB
+      ? [
+          {
+            type: 'REEL_SHUFFLE' as const,
+            title: `${sampleProductB.title} Ready in Catalog`,
+            detail: `${sampleProductB.sku} · ৳${sampleProductB.priceBdt.toLocaleString()} · ${sampleProductB.stock} units in stock`,
+            routeOrSku: `SKU // ${sampleProductB.sku}`,
+            actor: 'Inventory Ledger',
+            source: 'seed' as const,
+          },
+        ]
+      : []),
     {
       type: 'SECTION_UPDATED',
-      title: 'Atelier Spec Matrix Updated for Export MOQ',
-      detail: 'Synced 2,761 Bengal tannery capacities & Savar hardware specs',
-      routeOrSku: '/sections/atelier-spec-matrix',
-      actor: 'Section Builder',
+      title: 'Verified Supplier Directory Synced',
+      detail: `${LOCKED_CORE_COUNTS.suppliers.toLocaleString()} garment & RMG suppliers active`,
+      routeOrSku: '/suppliers',
+      actor: 'Supplier Vault',
       source: 'seed',
     },
-    {
-      type: 'LIVE_DOMAIN_OPENED',
-      title: 'Live Domain Preview Mounted Inside Admin',
-      detail: 'Native in-app bridge connected to active HH-ORD-1042 showcase',
-      routeOrSku: RAWX_LIVE_DOMAIN,
-      actor: 'Native Browser',
-      source: 'seed',
-    },
+    ...(sampleOrder
+      ? [
+          {
+            type: 'LIVE_DOMAIN_OPENED' as const,
+            title: `Latest Order ${sampleOrder.orderNumber} Loaded`,
+            detail: `${sampleOrder.customerName} · ${sampleOrder.totalDisplay} (${sampleOrder.status})`,
+            routeOrSku: sampleOrder.orderNumber,
+            actor: 'Orders Ledger',
+            source: 'seed' as const,
+          },
+        ]
+      : []),
   ];
 
   return seeds.map((s, idx) => {
@@ -254,43 +276,22 @@ const SIMULATION_SCENARIOS: {
 }[] = [
   {
     type: 'STORY_VIEW',
-    title: 'Buyer Opened Orthogonal Curve & Crack Editorial',
-    detail: 'Engaged 42s with RAWX-BAG-07 lookbook · Tokyo D2C session',
-    routeOrSku: '/stories/curves-and-cracks',
+    title: 'Buyer Opened RAWx Storefront Lookbook',
+    detail: `Viewing ${LOCKED_CORE_PRODUCTS[0]?.sku || 'HH-WLT-01'} live product card`,
+    routeOrSku: '/stories/lookbook',
     actor: 'RAWx Storefront',
   },
   {
-    type: 'REEL_SHUFFLE',
-    title: '5-Rail Slider Cinema Frame Stride Updated',
-    detail: 'Cycled high-res hide macro clips (+1/+200/+30 stride matrix)',
-    routeOrSku: '/stage/5-rail-cinema',
-    actor: 'Director Autopilot',
-  },
-  {
-    type: 'SECTION_UPDATED',
-    title: 'Hero Cinema Stage Copy & CTA Refined',
-    detail: 'Updated trilingual overlay for RAWx Hide & Steel Autumn Drop',
-    routeOrSku: '/sections/hero-cinema-stage',
-    actor: 'Heavy Customizer',
-  },
-  {
     type: 'SKU_PUSHED',
-    title: '316L Hardware Saddle Tote Pinned to Bento Matrix',
-    detail: 'Synced stock & FOB tier from 2,761+ verified supplier catalog',
-    routeOrSku: 'SKU // RAWX-BAG-07',
+    title: 'Codebase Catalog Verified Across Views',
+    detail: `Serving ${LOCKED_CORE_COUNTS.products} SKUs & ${LOCKED_CORE_COUNTS.suppliers.toLocaleString()} suppliers`,
+    routeOrSku: `SKU // ${LOCKED_CORE_PRODUCTS[0]?.sku || 'HH-WLT-01'}`,
     actor: 'Inventory Bridge',
   },
   {
-    type: 'THEME_PUBLISHED',
-    title: 'RAWx Obsidian Token Pack Pushed Live',
-    detail: 'Schema mirrored to rawx_active_schema_v1 for active merchants',
-    routeOrSku: `${RAWX_LIVE_DOMAIN}/live-pack`,
-    actor: 'Edge Publisher',
-  },
-  {
     type: 'LIVE_DOMAIN_OPENED',
-    title: 'Cross-Tab Storefront Inspector Launched',
-    detail: 'Live viewport synced across desktop & Android mobile stage',
+    title: 'Live Domain Bridge Synced',
+    detail: `${LOCKED_CORE_COUNTS.customers.toLocaleString()} customers & ${LOCKED_CORE_COUNTS.orders} orders active`,
     routeOrSku: RAWX_LIVE_DOMAIN,
     actor: 'Native Bridge',
   },

@@ -4,23 +4,36 @@ export type ScaleCustomerSegment =
   | 'VIP D2C'
   | 'B2B Key Account'
   | 'EU Distributor'
-  | 'JP Concept Store';
+  | 'JP Concept Store'
+  | string;
+
+export interface CustomerPurchaseHistoryEntry {
+  orderId: string;
+  orderNumber: string;
+  total: number;
+  date: string | null;
+  itemsCount: number;
+}
 
 export interface ScaleCustomer {
   id: string;
   name: string;
   company?: string;
-  email: string;
-  phone: string;
-  segment: ScaleCustomerSegment | string;
+  contactPerson?: string | null;
+  email: string | null;
+  phone: string | null;
+  segment: ScaleCustomerSegment;
   branchId: Exclude<BranchId, 'ALL'>;
-  city: string;
-  country: string;
+  city: string | null;
+  country: string | null;
+  addressLine1?: string | null;
   tags: string[];
+  purchasedSkus?: string[];
   ordersCount: number;
   lifetimeSpendBdt: number;
-  lastOrderAt: string;
-  createdAt: string;
+  lastOrderAt: string | null;
+  createdAt: string | null;
+  purchaseHistory?: CustomerPurchaseHistoryEntry[];
   customFields?: Record<string, string>;
 }
 
@@ -29,7 +42,8 @@ export type SupplierDivision =
   | 'Woven & Denim'
   | 'Full-Grain Leather'
   | '316L & Brass Hardware'
-  | 'Lingerie & Seamless';
+  | 'Lingerie & Seamless'
+  | string;
 
 export type SupplierCompliance = 'ISO 9001' | 'BSCI' | 'SEDEX' | 'LWG Gold';
 
@@ -38,50 +52,63 @@ export type SupplierDistrict =
   | 'Gazipur'
   | 'Savar'
   | 'Narayanganj'
-  | 'Ashulia'
+  | 'Chittagong'
   | 'Chattogram'
-  | 'Bagerhat/Satkhira'
-  | 'Dongguan'
-  | 'Tokyo/Himeji';
+  | string;
 
 export interface ScaleSupplier {
   id: string;
   name: string;
-  division: SupplierDivision | string;
-  district: SupplierDistrict | string;
+  slug?: string;
+  division: SupplierDivision;
+  productTypes?: string[];
+  bondStatus?: string | null;
+  district: SupplierDistrict;
   country: string;
   compliance: string[];
-  moq: number;
+  moq: number | null;
+  moqDisplay?: string | null;
   sample72h: boolean;
-  leadTimeDays: number;
-  rating: number;
-  capacityMonthly: number;
-  contactEmail: string;
-  bayxUrl: string;
+  leadTimeDays: number | null;
+  rating: number | null;
+  capacityMonthly: number | null;
+  capacityDisplay?: string | null;
+  contactEmail: string | null;
+  phone?: string | null;
+  contactPerson?: string | null;
+  designation?: string | null;
+  factoryAddress?: string | null;
+  website?: string | null;
+  bayxUrl: string | null;
+  epbId?: string | null;
+  verificationSource?: string | null;
+  exportMarkets?: string[];
+  machineryLines?: string | null;
+  complianceScore?: number | null;
+  notes?: string | null;
   verified: boolean;
   customFields?: Record<string, string>;
 }
 
-export type ScaleOrderStatus =
-  | 'Paid'
-  | 'LC Opened'
-  | 'In Production'
-  | 'QA Passed ±1.2mm'
-  | 'Shipped'
-  | 'Delivered';
+export type ScaleOrderStatus = string;
 
-export type ScaleOrderChannel =
-  | 'Dhaka D2C'
-  | 'EU Wholesale'
-  | 'Japan Export'
-  | 'RAWx Drop';
+export type ScaleOrderChannel = string;
 
 export interface ScaleOrderLineItem {
   sku: string;
   title: string;
   qty: number;
   unitPriceBdt: number;
-  gsmOrMm: string;
+  gsmOrMm: string | null;
+  image?: string | null;
+  productId?: string | null;
+  variantId?: string | null;
+}
+
+export interface ScaleOrderTimelineEntry {
+  by?: string;
+  at?: string;
+  event?: string;
 }
 
 export interface ScaleOrder {
@@ -90,64 +117,128 @@ export interface ScaleOrder {
   customerId: string;
   customerName: string;
   company?: string;
-  customerEmail: string;
-  supplierId: string;
-  supplierName: string;
+  customerEmail: string | null;
+  customerPhone?: string | null;
+  customerAddress?: string | null;
+  supplierId: string | null;
+  supplierName: string | null;
   branchId: Exclude<BranchId, 'ALL'>;
-  channel: ScaleOrderChannel | string;
-  status: ScaleOrderStatus | string;
-  paymentMethod: string;
-  incoterm: string;
+  channel: ScaleOrderChannel;
+  source?: string | null;
+  status: ScaleOrderStatus;
+  paymentStatus?: string | null;
+  fulfillmentStatus?: string | null;
+  paymentMethod: string | null;
+  incoterm: string | null;
   lineItems: ScaleOrderLineItem[];
   skuSummary: string;
   totalUnits: number;
+  subtotalBdt?: number | null;
+  discountBdt?: number | null;
+  shippingBdt?: number | null;
+  paidAmountBdt?: number | null;
+  dueAmountBdt?: number | null;
   totalBdt: number;
   totalDisplay: string;
   destination: string;
-  createdAt: string;
-  isoDate: string;
+  courier?: string | null;
+  trackingNumber?: string | null;
+  consignmentId?: string | null;
+  notes?: string | null;
+  timeline?: ScaleOrderTimelineEntry[];
+  createdAt: string | null;
+  isoDate: string | null;
   customFields?: Record<string, string>;
 }
 
-export type ScaleProductCollection =
-  | 'RAWx — Hide & Steel'
-  | 'Vegetable-Tanned Bags'
-  | 'Heavyweight Apparel'
-  | 'Atelier Leather';
+export type ScaleProductCollection = string;
 
 export interface ScaleProduct {
   id: string;
   sku: string;
   title: string;
-  collection: ScaleProductCollection | string;
+  handle?: string | null;
+  collection: ScaleProductCollection;
   category: string;
-  brandMark: 'HANDS & HEAD' | 'RAWx' | 'HANDFILM' | string;
+  brandMark: string;
   branchId: Exclude<BranchId, 'ALL'>;
-  specLabel: string;
-  gsmOrMm: string;
-  hardwareGrade: string;
-  moq: number;
-  leadTimeDays: number;
+  specLabel: string | null;
+  gsmOrMm: string | null;
+  hardwareGrade: string | null;
+  moq: number | null;
+  leadTimeDays: number | null;
   priceBdt: number;
-  fobUsd: number;
+  fobUsd: number | null;
   stock: number;
-  status: 'Active' | 'Low Stock' | 'Draft' | string;
-  supplierId: string;
-  mediaUrl: string;
+  status: string;
+  supplierId: string | null;
+  mediaUrl: string | null;
+  images?: { url: string; alt?: string }[];
+  tags?: string[];
+  unitsSold?: number | null;
+  totalRevenueBdt?: number | null;
+  lastSoldAt?: string | null;
+  buyerCustomerIds?: string[];
+  updatedAt?: string | null;
   customFields?: Record<string, string>;
 }
 
 export interface RfqRecord {
   id: string;
-  supplierId: string;
-  supplierName: string;
-  sku: string;
+  rfqId?: string;
+  supplierId: string | null;
+  supplierName: string | null;
+  sku: string | null;
+  category?: string | null;
   quantity: number;
-  targetFobUsd: number;
+  targetFobUsd: number | null;
+  estimatedTotalUsd?: number | null;
+  currency?: string | null;
+  advanceTerms?: string | null;
+  buyerEmail?: string | null;
+  source?: string | null;
   sample72hRequested: boolean;
   notes: string;
-  status: 'Sent' | 'Quoted' | 'Sample Dispatch';
+  status: string;
   createdAt: string;
+}
+
+export interface CodebaseCampaignRecord {
+  id: string;
+  name: string;
+  timestamp: string;
+  recipientCount: number;
+  promoCode: string | null;
+  status: string;
+  attributedRevenue: number;
+  attributedOrdersCount: number;
+  featuredProducts: string[];
+  createdAt: string;
+}
+
+export interface CodebaseFunnelEvent {
+  id: string;
+  clip_id: string;
+  clip_title: string;
+  subdomain: string;
+  event_type: string;
+  session_id: string;
+  order_id: string | null;
+  revenue_bdt: number;
+  created_at: string;
+}
+
+export interface CodebaseAdSpendRecord {
+  id: string;
+  spend_date: string;
+  clip_id: string;
+  clip_title: string;
+  channel: string;
+  spend_bdt: number;
+  impressions: number;
+  clicks: number;
+  purchases: number;
+  attributed_revenue_bdt: number;
 }
 
 export type BulkImportEntity = 'customers' | 'suppliers' | 'orders' | 'products';

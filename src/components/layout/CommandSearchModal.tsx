@@ -115,11 +115,12 @@ export const CommandSearchModal: React.FC<{ onSwitchToClassic?: () => void }> = 
         pageSize: 4,
       });
       custRes.pageItems.forEach((c) => {
+        const loc = [c.city, c.country].filter(Boolean).join(', ');
         list.push({
           id: `cust-${c.id}`,
           group: tr(locale, 'grpBuyer'),
           title: `${c.id} · ${c.company ? `${c.company} (${c.name})` : c.name}`,
-          meta: `${c.city}, ${c.country} · ৳${c.lifetimeSpendBdt.toLocaleString()}`,
+          meta: `${loc || '—'} · ৳${c.lifetimeSpendBdt.toLocaleString()}`,
           action: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Customers' } }),
         });
       });
@@ -135,11 +136,12 @@ export const CommandSearchModal: React.FC<{ onSwitchToClassic?: () => void }> = 
         pageSize: 4,
       });
       supRes.pageItems.forEach((s) => {
+        const moqLabel = s.moqDisplay || (s.moq != null ? `${s.moq}` : '—');
         list.push({
           id: `sup-${s.id}`,
           group: 'Supplier',
           title: `${s.id} · ${s.name}`,
-          meta: `${s.district} · ${s.division} · MOQ ${s.moq}`,
+          meta: `${[s.district, s.division].filter(Boolean).join(' · ') || '—'} · MOQ ${moqLabel}`,
           action: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Suppliers' } }),
         });
       });
@@ -151,7 +153,7 @@ export const CommandSearchModal: React.FC<{ onSwitchToClassic?: () => void }> = 
           id: `prd-${p.id}`,
           group: tr(locale, 'grpSku'),
           title: p.title,
-          meta: `${p.sku} · ${p.gsmOrMm} · ৳${p.priceBdt.toLocaleString()}`,
+          meta: `${[p.sku, p.gsmOrMm || p.category, `৳${p.priceBdt.toLocaleString()}`].filter(Boolean).join(' · ')}`,
           action: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Products' } }),
         });
       }
@@ -162,13 +164,13 @@ export const CommandSearchModal: React.FC<{ onSwitchToClassic?: () => void }> = 
         !q ||
         o.orderNumber.toLowerCase().includes(q) ||
         o.customerName.toLowerCase().includes(q) ||
-        o.supplierId.toLowerCase().includes(q)
+        (o.supplierId || '').toLowerCase().includes(q)
       ) {
         list.push({
           id: `ord-${o.id}`,
           group: tr(locale, 'grpOrder'),
           title: `${o.orderNumber} · ${o.company || o.customerName}`,
-          meta: `${o.channel} · ${o.totalDisplay} · ${o.status}`,
+          meta: `${[o.channel, o.totalDisplay, o.status].filter(Boolean).join(' · ')}`,
           action: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Orders' } }),
         });
       }

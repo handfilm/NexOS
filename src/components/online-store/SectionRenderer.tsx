@@ -386,16 +386,16 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
     const products = catalogProducts.slice(0, cols);
     const boundCurrency = String(p.customJsonMeta?.currency || 'BDT');
     const boundMarkup = Number(p.customJsonMeta?.markupPct || 0);
-    const formatPrice = (bdt: number, usdFob: number) => {
-      if (boundCurrency === 'EUR') {
+    const formatPrice = (bdt: number, usdFob: number | null) => {
+      if (usdFob != null && boundCurrency === 'EUR') {
         const eur = Math.round(usdFob * 1.95 * (1 + boundMarkup / 100));
         return `€${eur}`;
       }
-      if (boundCurrency === 'JPY') {
+      if (usdFob != null && boundCurrency === 'JPY') {
         const jpy = Math.round(usdFob * 310 * (1 + boundMarkup / 100));
         return `¥${jpy.toLocaleString()}`;
       }
-      if (boundCurrency === 'USD') {
+      if (usdFob != null && boundCurrency === 'USD') {
         return `$${Math.round(usdFob * 2.1 * (1 + boundMarkup / 100))}`;
       }
       return `৳${Math.round(bdt * (1 + boundMarkup / 100)).toLocaleString()}`;
@@ -416,18 +416,22 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
 
         {products.length === 0 ? (
           <div className="p-6 rounded-md border border-dashed border-white/15 bg-[#0C0C10] text-center text-xs font-mono text-zinc-400">
-            0 SKUs in Real-Data Vault — import or pull Products CSV/JSON/Shopify to populate this grid.
+            0 SKUs in Real-Data Vault.
           </div>
         ) : (
           <div className={`grid gap-3`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-            {products.map((prod, idx) => {
+            {products.map((prod) => {
               const mediaUrl =
-                ('mediaUrl' in prod && prod.mediaUrl) ||
-                (gallery[idx % gallery.length] || resolveMedia((prod as { mediaId?: string }).mediaId || '')).url;
+                ('mediaUrl' in prod ? prod.mediaUrl : null) ||
+                ('mediaId' in prod && prod.mediaId ? resolveMedia(prod.mediaId).url : null);
               return (
                 <div key={prod.id} className="rounded-md border border-white/10 bg-[#0C0C10] overflow-hidden">
-                  <div className="relative aspect-[4/3] bg-black">
-                    <img src={mediaUrl} alt={prod.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                  <div className="relative aspect-[4/3] bg-black flex items-center justify-center">
+                    {mediaUrl ? (
+                      <img src={mediaUrl} alt={prod.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-xs font-mono text-zinc-600">{prod.sku}</span>
+                    )}
                     <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-mono text-[#facc15]">
                       {prod.gsmOrMm || prod.sku}
                     </div>
@@ -436,7 +440,7 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
                     <div className="text-xs font-bold truncate">{prod.title}</div>
                     {p.showPrices !== false && (
                       <div className="text-xs font-mono tabular-nums text-zinc-300">
-                        {formatPrice(prod.priceBdt, prod.fobUsd)}
+                        {formatPrice(prod.priceBdt, prod.fobUsd ?? null)}
                       </div>
                     )}
                     <div className={`mt-1 text-center py-1.5 rounded text-[11px] font-bold ${accentBg}`}>
@@ -476,9 +480,11 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
               {items.map((it) => (
                 <tr key={it.id}>
                   <td className="py-2.5 px-3 font-sans font-semibold text-white">{it.title}</td>
-                  <td className="py-2.5 px-3 text-[#facc15] font-bold">{it.gsmOrMm}</td>
-                  <td className="py-2.5 px-3 text-zinc-300">{it.hardwareGrade}</td>
-                  <td className="py-2.5 px-3 text-right tabular-nums text-zinc-300">{it.leadTimeDays}d</td>
+                  <td className="py-2.5 px-3 text-[#facc15] font-bold">{it.gsmOrMm || '—'}</td>
+                  <td className="py-2.5 px-3 text-zinc-300">{it.hardwareGrade || '—'}</td>
+                  <td className="py-2.5 px-3 text-right tabular-nums text-zinc-300">
+                    {it.leadTimeDays != null ? `${it.leadTimeDays}d` : '—'}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -535,10 +541,10 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({
               <div className="p-4 rounded-md border border-white/15 bg-[#0C0C10] space-y-2">
                 <div className="flex items-center justify-between text-[11px] font-mono text-[#facc15]">
                   <span>{tr(locale, 'pinPrefix')} 0{activeHotspot + 1} · {activeProd.sku}</span>
-                  <span>{activeProd.gsmOrMm}</span>
+                  <span>{activeProd.gsmOrMm || '—'}</span>
                 </div>
                 <div className="text-sm font-bold">{activeProd.title}</div>
-                <div className="text-xs text-zinc-400">{activeProd.specLabel}</div>
+                <div className="text-xs text-zinc-400">{activeProd.specLabel || activeProd.category}</div>
                 <div className="flex items-center justify-between pt-2">
                   <span className="font-mono font-bold tabular-nums">৳{activeProd.priceBdt.toLocaleString()}</span>
                   <span className={`px-3 py-1.5 rounded text-xs font-bold ${accentBg}`}>{p.ctaLabel}</span>

@@ -197,8 +197,6 @@ export const App: React.FC<AppProps> = ({ className = '', initialRoute = 'DEFAUL
       }
     }).catch(() => {});
 
-    const inMem = (window as any).PERMANENT_SEEDED_CUSTOMERS || (window as any).customers || [];
-    ensureFirestoreSeeded(inMem).catch(() => {});
     const unsubCust = subscribeToCustomers((list) => {
       if (!active) return;
       setCustomers(list);

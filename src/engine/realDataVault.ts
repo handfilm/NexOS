@@ -3,13 +3,13 @@ import {
   cloneLockedCustomers,
   cloneLockedOrders,
   cloneLockedProducts,
+  cloneLockedRfqs,
   cloneLockedSuppliers,
   mergeWithLockedCustomers,
   mergeWithLockedOrders,
   mergeWithLockedProducts,
   mergeWithLockedSuppliers,
 } from '../data/lockedCodebaseCore';
-import { MEDIA_POOL } from '../data/mockStoreData';
 import { BranchId } from '../types/builder';
 import {
   BulkImportEntity,
@@ -26,7 +26,7 @@ import {
   VaultQueryIntentResult,
 } from '../types/scaleEnterprise';
 
-const IDB_NAME = 'hh_real_data_vault_v1';
+const IDB_NAME = 'hh_real_data_vault_v2';
 const IDB_VERSION = 1;
 const IDB_STORE = 'vault';
 
@@ -212,7 +212,7 @@ function rebuildSearchIndexes() {
   const cPref = new Map<string, number[]>();
   for (let i = 0; i < mem.customers.length; i += 1) {
     const c = mem.customers[i];
-    const line = `${c.id} ${c.name} ${c.company || ''} ${c.email} ${c.phone} ${c.city} ${c.country} ${c.segment} ${c.tags.join(' ')} ${customFieldsText(c.customFields)}`.toLowerCase();
+    const line = `${c.id} ${c.name} ${c.company || ''} ${c.email || ''} ${c.phone || ''} ${c.city || ''} ${c.country || ''} ${c.addressLine1 || ''} ${c.segment} ${c.tags.join(' ')} ${customFieldsText(c.customFields)}`.toLowerCase();
     cLines[i] = line;
     addTokenPrefixes(cPref, line, i);
   }
@@ -221,7 +221,7 @@ function rebuildSearchIndexes() {
   const sPref = new Map<string, number[]>();
   for (let i = 0; i < mem.suppliers.length; i += 1) {
     const s = mem.suppliers[i];
-    const line = `${s.id} ${s.name} ${s.division} ${s.district} ${s.country} ${s.compliance.join(' ')} ${s.contactEmail} ${customFieldsText(s.customFields)}`.toLowerCase();
+    const line = `${s.id} ${s.name} ${s.division} ${s.district} ${s.country} ${s.compliance.join(' ')} ${s.contactEmail || ''} ${s.phone || ''} ${s.contactPerson || ''} ${s.factoryAddress || ''} ${s.epbId || ''} ${customFieldsText(s.customFields)}`.toLowerCase();
     sLines[i] = line;
     addTokenPrefixes(sPref, line, i);
   }
@@ -229,13 +229,13 @@ function rebuildSearchIndexes() {
   const oLines = new Array<string>(mem.orders.length);
   for (let i = 0; i < mem.orders.length; i += 1) {
     const o = mem.orders[i];
-    oLines[i] = `${o.orderNumber} ${o.customerId} ${o.customerName} ${o.company || ''} ${o.customerEmail} ${o.supplierId} ${o.supplierName} ${o.skuSummary} ${o.destination} ${o.status} ${o.channel} ${customFieldsText(o.customFields)}`.toLowerCase();
+    oLines[i] = `${o.orderNumber} ${o.customerId} ${o.customerName} ${o.company || ''} ${o.customerEmail || ''} ${o.customerPhone || ''} ${o.customerAddress || ''} ${o.supplierId || ''} ${o.supplierName || ''} ${o.skuSummary} ${o.destination} ${o.status} ${o.paymentStatus || ''} ${o.fulfillmentStatus || ''} ${o.source || ''} ${o.channel} ${customFieldsText(o.customFields)}`.toLowerCase();
   }
 
   const pLines = new Array<string>(mem.products.length);
   for (let i = 0; i < mem.products.length; i += 1) {
     const p = mem.products[i];
-    pLines[i] = `${p.sku} ${p.title} ${p.collection} ${p.category} ${p.gsmOrMm} ${p.hardwareGrade} ${p.supplierId} ${customFieldsText(p.customFields)}`.toLowerCase();
+    pLines[i] = `${p.sku} ${p.title} ${p.collection} ${p.category} ${p.brandMark} ${p.gsmOrMm || ''} ${p.hardwareGrade || ''} ${(p.tags || []).join(' ')} ${p.supplierId || ''} ${customFieldsText(p.customFields)}`.toLowerCase();
   }
 
   mem.customerSearchLines = cLines;
@@ -256,6 +256,7 @@ function ensureVaultBooted() {
   mem.suppliers = cloneLockedSuppliers();
   mem.orders = cloneLockedOrders();
   mem.products = cloneLockedProducts();
+  mem.rfqs = cloneLockedRfqs();
   rebuildSearchIndexes();
   void hydrateVaultFromIdb();
 }
@@ -274,12 +275,15 @@ export async function hydrateVaultFromIdb(): Promise<void> {
       idbGet<Record<BulkImportEntity, SyncEndpointConfig>>('syncEndpoints'),
     ]);
 
-    // Never allow an empty IDB array (or partial snapshot) to wipe LOCKED_CODEBASE_CORE
     mem.customers = mergeWithLockedCustomers(idbCust);
     mem.suppliers = mergeWithLockedSuppliers(idbSup);
     mem.orders = mergeWithLockedOrders(idbOrd);
     mem.products = mergeWithLockedProducts(idbProd);
-    if (Array.isArray(idbRfq)) mem.rfqs = idbRfq;
+    if (Array.isArray(idbRfq) && idbRfq.length > 0) {
+      mem.rfqs = idbRfq;
+    } else {
+      mem.rfqs = cloneLockedRfqs();
+    }
     if (idbCols && typeof idbCols === 'object') {
       mem.customColumns = {
         customers: Array.isArray(idbCols.customers) ? idbCols.customers : [],
@@ -348,7 +352,11 @@ export function queryVaultCustomers(params: CustomerQueryParams): CustomerQueryR
     if (params.branch !== 'ALL' && c.branchId !== params.branch) return;
     if (params.segment === 'Repeat 5+ Orders') {
       if (c.ordersCount < 5) return;
-    } else if (params.segment !== 'All' && c.segment !== params.segment) {
+    } else if (
+      params.segment !== 'All' &&
+      c.segment !== params.segment &&
+      !c.tags.includes(params.segment)
+    ) {
       return;
     }
     if (tokens.length > 0) {
@@ -430,15 +438,15 @@ export function queryVaultSuppliers(params: SupplierQueryParams): SupplierQueryR
   const inspectIndex = (i: number) => {
     const s = mem.suppliers[i];
     if (!s) return;
-    if (params.division !== 'All' && s.division !== params.division) return;
+    if (params.division !== 'All' && !s.division.toLowerCase().includes(params.division.toLowerCase())) return;
     if (params.district !== 'All' && s.district !== params.district) return;
     if (
       params.compliance !== 'All' &&
-      !s.compliance.some((c) => c.toLowerCase() === params.compliance.toLowerCase())
+      !s.compliance.some((c) => c.toLowerCase().includes(params.compliance.toLowerCase()))
     ) {
       return;
     }
-    if (params.maxMoq !== null && s.moq > params.maxMoq) return;
+    if (params.maxMoq !== null && (s.moq === null || s.moq > params.maxMoq)) return;
     if (params.only72hSample && !s.sample72h) return;
     if (tokens.length > 0) {
       const line = mem.supplierSearchLines[i] || '';
@@ -448,7 +456,7 @@ export function queryVaultSuppliers(params: SupplierQueryParams): SupplierQueryR
     }
     matched.push(s);
     if (s.sample72h) sample72hCount += 1;
-    if (s.compliance.some((c) => /lwg/i.test(c))) lwgGoldCount += 1;
+    if (s.compliance.some((c) => /lwg|oeko|bsci/i.test(c))) lwgGoldCount += 1;
   };
 
   if (candidateIndices !== null) {
@@ -482,23 +490,26 @@ export function queryVaultBrain(prompt: string): VaultQueryIntentResult {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const q = prompt.toLowerCase();
 
-  if (/supplier|factory|mill|tannery|gazipur|savar|narayanganj|ashulia|chattogram|dongguan|lwg|bsci|sedex|moq/.test(q)) {
-    const districts = [
-      'Dhaka', 'Gazipur', 'Savar', 'Narayanganj', 'Ashulia', 'Chattogram', 'Bagerhat/Satkhira', 'Dongguan', 'Tokyo/Himeji',
-    ];
-    const matchedDistrict = districts.find((d) => q.includes(d.toLowerCase().split('/')[0])) || 'All';
-    const matchedCompliance = q.includes('lwg')
-      ? 'LWG Gold'
+  if (/supplier|factory|mill|tannery|gazipur|dhaka|narayanganj|chittagong|chattogram|narsingdi|bsci|sedex|oeko|wrap|moq|bonded/.test(q)) {
+    const districtsSet = new Set<string>();
+    for (let i = 0; i < mem.suppliers.length; i += 1) {
+      if (mem.suppliers[i].district) districtsSet.add(mem.suppliers[i].district);
+    }
+    const matchedDistrict =
+      Array.from(districtsSet).find((d) => q.includes(d.toLowerCase())) || 'All';
+    const matchedCompliance = q.includes('oeko')
+      ? 'OEKO-TEX'
       : q.includes('bsci')
         ? 'BSCI'
         : q.includes('sedex')
-          ? 'SEDEX'
-          : q.includes('iso')
-            ? 'ISO 9001'
-            : 'All';
+          ? 'Sedex'
+          : q.includes('wrap')
+            ? 'WRAP'
+            : q.includes('iso')
+              ? 'ISO 9001'
+              : 'All';
     const moqMatch = q.match(/(?:under|below|<=|<|max)\s*(\d+)\s*(?:moq)?/);
     const maxMoq = moqMatch ? parseInt(moqMatch[1], 10) : null;
-    const only72h = /72h|sample/.test(q);
 
     const res = queryVaultSuppliers({
       query: '',
@@ -506,7 +517,7 @@ export function queryVaultBrain(prompt: string): VaultQueryIntentResult {
       district: matchedDistrict,
       compliance: matchedCompliance,
       maxMoq,
-      only72hSample: only72h,
+      only72hSample: false,
       page: 1,
       pageSize: 8,
     });
@@ -517,7 +528,7 @@ export function queryVaultBrain(prompt: string): VaultQueryIntentResult {
       entityType: 'suppliers',
       titleEn:
         mem.suppliers.length === 0
-          ? 'Suppliers Vault is empty (0 records imported yet)'
+          ? 'Suppliers Vault is empty (0 records)'
           : `Matched ${res.totalMatched.toLocaleString()} Suppliers (of ${mem.suppliers.length.toLocaleString()})`,
       titleBn:
         mem.suppliers.length === 0
@@ -527,31 +538,25 @@ export function queryVaultBrain(prompt: string): VaultQueryIntentResult {
       totalMatched: res.totalMatched,
       summaryTokens: [
         matchedDistrict !== 'All' ? matchedDistrict : 'ALL DISTRICTS',
-        matchedCompliance !== 'All' ? matchedCompliance : 'VERIFIED',
+        matchedCompliance !== 'All' ? matchedCompliance : 'VERIFIED RMG',
         maxMoq ? `MOQ <= ${maxMoq}` : 'ALL MOQ',
       ],
       targetNav: 'Suppliers',
       previewRows: res.pageItems.map((s) => ({
         id: s.id,
         primary: `${s.id} · ${s.name}`,
-        secondary: `${s.district}${s.country ? `, ${s.country}` : ''} · ${s.division}`,
-        metric: `MOQ ${s.moq}`,
-        badge: s.sample72h ? '72H SAMPLE' : `${s.leadTimeDays}D LEAD`,
+        secondary: `${s.district || '—'}${s.country ? `, ${s.country}` : ''} · ${s.division || '—'}`,
+        metric: s.moqDisplay || (s.moq != null ? `MOQ ${s.moq}` : 'MOQ —'),
+        badge: s.leadTimeDays != null ? `${s.leadTimeDays}D LEAD` : s.bondStatus || 'VERIFIED',
       })),
     };
   }
 
-  if (/customer|buyer|client|vip|b2b|japan|tokyo|osaka|europe|amsterdam|berlin|paris|london|dhaka|repeat/.test(q)) {
-    const cityCountries = ['japan', 'tokyo', 'osaka', 'amsterdam', 'berlin', 'paris', 'london', 'dhaka', 'chattogram', 'sylhet', 'stockholm', 'milan', 'new york'];
-    const placeToken = cityCountries.find((p) => q.includes(p)) || '';
+  if (/customer|buyer|client|vip|b2b|wholesale|dhaka|repeat|retail|pos/.test(q)) {
+    const placeTokens = ['dhaka', 'chittagong', 'chattogram', 'sylhet', 'uk', 'united kingdom', 'netherlands'];
+    const placeToken = placeTokens.find((p) => q.includes(p)) || '';
     const wantsRepeat = /repeat|5\+/.test(q);
-    const seg = wantsRepeat
-      ? 'Repeat 5+ Orders'
-      : /japan|tokyo|osaka/.test(q)
-        ? 'JP Concept Store'
-        : /vip|dhaka/.test(q)
-          ? 'VIP D2C'
-          : 'All';
+    const seg = wantsRepeat ? 'Repeat 5+ Orders' : 'All';
 
     const res = queryVaultCustomers({
       query: placeToken,
@@ -568,7 +573,7 @@ export function queryVaultBrain(prompt: string): VaultQueryIntentResult {
       entityType: 'customers',
       titleEn:
         mem.customers.length === 0
-          ? 'Customers Vault is empty (0 records imported yet)'
+          ? 'Customers Vault is empty (0 records)'
           : `Matched ${res.totalMatched.toLocaleString()} Customers (of ${mem.customers.length.toLocaleString()})`,
       titleBn:
         mem.customers.length === 0
@@ -585,33 +590,38 @@ export function queryVaultBrain(prompt: string): VaultQueryIntentResult {
       previewRows: res.pageItems.map((c) => ({
         id: c.id,
         primary: `${c.id} · ${c.company || c.name}`,
-        secondary: `${c.city}${c.country ? `, ${c.country}` : ''} · ${c.segment} · ${c.ordersCount} orders`,
+        secondary: `${[c.city, c.country].filter(Boolean).join(', ') || '—'} · ${c.ordersCount} orders`,
         metric: `৳${c.lifetimeSpendBdt.toLocaleString()}`,
         badge: c.tags[0] || c.segment,
       })),
     };
   }
 
-  if (/order|ord-|lc opened|qa passed|in production|shipped|delivered|paid|po|invoice/.test(q)) {
-    const statusTarget = q.includes('lc')
-      ? 'LC Opened'
-      : q.includes('qa')
-        ? 'QA Passed'
-        : q.includes('production')
-          ? 'In Production'
-          : q.includes('shipped')
-            ? 'Shipped'
+  if (/order|open|completed|unfulfilled|fulfilled|delivered|paid|unpaid|pending|hh-|invoice/.test(q)) {
+    const statusTarget = q.includes('completed')
+      ? 'completed'
+      : q.includes('open')
+        ? 'open'
+        : q.includes('unpaid')
+          ? 'unpaid'
+          : q.includes('paid')
+            ? 'paid'
             : q.includes('delivered')
-              ? 'Delivered'
-              : q.includes('paid')
-                ? 'Paid'
-                : 'All';
+              ? 'delivered'
+              : q.includes('unfulfilled')
+                ? 'unfulfilled'
+                : q.includes('fulfilled')
+                  ? 'fulfilled'
+                  : 'All';
 
-    const matchedOrders = mem.orders.filter(
-      (o) =>
-        (statusTarget === 'All' || o.status.toLowerCase().includes(statusTarget.toLowerCase())) &&
-        (!q.includes('ord-') || o.orderNumber.toLowerCase().includes(q.trim()))
-    );
+    const matchedOrders = mem.orders.filter((o) => {
+      if (statusTarget === 'All') return true;
+      return (
+        o.status.toLowerCase() === statusTarget ||
+        (o.paymentStatus || '').toLowerCase() === statusTarget ||
+        (o.fulfillmentStatus || '').toLowerCase() === statusTarget
+      );
+    });
 
     const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     return {
@@ -619,7 +629,7 @@ export function queryVaultBrain(prompt: string): VaultQueryIntentResult {
       entityType: 'orders',
       titleEn:
         mem.orders.length === 0
-          ? 'Orders Vault is empty (0 records imported yet)'
+          ? 'Orders Vault is empty (0 records)'
           : `Matched ${matchedOrders.length} Orders (${statusTarget})`,
       titleBn:
         mem.orders.length === 0
@@ -636,14 +646,14 @@ export function queryVaultBrain(prompt: string): VaultQueryIntentResult {
       previewRows: matchedOrders.slice(0, 8).map((o) => ({
         id: o.id,
         primary: `${o.orderNumber} · ${o.company || o.customerName}`,
-        secondary: `${o.customerId} → ${o.supplierId} · ${o.skuSummary}`,
+        secondary: `${o.customerId || '—'} · ${o.skuSummary}`,
         metric: o.totalDisplay,
         badge: o.status,
       })),
     };
   }
 
-  if (/sku|product|gsm|hoodie|tee|hide & steel|leather|bag|duffel|belt|stock/.test(q)) {
+  if (/sku|product|tee|leather|wallet|belt|briefcase|cardholder|folio|stock/.test(q)) {
     const terms = q
       .split(/\s+/)
       .filter((w) => w.length > 2 && !['show', 'find', 'list', 'all', 'products', 'skus'].includes(w));
@@ -659,7 +669,7 @@ export function queryVaultBrain(prompt: string): VaultQueryIntentResult {
       entityType: 'products',
       titleEn:
         mem.products.length === 0
-          ? 'Products Vault is empty (0 SKUs imported yet)'
+          ? 'Products Vault is empty (0 SKUs)'
           : `Matched ${matchedProds.length} Catalog SKUs`,
       titleBn:
         mem.products.length === 0
@@ -672,7 +682,7 @@ export function queryVaultBrain(prompt: string): VaultQueryIntentResult {
       previewRows: matchedProds.slice(0, 8).map((p) => ({
         id: p.id,
         primary: `${p.sku} · ${p.title}`,
-        secondary: `${p.collection} · ${p.gsmOrMm} · ${p.hardwareGrade}`,
+        secondary: `${p.category} · ${p.brandMark}`,
         metric: `৳${p.priceBdt.toLocaleString()}`,
         badge: `${p.stock} IN STOCK`,
       })),
@@ -702,7 +712,10 @@ export function computeVaultStats(): VaultDatasetStats {
   for (let i = 0; i < mem.orders.length; i += 1) {
     const o = mem.orders[i];
     totalGmvBdt += o.totalBdt;
-    if (o.status !== 'Delivered') openProductionOrders += 1;
+    const isCompleted =
+      ['completed', 'delivered', 'fulfilled'].includes((o.status || '').toLowerCase()) ||
+      ['delivered', 'fulfilled'].includes((o.fulfillmentStatus || '').toLowerCase());
+    if (!isCompleted) openProductionOrders += 1;
   }
 
   let totalCustomerLtvBdt = 0;
@@ -778,16 +791,16 @@ export function addVaultCustomer(input: {
     id,
     name: input.name.trim(),
     company: input.company?.trim() || undefined,
-    email: input.email.trim(),
-    phone: input.phone.trim(),
+    email: input.email.trim() || null,
+    phone: input.phone.trim() || null,
     segment: input.segment,
     branchId,
-    city: input.city.trim(),
-    country: input.country.trim(),
-    tags: [input.segment === 'VIP D2C' ? 'VIP-D2C' : 'B2B-EXPORT'],
+    city: input.city.trim() || null,
+    country: input.country.trim() || null,
+    tags: input.segment ? [input.segment] : [],
     ordersCount: 0,
     lifetimeSpendBdt: 0,
-    lastOrderAt: new Date().toISOString().slice(0, 10),
+    lastOrderAt: null,
     createdAt: new Date().toISOString().slice(0, 10),
   };
 
@@ -856,7 +869,18 @@ export function createSupplierRfq(input: {
 
 export function getCustomerOrders(customerId: string): ScaleOrder[] {
   ensureVaultBooted();
-  return mem.orders.filter((o) => o.customerId === customerId);
+  const cust = mem.customers.find((c) => c.id === customerId);
+  const custEmail = cust?.email ? cust.email.trim().toLowerCase() : '';
+  const custPhone = cust?.phone ? cust.phone.replace(/\D/g, '').slice(-10) : '';
+  return mem.orders.filter((o) => {
+    if (o.customerId && o.customerId === customerId) return true;
+    if (custEmail && o.customerEmail && o.customerEmail.trim().toLowerCase() === custEmail) return true;
+    if (custPhone.length >= 6 && o.customerPhone) {
+      const ordPhone = o.customerPhone.replace(/\D/g, '').slice(-10);
+      if (ordPhone === custPhone) return true;
+    }
+    return false;
+  });
 }
 
 export async function clearVaultEntity(entity: BulkImportEntity): Promise<void> {
@@ -1362,21 +1386,21 @@ export async function bulkUpsertRecordsAsync(params: {
         id: rawId,
         name: rawName || rawCompany || rawEmail || rawId,
         company: rawCompany || undefined,
-        email: rawEmail,
-        phone: pick(row, 'phone'),
+        email: rawEmail || null,
+        phone: pick(row, 'phone') || null,
         segment,
         branchId: /japan/i.test(country)
           ? 'JP_EXPORT'
           : /bangladesh|\bbd\b/i.test(country) || !country
             ? 'BD_D2C'
             : 'EU_WHOLESALE',
-        city: pick(row, 'city'),
-        country,
-        tags,
+        city: pick(row, 'city') || null,
+        country: country || null,
+        tags: rawTags ? rawTags.split(/[|,;]+/).map((t) => t.trim()).filter(Boolean) : [],
         ordersCount: Math.max(0, Math.round(parseNum(pick(row, 'ordersCount'), 0))),
         lifetimeSpendBdt: Math.max(0, Math.round(parseNum(pick(row, 'lifetimeSpendBdt'), 0))),
-        lastOrderAt: row.lastOrderAt || row.updated_at || new Date().toISOString().slice(0, 10),
-        createdAt: row.createdAt || row.created_at || new Date().toISOString().slice(0, 10),
+        lastOrderAt: row.lastOrderAt || row.updated_at || null,
+        createdAt: row.createdAt || row.created_at || null,
         customFields: custom,
       };
 
@@ -1599,6 +1623,10 @@ export async function bulkUpsertRecordsAsync(params: {
     const { custom, keys } = collectCustomFields(row, mappedCols);
     keys.forEach((k) => extraColSet.add(k));
 
+    const fobRaw = pick(row, 'fobUsd');
+    const moqRaw = pick(row, 'moq');
+    const leadRaw = row.leadTimeDays || '';
+
     const rec: ScaleProduct = {
       id: row.id || `prd-${sku.toLowerCase().replace(/[^a-z0-9_-]/g, '')}`,
       sku,
@@ -1607,17 +1635,17 @@ export async function bulkUpsertRecordsAsync(params: {
       category: pick(row, 'category') || 'Product',
       brandMark: row.brandMark || row.vendor || 'HANDS & HEAD',
       branchId: 'BD_D2C',
-      specLabel: row.specLabel || row.body_html || '',
-      gsmOrMm: pick(row, 'gsmOrMm'),
-      hardwareGrade: pick(row, 'hardwareGrade'),
-      moq: Math.max(0, Math.round(parseNum(pick(row, 'moq'), 0))),
-      leadTimeDays: Math.max(0, Math.round(parseNum(row.leadTimeDays || '', 0))),
+      specLabel: row.specLabel || row.body_html || null,
+      gsmOrMm: pick(row, 'gsmOrMm') || null,
+      hardwareGrade: pick(row, 'hardwareGrade') || null,
+      moq: moqRaw ? Math.max(0, Math.round(parseNum(moqRaw, 0))) : null,
+      leadTimeDays: leadRaw ? Math.max(0, Math.round(parseNum(leadRaw, 0))) : null,
       priceBdt,
-      fobUsd: Number(parseNum(pick(row, 'fobUsd'), 0).toFixed(2)),
+      fobUsd: fobRaw ? Number(parseNum(fobRaw, 0).toFixed(2)) : null,
       stock,
       status: row.status || (stock <= 20 ? 'Low Stock' : 'Active'),
-      supplierId: pick(row, 'supplierId'),
-      mediaUrl: pick(row, 'mediaUrl') || MEDIA_POOL[0].url,
+      supplierId: pick(row, 'supplierId') || null,
+      mediaUrl: pick(row, 'mediaUrl') || null,
       customFields: custom,
     };
 
@@ -1947,16 +1975,19 @@ export async function addVaultOrderFromStorefront(params: {
   const newOrder: ScaleOrder = {
     id: `ord-rawx-${Date.now().toString(36)}`,
     orderNumber: orderNum,
-    customerId: 'CUST-RAWX-STORE',
-    customerName: 'RAWx Live Storefront Patron',
-    customerEmail: 'dispatch@rawx.handsandhead.com',
-    supplierId: params.product.supplierId || 'sup_apex_hazaribagh_lwg_tannery_01',
-    supplierName: 'HANDS & HEAD Dhaka Atelier',
+    customerId: '',
+    customerName: 'Storefront Order',
+    customerEmail: null,
+    supplierId: params.product.supplierId || null,
+    supplierName: null,
     branchId: params.product.branchId || 'BD_D2C',
-    channel: params.channel || 'RAWx Live Drop',
-    status: 'Paid',
+    channel: params.channel || 'Online Store (D2C)',
+    source: params.channel || 'Online Store (D2C)',
+    status: 'open',
+    paymentStatus: 'pending',
+    fulfillmentStatus: 'unfulfilled',
     paymentMethod: 'NAGAD / PAYPAL',
-    incoterm: 'Dhaka Direct',
+    incoterm: null,
     lineItems: [
       {
         sku: params.product.sku,

@@ -398,7 +398,7 @@ export const LogisticsSettlementHub: React.FC<LogisticsSettlementHubProps> = ({
       // Filter out deleted/mock/test orders to ensure pristine dataset
       const cleanOrders = rawList.filter((o: any) =>
         o && !o.archived && !o.isMock &&
-        o.id !== 'ord-1048' && o.id !== 'ord-1047' && o.id !== 'BD-RFQ-0D2510A5' &&
+        o.id !== 'ord-1048' && o.id !== 'ord-1047' &&
         o.customerName !== 'Amsterdam Goods B.V.' && o.customerName !== 'London Retail Group'
       );
 

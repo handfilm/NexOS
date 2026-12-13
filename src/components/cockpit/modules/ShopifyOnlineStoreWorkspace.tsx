@@ -28,6 +28,7 @@ import {
   STUDIO_IMAGES,
   StorePageItem,
 } from '../adminStateStore';
+import { LOCKED_CODEBASE_CORE } from '../../../data/lockedCodebaseCore';
 import { ThemeCustomizerStudio } from './ThemeCustomizerStudio';
 
 export interface ShopifyOnlineStoreWorkspaceProps {
@@ -387,8 +388,10 @@ export const ShopifyOnlineStoreWorkspace: React.FC<ShopifyOnlineStoreWorkspacePr
             <div className="lg:col-span-4 shopify-card p-4 flex flex-col justify-between space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <div className="text-xs font-bold text-[#303030]">Sessions by Device (30d)</div>
-                  <div className="text-[11px] text-[#616161]">28,420 storefront visits</div>
+                  <div className="text-xs font-bold text-[#303030]">Sessions &amp; Ad Telemetry</div>
+                  <div className="text-[11px] text-[#616161]">
+                    {LOCKED_CODEBASE_CORE.adSpend.reduce((s, r) => s + r.clicks, 0).toLocaleString()} ad clicks · {LOCKED_CODEBASE_CORE.funnelEvents.length} funnel events
+                  </div>
                 </div>
                 <button
                   type="button"

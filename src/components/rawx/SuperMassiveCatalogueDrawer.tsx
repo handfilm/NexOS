@@ -169,7 +169,7 @@ export const SuperMassiveCatalogueDrawer: React.FC<SuperMassiveCatalogueDrawerPr
         id: 'wing-b2b',
         title: 'B2B Export Wing',
         domain: 'b2b.handsandhead.com',
-        metric: `${vault.stats.suppliersCount.toLocaleString()}+ Suppliers`,
+        metric: `${vault.stats.suppliersCount.toLocaleString()} Suppliers`,
         spec: 'LWG Gold Tannery · ISO 9001 · FOB Chattogram & LC',
         mediaId: 'media-rawx-duffel',
         accent: '#10b981',
@@ -179,7 +179,7 @@ export const SuperMassiveCatalogueDrawer: React.FC<SuperMassiveCatalogueDrawerPr
         id: 'wing-shop',
         title: 'SHOP Vault Wing',
         domain: 'shop.handsandhead.com',
-        metric: `${vault.stats.customersCount.toLocaleString()}+ Customers`,
+        metric: `${vault.stats.customersCount.toLocaleString()} Customers`,
         spec: 'Same-Day Dhaka Dispatch · Nagad BDT · Loyalty CRM',
         mediaId: 'media-hh-wallet',
         accent: '#fb923c',
@@ -198,7 +198,7 @@ export const SuperMassiveCatalogueDrawer: React.FC<SuperMassiveCatalogueDrawerPr
         p.title.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
-        p.gsmOrMm.toLowerCase().includes(q)
+        (p.gsmOrMm || '').toLowerCase().includes(q)
       );
     });
   }, [vault.products, skuSearch, branchFilter]);
@@ -236,9 +236,9 @@ export const SuperMassiveCatalogueDrawer: React.FC<SuperMassiveCatalogueDrawerPr
               </span>
             </div>
             <div className="text-[11px] font-mono text-zinc-400 tabular-nums truncate">
-              {vault.stats.customersCount.toLocaleString()}+ CUST ·{' '}
-              {vault.stats.suppliersCount.toLocaleString()}+ SUP ·{' '}
-              {vault.stats.ordersCount}+ ORD · {vault.stats.productsCount}+ SKUS · 18 STAGES
+              {vault.stats.customersCount.toLocaleString()} CUST ·{' '}
+              {vault.stats.suppliersCount.toLocaleString()} SUP ·{' '}
+              {vault.stats.ordersCount} ORD · {vault.stats.productsCount} SKUS · 18 STAGES
             </div>
           </div>
         </div>
@@ -292,7 +292,7 @@ export const SuperMassiveCatalogueDrawer: React.FC<SuperMassiveCatalogueDrawerPr
               { id: 'chapters', label: 'Chapters (18)', icon: <BookOpen className="w-3.5 h-3.5" /> },
               {
                 id: 'skus',
-                label: `SKUs (${vault.products.length}+)`,
+                label: `SKUs (${vault.products.length})`,
                 icon: <Package className="w-3.5 h-3.5" />,
               },
             ] as const
@@ -497,7 +497,7 @@ export const SuperMassiveCatalogueDrawer: React.FC<SuperMassiveCatalogueDrawerPr
             </div>
           )}
 
-          {/* 4. SKUS (36+ LOCKED VAULT PRODUCTS) */}
+          {/* 4. SKUS (LOCKED VAULT PRODUCTS) */}
           {activeTab === 'skus' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -537,17 +537,21 @@ export const SuperMassiveCatalogueDrawer: React.FC<SuperMassiveCatalogueDrawerPr
                     key={prod.id}
                     className="group rounded-xl overflow-hidden hh-card-box flex flex-col justify-between"
                   >
-                    <div className="relative h-44 bg-black overflow-hidden">
-                      <img
-                        src={prod.mediaUrl}
-                        alt={prod.title}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover opacity-85 group-hover:opacity-100 group-hover:scale-105 transition-all duration-300"
-                      />
+                    <div className="relative h-44 bg-black overflow-hidden flex items-center justify-center">
+                      {prod.mediaUrl ? (
+                        <img
+                          src={prod.mediaUrl}
+                          alt={prod.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover opacity-85 group-hover:opacity-100 group-hover:scale-105 transition-all duration-300"
+                        />
+                      ) : (
+                        <span className="text-xs font-mono text-zinc-600">{prod.sku}</span>
+                      )}
                       <div className="absolute inset-0 bg-gradient-to-t from-[#090910] via-transparent to-transparent" />
                       <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between text-[10px] font-mono text-zinc-300 tabular-nums">
                         <span>{prod.sku}</span>
-                        <span>{prod.gsmOrMm}</span>
+                        <span>{prod.gsmOrMm || '—'}</span>
                       </div>
                     </div>
 
@@ -555,7 +559,13 @@ export const SuperMassiveCatalogueDrawer: React.FC<SuperMassiveCatalogueDrawerPr
                       <div>
                         <div className="text-xs font-bold text-white truncate">{prod.title}</div>
                         <div className="text-[11px] font-mono text-zinc-400 tabular-nums mt-0.5">
-                          ৳{prod.priceBdt.toLocaleString()} · FOB ${prod.fobUsd} · MOQ {prod.moq}
+                          {[
+                            `৳${prod.priceBdt.toLocaleString()}`,
+                            prod.fobUsd != null ? `FOB $${prod.fobUsd}` : null,
+                            prod.moq != null ? `MOQ ${prod.moq}` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </div>
                       </div>
 

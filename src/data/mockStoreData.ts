@@ -13,6 +13,10 @@ import {
   buildLockedAdminCustomers,
   buildLockedAdminOrders,
   buildLockedAdminProducts,
+  LOCKED_CORE_AD_SPEND,
+  LOCKED_CORE_FUNNEL_EVENTS,
+  LOCKED_CORE_ORDERS,
+  LOCKED_CORE_PRODUCTS,
 } from './lockedCodebaseCore';
 
 export const BRANCH_DEFINITIONS: BranchDefinition[] = [
@@ -161,7 +165,7 @@ export const INITIAL_MARKETS: MarketRegionConfig[] = [
     currency: 'BDT',
     markupPct: 0,
     dutiesMode: 'Included',
-    activeSkus: 48,
+    activeSkus: INITIAL_PRODUCTS.length,
     complianceStandard: 'BSTI · Local COD',
     enabled: true,
   },
@@ -172,8 +176,8 @@ export const INITIAL_MARKETS: MarketRegionConfig[] = [
     currency: 'EUR',
     markupPct: 14,
     dutiesMode: 'DDP Ready',
-    activeSkus: 36,
-    complianceStandard: 'REACH · EUDR · LWG Gold',
+    activeSkus: 0,
+    complianceStandard: 'REACH · EUDR',
     enabled: true,
   },
   {
@@ -183,8 +187,8 @@ export const INITIAL_MARKETS: MarketRegionConfig[] = [
     currency: 'JPY',
     markupPct: 22,
     dutiesMode: 'EXW / FOB',
-    activeSkus: 24,
-    complianceStandard: 'JIS Textile · AQL 1.5',
+    activeSkus: 0,
+    complianceStandard: 'JIS Textile',
     enabled: true,
   },
 ];
@@ -236,31 +240,48 @@ export const INITIAL_DISCOUNTS: DiscountRule[] = [
   },
 ];
 
+const _adImpressions = LOCKED_CORE_AD_SPEND.reduce((s, a) => s + a.impressions, 0);
+const _adClicks = LOCKED_CORE_AD_SPEND.reduce((s, a) => s + a.clicks, 0);
+const _adPurchases = LOCKED_CORE_AD_SPEND.reduce((s, a) => s + a.purchases, 0);
+const _ordersRevenue = LOCKED_CORE_ORDERS.reduce((s, o) => s + o.totalBdt, 0);
+const _ordersCount = LOCKED_CORE_ORDERS.length;
+
 export const INITIAL_ANALYTICS: AnalyticsSnapshot = {
-  sessions30d: 48920,
-  conversionRatePct: 3.42,
-  avgOrderValueBdt: 9840,
-  revenue30dBdt: 4820400,
+  sessions30d: _adClicks,
+  conversionRatePct: _adClicks > 0 ? Number(((_ordersCount / _adClicks) * 100).toFixed(2)) : 0,
+  avgOrderValueBdt: _ordersCount > 0 ? Math.round(_ordersRevenue / _ordersCount) : 0,
+  revenue30dBdt: _ordersRevenue,
   viewportShare: {
-    desktop: 38,
-    tablet: 8,
-    mobile: 54,
+    desktop: 100,
+    tablet: 0,
+    mobile: 0,
   },
-  sectionEngagement: [
-    { sectionName: 'Full-Bleed Reel Hero', category: 'Cinema & Hero', dwellSec: 18.4, ctrPct: 9.8 },
-    { sectionName: 'Vertical Scroll Reel Strip', category: 'Story & Theater', dwellSec: 26.2, ctrPct: 11.4 },
-    { sectionName: 'Featured Drop Grid', category: 'Commerce & Merch', dwellSec: 34.1, ctrPct: 14.6 },
-    { sectionName: 'Shop-the-Look Hotspot Strip', category: 'Commerce & Merch', dwellSec: 22.9, ctrPct: 12.1 },
-    { sectionName: 'B2B MOQ & Lead-Time Table', category: 'Commerce & Merch', dwellSec: 31.0, ctrPct: 8.7 },
-  ],
+  sectionEngagement: LOCKED_CORE_FUNNEL_EVENTS.map((ev) => ({
+    sectionName: ev.clip_title,
+    category: ev.subdomain,
+    dwellSec: 0,
+    ctrPct: 0,
+  })),
   funnelSteps: [
-    { label: 'Storefront Sessions', sessions: 48920, pct: 100 },
-    { label: 'Reel & Lookbook Engaged', sessions: 31450, pct: 64.3 },
-    { label: 'Product / Spec Viewed', sessions: 19840, pct: 40.6 },
-    { label: 'Added to Bag / Quote', sessions: 4890, pct: 10.0 },
-    { label: 'Order / Escrow Confirmed', sessions: 1673, pct: 3.42 },
+    { label: 'Ad Impressions', sessions: _adImpressions, pct: 100 },
+    {
+      label: 'Tracked Link Clicks',
+      sessions: _adClicks,
+      pct: _adImpressions > 0 ? Number(((_adClicks / _adImpressions) * 100).toFixed(2)) : 0,
+    },
+    {
+      label: 'Ad Attributed Purchases',
+      sessions: _adPurchases,
+      pct: _adClicks > 0 ? Number(((_adPurchases / _adClicks) * 100).toFixed(2)) : 0,
+    },
+    {
+      label: 'Codebase Orders Recorded',
+      sessions: _ordersCount,
+      pct: _adClicks > 0 ? Number(((_ordersCount / _adClicks) * 100).toFixed(2)) : 0,
+    },
   ],
 };
+void LOCKED_CORE_PRODUCTS;
 
 export const INITIAL_THEMES: ThemePresetItem[] = [
   {

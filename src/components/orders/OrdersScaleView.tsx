@@ -42,19 +42,24 @@ function downloadPrintableDocument(order: ScaleOrder, docKind: 'INVOICE' | 'PACK
       (li, idx) => `
       <tr>
         <td>${idx + 1}</td>
-        <td><strong>${escapeHtml(li.sku)}</strong></td>
-        <td>${escapeHtml(li.title)} (${escapeHtml(li.gsmOrMm)})</td>
+        <td><strong>${escapeHtml(li.sku || '—')}</strong></td>
+        <td>${escapeHtml(li.title)}${li.gsmOrMm ? ` (${escapeHtml(li.gsmOrMm)})` : ''}</td>
         <td style="text-align:right">${li.qty}</td>
         ${
           docKind === 'INVOICE'
             ? `<td style="text-align:right">৳${li.unitPriceBdt.toLocaleString()}</td>
                <td style="text-align:right"><strong>৳${(li.qty * li.unitPriceBdt).toLocaleString()}</strong></td>`
-            : `<td style="text-align:right">CTN-${String(idx + 1).padStart(2, '0')}</td>
-               <td style="text-align:right">${(li.qty * 0.45).toFixed(1)} kg</td>`
+            : `<td style="text-align:right">${escapeHtml(li.variantId || '—')}</td>
+               <td style="text-align:right">${li.qty} pcs</td>`
         }
       </tr>`
     )
     .join('');
+
+  const dateStr = (order.isoDate || order.createdAt || '').slice(0, 10) || '—';
+  const contactLine = [order.customerName, order.customerEmail, order.customerPhone]
+    .filter(Boolean)
+    .join(' · ') || '—';
 
   const html = `<!doctype html>
 <html lang="en">
@@ -80,25 +85,25 @@ function downloadPrintableDocument(order: ScaleOrder, docKind: 'INVOICE' | 'PACK
   <div class="head">
     <div>
       <div class="brand">HANDS &amp; HEAD · RAWx</div>
-      <div class="meta">Road 11, Banani · Hazaribagh Unit 04, Dhaka 1213, Bangladesh</div>
+      <div class="meta">Road 11, Banani · Dhaka 1213, Bangladesh</div>
     </div>
     <div style="text-align:right">
       <div class="brand">${escapeHtml(docKind)}</div>
-      <div class="meta">${escapeHtml(order.orderNumber)} · ${escapeHtml(order.isoDate.slice(0, 10))}</div>
+      <div class="meta">${escapeHtml(order.orderNumber)} · ${escapeHtml(dateStr)}</div>
     </div>
   </div>
   <div class="grid">
     <div class="box">
-      <div class="meta">CONSIGNEE / BUYER (${escapeHtml(order.customerId)})</div>
-      <div style="font-weight:700;margin-top:4px">${escapeHtml(order.company || order.customerName)}</div>
-      <div>${escapeHtml(order.customerName)} · ${escapeHtml(order.customerEmail)}</div>
-      <div>${escapeHtml(order.destination)}</div>
+      <div class="meta">CUSTOMER (${escapeHtml(order.customerId || '—')})</div>
+      <div style="font-weight:700;margin-top:4px">${escapeHtml(order.company || order.customerName || '—')}</div>
+      <div>${escapeHtml(contactLine)}</div>
+      <div>${escapeHtml(order.customerAddress || order.destination || '—')}</div>
     </div>
     <div class="box">
-      <div class="meta">ASSIGNED FACTORY &amp; TERMS</div>
-      <div style="font-weight:700;margin-top:4px">${escapeHtml(order.supplierId)} · ${escapeHtml(order.supplierName)}</div>
-      <div>Incoterm: ${escapeHtml(order.incoterm)} · Payment: ${escapeHtml(order.paymentMethod)}</div>
-      <div>QA Tolerance: ±1.2mm · Status: ${escapeHtml(order.status)}</div>
+      <div class="meta">ORDER &amp; FULFILLMENT DETAILS</div>
+      <div style="font-weight:700;margin-top:4px">${escapeHtml(order.source || order.channel || '—')}</div>
+      <div>Payment: ${escapeHtml(order.paymentMethod || '—')} (${escapeHtml(order.paymentStatus || '—')})</div>
+      <div>Status: ${escapeHtml(order.status || '—')} · Fulfillment: ${escapeHtml(order.fulfillmentStatus || '—')}</div>
     </div>
   </div>
   <table>
@@ -106,22 +111,22 @@ function downloadPrintableDocument(order: ScaleOrder, docKind: 'INVOICE' | 'PACK
       <tr>
         <th>#</th>
         <th>SKU</th>
-        <th>Specification</th>
+        <th>Item</th>
         <th style="text-align:right">Qty</th>
         ${
           docKind === 'INVOICE'
             ? '<th style="text-align:right">Unit (BDT)</th><th style="text-align:right">Subtotal</th>'
-            : '<th style="text-align:right">Carton</th><th style="text-align:right">Est. Weight</th>'
+            : '<th style="text-align:right">Variant</th><th style="text-align:right">Units</th>'
         }
       </tr>
     </thead>
     <tbody>${rowsHtml}</tbody>
   </table>
   <div class="tot">
-    TOTAL UNITS: ${order.totalUnits.toLocaleString()} · GRAND TOTAL: ৳${order.totalBdt.toLocaleString()} (${escapeHtml(order.totalDisplay)})
+    TOTAL UNITS: ${order.totalUnits.toLocaleString()} · GRAND TOTAL: ৳${order.totalBdt.toLocaleString()}
   </div>
   <div class="foot">
-    <span>ARCH // RAKIB HIMON · admin.handsandhead.com</span>
+    <span>admin.handsandhead.com</span>
     <span>Generated ${escapeHtml(new Date().toISOString().slice(0, 10))}</span>
   </div>
 </body>
@@ -158,7 +163,7 @@ export const OrdersScaleView: React.FC = () => {
   const visibleCustomCols = showCustomCols ? customCols : [];
 
   const statusTabs = useMemo(() => {
-    const s = new Set<string>(['Paid', 'LC Opened', 'In Production', 'QA Passed ±1.2mm', 'Shipped', 'Delivered']);
+    const s = new Set<string>();
     vault.orders.forEach((o) => {
       if (o.status) s.add(o.status);
     });
@@ -168,9 +173,18 @@ export const OrdersScaleView: React.FC = () => {
   const channelTabs = useMemo(() => {
     const s = new Set<string>();
     vault.orders.forEach((o) => {
-      if (o.channel) s.add(o.channel);
+      const ch = o.source || o.channel;
+      if (ch) s.add(ch);
     });
     return ['All', ...Array.from(s)];
+  }, [vault.orders]);
+
+  const editableStatuses = useMemo(() => {
+    const s = new Set<string>(['open', 'completed']);
+    vault.orders.forEach((o) => {
+      if (o.status) s.add(o.status);
+    });
+    return Array.from(s);
   }, [vault.orders]);
 
   const filtered = useMemo(() => {
@@ -178,10 +192,11 @@ export const OrdersScaleView: React.FC = () => {
     return vault.orders.filter((o) => {
       if (state.activeBranch !== 'ALL' && o.branchId !== state.activeBranch) return false;
       if (statusTab !== 'All' && o.status !== statusTab) return false;
-      if (channelFilter !== 'All' && o.channel !== channelFilter) return false;
+      const ch = o.source || o.channel;
+      if (channelFilter !== 'All' && ch !== channelFilter) return false;
       if (q) {
         const extra = o.customFields ? Object.values(o.customFields).join(' ') : '';
-        const line = `${o.orderNumber} ${o.customerId} ${o.customerName} ${o.company || ''} ${o.supplierId} ${o.skuSummary} ${o.destination} ${extra}`.toLowerCase();
+        const line = `${o.orderNumber} ${o.customerId} ${o.customerName} ${o.company || ''} ${o.customerEmail || ''} ${o.customerPhone || ''} ${o.skuSummary} ${o.destination} ${o.courier || ''} ${o.trackingNumber || ''} ${extra}`.toLowerCase();
         if (!line.includes(q)) return false;
       }
       return true;
@@ -232,9 +247,9 @@ export const OrdersScaleView: React.FC = () => {
   };
 
   const badgeClass = (st: string) => {
-    if (st === 'Delivered' || st === 'Paid') return 'text-[#10b981]';
-    if (st === 'QA Passed ±1.2mm' || st === 'Shipped') return 'text-[#38bdf8]';
-    if (st === 'LC Opened' || st === 'In Production') return 'text-[#facc15]';
+    const low = st.toLowerCase();
+    if (low === 'completed' || low === 'delivered' || low === 'fulfilled' || low === 'paid') return 'text-[#10b981]';
+    if (low === 'open' || low === 'pending') return 'text-[#facc15]';
     return 'text-[#e11d48]';
   };
 
@@ -248,7 +263,7 @@ export const OrdersScaleView: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-white">
-            {bn ? 'অর্ডার ও B2B এক্সপোর্ট PO' : 'Orders & Export PO Ledger'}{' '}
+            {bn ? 'অর্ডার লেজার' : 'Orders Ledger'}{' '}
             <span className="font-mono text-[#facc15] tabular-nums">
               ({vault.stats.ordersCount.toLocaleString()})
             </span>
@@ -269,7 +284,7 @@ export const OrdersScaleView: React.FC = () => {
                 setQuery(e.target.value);
                 setPage(1);
               }}
-              placeholder={bn ? 'ORD, বায়ার, SKU, কাস্টম...' : 'Search ORD, buyer, SKU, custom...'}
+              placeholder={bn ? 'ORD, বায়ার, SKU, ফোন...' : 'Search ORD, buyer, SKU, phone...'}
               className="bg-transparent text-xs text-white placeholder:text-zinc-500 outline-none w-52"
             />
           </div>
@@ -364,18 +379,16 @@ export const OrdersScaleView: React.FC = () => {
                 {selectedIds.length} SELECTED
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
-                {(['LC Opened', 'In Production', 'QA Passed ±1.2mm', 'Shipped', 'Delivered'] as ScaleOrderStatus[]).map(
-                  (st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => handleBulkStatus(st)}
-                      className="px-2.5 py-1 rounded bg-[#050507] hover:bg-[#e11d48] border border-white/15 text-[11px] font-mono text-white cursor-pointer transition-colors"
-                    >
-                      Set {st}
-                    </button>
-                  )
-                )}
+                {editableStatuses.map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => handleBulkStatus(st)}
+                    className="px-2.5 py-1 rounded bg-[#050507] hover:bg-[#e11d48] border border-white/15 text-[11px] font-mono text-white cursor-pointer transition-colors"
+                  >
+                    Set {st}
+                  </button>
+                ))}
               </div>
             </div>
           )}
@@ -401,10 +414,10 @@ export const OrdersScaleView: React.FC = () => {
                       </button>
                     </th>
                     <th className="py-2.5 px-3">Order</th>
-                    <th className="py-2.5 px-3">Customer / Dest</th>
-                    <th className="py-2.5 px-3">Assigned Factory</th>
+                    <th className="py-2.5 px-3">Customer / Contact</th>
+                    <th className="py-2.5 px-3">Source / Payment</th>
                     <th className="py-2.5 px-3">SKUs</th>
-                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3">Status / Fulfillment</th>
                     {visibleCustomCols.map((col) => (
                       <th key={col} className="py-2.5 px-3 text-[#facc15] whitespace-nowrap">
                         {col}
@@ -439,27 +452,34 @@ export const OrdersScaleView: React.FC = () => {
                         </td>
                         <td className="py-2.5 px-3 font-mono whitespace-nowrap">
                           <div className="font-bold text-white">{o.orderNumber}</div>
-                          <div className="text-[10px] text-zinc-500">{o.createdAt}</div>
+                          <div className="text-[10px] text-zinc-500">{o.createdAt || '—'}</div>
                         </td>
                         <td className="py-2.5 px-3">
                           <div className="font-semibold text-white">
                             {o.company || o.customerName || '—'}
                           </div>
-                          <div className="text-[11px] font-mono text-zinc-500">
-                            {[o.customerId, o.destination].filter(Boolean).join(' · ') || '—'}
+                          <div className="text-[11px] font-mono text-zinc-500 max-w-[230px] truncate">
+                            {[o.customerPhone, o.customerEmail, o.destination !== '—' ? o.destination : '']
+                              .filter(Boolean)
+                              .join(' · ') || '—'}
                           </div>
                         </td>
                         <td className="py-2.5 px-3 font-mono whitespace-nowrap">
-                          <div className="text-[#facc15] text-[11px] font-bold">{o.supplierId || '—'}</div>
+                          <div className="text-[#facc15] text-[11px] font-bold">
+                            {o.source || o.channel || '—'}
+                          </div>
                           <div className="text-[10px] text-zinc-400 max-w-[170px] truncate">
-                            {o.supplierName || o.channel}
+                            {[o.paymentMethod, o.paymentStatus].filter(Boolean).join(' · ') || '—'}
                           </div>
                         </td>
                         <td className="py-2.5 px-3 font-mono text-zinc-300 max-w-[200px] truncate">
                           {o.skuSummary || '—'}
                         </td>
-                        <td className={`py-2.5 px-3 font-mono font-semibold whitespace-nowrap ${badgeClass(o.status)}`}>
-                          {o.status}
+                        <td className="py-2.5 px-3 font-mono whitespace-nowrap">
+                          <div className={`font-semibold ${badgeClass(o.status)}`}>{o.status}</div>
+                          <div className="text-[10px] text-zinc-500">
+                            {o.fulfillmentStatus || '—'}
+                          </div>
                         </td>
                         {visibleCustomCols.map((col) => (
                           <td
@@ -477,7 +497,7 @@ export const OrdersScaleView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setActiveOrder(o)}
-                              title="Inspect PO Dossier"
+                              title="Inspect Order Dossier"
                               aria-label="Inspect order"
                               className="w-7 h-7 rounded bg-[#050507] border border-white/15 flex items-center justify-center text-zinc-300 hover:text-white cursor-pointer"
                             >
@@ -501,7 +521,7 @@ export const OrdersScaleView: React.FC = () => {
               </table>
             </div>
 
-            {/* Pagination Footer (25 / 50 / 100 / 250) */}
+            {/* Pagination Footer */}
             <div className="px-4 py-2.5 bg-[#050507] border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-zinc-400">
               <span className="tabular-nums">
                 Showing {filtered.length === 0 ? 0 : (page - 1) * pageSize + 1}–
@@ -563,7 +583,8 @@ export const OrdersScaleView: React.FC = () => {
               <div className="flex items-center justify-between pb-3 border-b border-white/10">
                 <div>
                   <div className="text-[11px] font-mono text-[#facc15]">
-                    {currentActiveOrder.channel} {currentActiveOrder.incoterm ? `· ${currentActiveOrder.incoterm}` : ''}
+                    {currentActiveOrder.source || currentActiveOrder.channel || '—'} ·{' '}
+                    {currentActiveOrder.createdAt || '—'}
                   </div>
                   <div className="text-lg font-mono font-bold">{currentActiveOrder.orderNumber}</div>
                 </div>
@@ -579,20 +600,84 @@ export const OrdersScaleView: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                 <div className="p-3 rounded bg-[#050507] border border-white/10 space-y-1">
-                  <div className="text-[10px] font-mono text-zinc-500">CUSTOMER ({currentActiveOrder.customerId || '—'})</div>
+                  <div className="text-[10px] font-mono text-zinc-500">
+                    CUSTOMER ({currentActiveOrder.customerId || '—'})
+                  </div>
                   <div className="font-bold text-white">
                     {currentActiveOrder.company || currentActiveOrder.customerName || '—'}
                   </div>
-                  <div className="text-zinc-400">{currentActiveOrder.destination || '—'}</div>
+                  <div className="font-mono text-zinc-400">
+                    {currentActiveOrder.customerPhone || '—'}
+                  </div>
+                  <div className="font-mono text-zinc-400">
+                    {currentActiveOrder.customerEmail || '—'}
+                  </div>
+                  <div className="text-zinc-300 pt-0.5">
+                    {currentActiveOrder.customerAddress || currentActiveOrder.destination || '—'}
+                  </div>
                 </div>
                 <div className="p-3 rounded bg-[#050507] border border-white/10 space-y-1">
-                  <div className="text-[10px] font-mono text-zinc-500">ASSIGNED SUPPLIER ({currentActiveOrder.supplierId || '—'})</div>
-                  <div className="font-bold text-[#facc15]">{currentActiveOrder.supplierName || 'Direct'}</div>
+                  <div className="text-[10px] font-mono text-zinc-500">
+                    PAYMENT &amp; DISPATCH
+                  </div>
+                  <div className="font-bold text-[#facc15]">
+                    {currentActiveOrder.paymentMethod || '—'} ·{' '}
+                    {currentActiveOrder.paymentStatus || '—'}
+                  </div>
+                  <div className="text-zinc-300 font-mono">
+                    Fulfillment: {currentActiveOrder.fulfillmentStatus || '—'}
+                  </div>
                   <div className="text-zinc-400 font-mono">
-                    {currentActiveOrder.paymentMethod || '—'} · {currentActiveOrder.totalUnits} pcs
+                    Courier: {currentActiveOrder.courier || '—'}
+                  </div>
+                  <div className="text-zinc-400 font-mono">
+                    Tracking: {currentActiveOrder.trackingNumber || '—'}
                   </div>
                 </div>
               </div>
+
+              {/* Financial Breakdown from Codebase Record */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+                <div className="p-2.5 rounded bg-[#050507] border border-white/10">
+                  <div className="text-[10px] text-zinc-500">SUBTOTAL</div>
+                  <div className="font-bold mt-0.5">
+                    {currentActiveOrder.subtotalBdt != null
+                      ? `৳${currentActiveOrder.subtotalBdt.toLocaleString()}`
+                      : '—'}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded bg-[#050507] border border-white/10">
+                  <div className="text-[10px] text-zinc-500">SHIPPING</div>
+                  <div className="font-bold mt-0.5">
+                    {currentActiveOrder.shippingBdt != null
+                      ? `৳${currentActiveOrder.shippingBdt.toLocaleString()}`
+                      : '—'}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded bg-[#050507] border border-white/10">
+                  <div className="text-[10px] text-zinc-500">PAID</div>
+                  <div className="font-bold text-[#10b981] mt-0.5">
+                    {currentActiveOrder.paidAmountBdt != null
+                      ? `৳${currentActiveOrder.paidAmountBdt.toLocaleString()}`
+                      : '—'}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded bg-[#050507] border border-white/10">
+                  <div className="text-[10px] text-zinc-500">DUE</div>
+                  <div className="font-bold text-[#facc15] mt-0.5">
+                    {currentActiveOrder.dueAmountBdt != null
+                      ? `৳${currentActiveOrder.dueAmountBdt.toLocaleString()}`
+                      : '—'}
+                  </div>
+                </div>
+              </div>
+
+              {currentActiveOrder.notes && (
+                <div className="p-3 rounded bg-[#050507] border border-white/10 text-xs">
+                  <div className="text-[10px] font-mono text-zinc-500 mb-1">ORDER NOTES</div>
+                  <div className="text-zinc-300">{currentActiveOrder.notes}</div>
+                </div>
+              )}
 
               {currentActiveOrder.customFields &&
                 Object.keys(currentActiveOrder.customFields).length > 0 && (
@@ -615,9 +700,9 @@ export const OrdersScaleView: React.FC = () => {
                   {currentActiveOrder.lineItems.map((li, idx) => (
                     <div key={`${li.sku}-${idx}`} className="p-3 flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="font-semibold text-white truncate">{li.title}</div>
+                        <div className="font-semibold text-white truncate">{li.title || '—'}</div>
                         <div className="text-[11px] font-mono text-zinc-400">
-                          {li.sku} · {li.qty} pcs
+                          {li.sku || '—'} · {li.qty} pcs · ৳{li.unitPriceBdt.toLocaleString()}
                         </div>
                       </div>
                       <div className="font-mono font-bold text-white tabular-nums shrink-0">
@@ -628,10 +713,28 @@ export const OrdersScaleView: React.FC = () => {
                 </div>
               </div>
 
+              {currentActiveOrder.timeline && currentActiveOrder.timeline.length > 0 && (
+                <div className="rounded-lg border border-white/10 bg-[#050507] overflow-hidden">
+                  <div className="px-3 py-2 border-b border-white/10 text-[10px] font-mono text-zinc-400">
+                    ORDER TIMELINE ({currentActiveOrder.timeline.length})
+                  </div>
+                  <div className="divide-y divide-white/5 text-xs">
+                    {currentActiveOrder.timeline.map((ev, idx) => (
+                      <div key={idx} className="p-2.5 flex items-center justify-between gap-2">
+                        <div className="text-zinc-200">{ev.event || '—'}</div>
+                        <div className="text-[10px] font-mono text-zinc-500 shrink-0">
+                          {[ev.by, ev.at ? ev.at.slice(0, 10) : ''].filter(Boolean).join(' · ') || '—'}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-2">
-                <div className="text-[10px] font-mono text-zinc-500 uppercase">FULFILLMENT / QA STAGE</div>
+                <div className="text-[10px] font-mono text-zinc-500 uppercase">ORDER STATUS</div>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {(['Paid', 'LC Opened', 'In Production', 'QA Passed ±1.2mm', 'Shipped', 'Delivered'] as ScaleOrderStatus[]).map((st) => (
+                  {editableStatuses.map((st) => (
                     <button
                       key={st}
                       type="button"

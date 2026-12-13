@@ -226,7 +226,7 @@ export async function fetchBuyerOrders(buyerId?: string): Promise<Order[]> {
       const data = await res.json();
       if (data && Array.isArray(data.items)) {
         data.items
-          .filter((d: any) => !d.archived && !d.isMock && d.id !== 'ord-1048' && d.id !== 'ord-1047' && d.id !== 'BD-RFQ-0D2510A5')
+          .filter((d: any) => !d.archived && !d.isMock && d.id !== 'ord-1048' && d.id !== 'ord-1047')
           .forEach((d: any) => {
             const mapped = mapServerOrder(d);
             const key = String(mapped.id || mapped.orderNumber);

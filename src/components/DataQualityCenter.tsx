@@ -627,9 +627,9 @@ export const DataQualityCenter: React.FC = () => {
                         </td>
                         <td className="p-3 text-right">
                           <div className="flex items-center justify-end gap-2">
-                            {isValidSuggested && (
+                            {isValidSuggested && item.suggestedCanonical && (
                               <button
-                                onClick={() => handleStandardizePhone(item.id, item.suggestedCanonical)}
+                                onClick={() => handleStandardizePhone(item.id, item.suggestedCanonical!)}
                                 disabled={isProcessing}
                                 className="px-2.5 py-1 bg-emerald-800 hover:bg-emerald-700 text-white rounded text-[11px] font-bold"
                               >
@@ -676,8 +676,8 @@ export const DataQualityCenter: React.FC = () => {
                     <div className="font-bold text-white text-xs">{p.title}</div>
                     <div className="text-[10px] text-zinc-500 font-mono mt-0.5">ID: {p.id}</div>
                     <div className="flex items-center gap-2 mt-1 text-[11px]">
-                      <span className={p.price > 0 ? 'text-zinc-400' : 'text-red-400 font-bold'}>
-                        Price: {p.price > 0 ? `৳${p.price.toLocaleString()}` : 'MISSING PRICE'}
+                      <span className={(p.price ?? 0) > 0 ? 'text-zinc-400' : 'text-red-400 font-bold'}>
+                        Price: {(p.price ?? 0) > 0 ? `৳${(p.price ?? 0).toLocaleString()}` : 'MISSING PRICE'}
                       </span>
                       <span className="text-zinc-600">·</span>
                       <span className={p.hasImages ? 'text-zinc-400' : 'text-amber-400 font-bold'}>

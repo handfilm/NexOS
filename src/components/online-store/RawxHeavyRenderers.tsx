@@ -906,7 +906,7 @@ export const RawxHeavyRenderer: React.FC<HeavyRendererProps> = ({
   }
 
   // ============================================================================
-  // 7. LIVE_SKU_DROP_GRID (BOUND TO LOCKED 36+ PRODUCTS + ADD TO ORDER)
+  // 7. LIVE_SKU_DROP_GRID (BOUND TO LOCKED PRODUCTS + ADD TO ORDER)
   // ============================================================================
   if (section.type === 'LIVE_SKU_DROP_GRID') {
     const boundCodes = p.boundSkuCodes || [];
@@ -955,8 +955,8 @@ export const RawxHeavyRenderer: React.FC<HeavyRendererProps> = ({
           className={`grid ${isMobile ? 'grid-cols-1' : 'grid-cols-4'}`}
           style={{ gap: `${designTokens.gridGapPx}px` }}
         >
-          {displayProducts.map((prod, idx) => {
-            const imgUrl = prod.mediaUrl || resolveMedia(gallery[idx % gallery.length]?.id).url;
+          {displayProducts.map((prod) => {
+            const imgUrl = prod.mediaUrl;
             const justAdded = addedSkuToast === prod.sku;
             return (
               <div
@@ -965,13 +965,17 @@ export const RawxHeavyRenderer: React.FC<HeavyRendererProps> = ({
                 className="border border-white/10 bg-[#09090e] overflow-hidden flex flex-col justify-between group/sku"
               >
                 <div>
-                  <div className="relative aspect-[4/3] bg-black overflow-hidden">
-                    <img
-                      src={imgUrl}
-                      alt={prod.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover/sku:scale-105"
-                    />
+                  <div className="relative aspect-[4/3] bg-black overflow-hidden flex items-center justify-center">
+                    {imgUrl ? (
+                      <img
+                        src={imgUrl}
+                        alt={prod.title}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover/sku:scale-105"
+                      />
+                    ) : (
+                      <span className="text-xs font-mono text-zinc-600">{prod.sku}</span>
+                    )}
                     <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/85 text-[10px] font-mono text-[#facc15]">
                       {prod.gsmOrMm || prod.sku}
                     </div>
@@ -987,7 +991,9 @@ export const RawxHeavyRenderer: React.FC<HeavyRendererProps> = ({
                     <div className="text-xs font-bold line-clamp-1">{prod.title}</div>
                     <div className="flex items-center justify-between pt-1 font-mono text-xs tabular-nums">
                       <span className="font-bold text-white">৳{prod.priceBdt.toLocaleString()}</span>
-                      <span className="text-zinc-400">FOB ${prod.fobUsd.toFixed(2)}</span>
+                      <span className="text-zinc-400">
+                        {prod.fobUsd != null ? `FOB $${prod.fobUsd.toFixed(2)}` : prod.category}
+                      </span>
                     </div>
                   </div>
                 </div>

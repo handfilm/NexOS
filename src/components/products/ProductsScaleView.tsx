@@ -9,12 +9,12 @@ import {
   LayoutGrid,
   List,
   Minus,
+  Package,
   Plus,
   Search,
   Upload,
   X,
 } from 'lucide-react';
-import { MEDIA_POOL } from '../../data/mockStoreData';
 import {
   addVaultProduct,
   adjustVaultProductStock,
@@ -42,13 +42,13 @@ export const ProductsScaleView: React.FC = () => {
   const [importPipeline, setImportPipeline] = useState<IngestionPipelineTab>('dropzone');
   const [addModalOpen, setAddModalOpen] = useState(false);
 
-  const [newSku, setNewSku] = useState('RX-HS-99');
+  const [newSku, setNewSku] = useState('');
   const [newTitle, setNewTitle] = useState('');
-  const [newCollection, setNewCollection] = useState<ScaleProductCollection>('RAWx — Hide & Steel');
-  const [newGsm, setNewGsm] = useState('3.2 mm');
-  const [newHardware, setNewHardware] = useState('316L Stainless Steel');
-  const [newPriceBdt, setNewPriceBdt] = useState(3600);
-  const [newStock, setNewStock] = useState(45);
+  const [newCollection, setNewCollection] = useState<ScaleProductCollection>('Leather Goods');
+  const [newGsm, setNewGsm] = useState('');
+  const [newHardware, setNewHardware] = useState('');
+  const [newPriceBdt, setNewPriceBdt] = useState(0);
+  const [newStock, setNewStock] = useState(0);
 
   const customCols = vault.customColumns.products || [];
   const visibleCustomCols = showCustomCols ? customCols : [];
@@ -68,7 +68,7 @@ export const ProductsScaleView: React.FC = () => {
       if (collectionFilter !== 'All' && p.collection !== collectionFilter) return false;
       if (q) {
         const extra = p.customFields ? Object.values(p.customFields).join(' ') : '';
-        const line = `${p.sku} ${p.title} ${p.gsmOrMm} ${p.hardwareGrade} ${p.collection} ${extra}`.toLowerCase();
+        const line = `${p.sku} ${p.title} ${p.gsmOrMm || ''} ${p.hardwareGrade || ''} ${p.collection} ${p.brandMark} ${(p.tags || []).join(' ')} ${extra}`.toLowerCase();
         if (!line.includes(q)) return false;
       }
       return true;
@@ -93,26 +93,22 @@ export const ProductsScaleView: React.FC = () => {
       sku: newSku.trim().toUpperCase(),
       title: newTitle.trim(),
       collection: newCollection,
-      category:
-        newCollection === 'Vegetable-Tanned Bags'
-          ? 'Travel & Carry'
-          : newCollection === 'Heavyweight Apparel'
-            ? 'Heavyweight Apparel'
-            : 'Hardware & Belts',
-      brandMark: newCollection === 'Vegetable-Tanned Bags' ? 'HANDS & HEAD' : 'RAWx',
+      category: newCollection,
+      brandMark: 'HANDS & HEAD',
       branchId: 'BD_D2C',
-      specLabel: `${newGsm} · ${newHardware}`,
-      gsmOrMm: newGsm,
-      hardwareGrade: newHardware,
-      moq: 40,
-      leadTimeDays: 16,
-      priceBdt: Number(newPriceBdt) || 3200,
-      fobUsd: Number(((Number(newPriceBdt) || 3200) / 220).toFixed(2)),
-      stock: Number(newStock) || 40,
-      supplierId: vault.suppliers[0]?.id || '',
-      mediaUrl: MEDIA_POOL[0].url,
+      specLabel: newGsm || newHardware ? [newGsm, newHardware].filter(Boolean).join(' · ') : null,
+      gsmOrMm: newGsm.trim() || null,
+      hardwareGrade: newHardware.trim() || null,
+      moq: null,
+      leadTimeDays: null,
+      priceBdt: Number(newPriceBdt) || 0,
+      fobUsd: null,
+      stock: Number(newStock) || 0,
+      supplierId: null,
+      mediaUrl: null,
     });
     setAddModalOpen(false);
+    setNewSku('');
     setNewTitle('');
     dispatch({
       type: 'SET_TOAST',
@@ -131,7 +127,7 @@ export const ProductsScaleView: React.FC = () => {
             </span>
           </h1>
           <div className="text-xs font-mono text-zinc-400 mt-0.5 tabular-nums">
-            IndexedDB Real-Data Vault · {filtered.length.toLocaleString()} SKUs matched
+            Codebase Product Catalog · {filtered.length.toLocaleString()} SKUs matched
           </div>
         </div>
 
@@ -145,7 +141,7 @@ export const ProductsScaleView: React.FC = () => {
                 setQuery(e.target.value);
                 setPage(1);
               }}
-              placeholder={bn ? 'SKU, GSM বা নাম খুঁজুন...' : 'Search SKU, title, custom col...'}
+              placeholder={bn ? 'SKU, নাম বা টাইপ খুঁজুন...' : 'Search SKU, title, type...'}
               className="bg-transparent text-xs text-white placeholder:text-zinc-500 outline-none w-44"
             />
           </div>
@@ -246,14 +242,14 @@ export const ProductsScaleView: React.FC = () => {
                     <tr className="text-[11px] font-mono text-zinc-400">
                       <th className="py-2.5 px-4">Product</th>
                       <th className="py-2.5 px-3">SKU</th>
-                      <th className="py-2.5 px-3">GSM / Spec</th>
-                      <th className="py-2.5 px-3">Hardware</th>
+                      <th className="py-2.5 px-3">Vendor / Type</th>
+                      <th className="py-2.5 px-3">Status</th>
                       {visibleCustomCols.map((col) => (
                         <th key={col} className="py-2.5 px-3 text-[#facc15] whitespace-nowrap">
                           {col}
                         </th>
                       ))}
-                      <th className="py-2.5 px-3 text-right">D2C / FOB</th>
+                      <th className="py-2.5 px-3 text-right">Price (BDT)</th>
                       <th className="py-2.5 px-3 text-right">Stock</th>
                       <th className="py-2.5 px-4 text-right">Quick</th>
                     </tr>
@@ -263,12 +259,18 @@ export const ProductsScaleView: React.FC = () => {
                       <tr key={p.id} className="group hover:bg-[#101018] transition-colors">
                         <td className="py-2.5 px-4">
                           <div className="flex items-center gap-3">
-                            <img
-                              src={p.mediaUrl || MEDIA_POOL[0].url}
-                              alt={p.title}
-                              referrerPolicy="no-referrer"
-                              className="w-10 h-10 rounded object-cover shrink-0 bg-black"
-                            />
+                            {p.mediaUrl ? (
+                              <img
+                                src={p.mediaUrl}
+                                alt={p.title}
+                                referrerPolicy="no-referrer"
+                                className="w-10 h-10 rounded object-cover shrink-0 bg-black"
+                              />
+                            ) : (
+                              <div className="w-10 h-10 rounded bg-black border border-white/10 flex items-center justify-center shrink-0">
+                                <Package className="w-4 h-4 text-zinc-600" />
+                              </div>
+                            )}
                             <div className="min-w-0">
                               <div className="font-semibold text-white truncate max-w-[260px]">
                                 {p.title}
@@ -280,11 +282,11 @@ export const ProductsScaleView: React.FC = () => {
                           </div>
                         </td>
                         <td className="py-2.5 px-3 font-mono text-zinc-200 whitespace-nowrap">{p.sku}</td>
-                        <td className="py-2.5 px-3 font-mono font-bold text-[#facc15] whitespace-nowrap">
-                          {p.gsmOrMm || '—'}
-                        </td>
                         <td className="py-2.5 px-3 font-mono text-zinc-300 whitespace-nowrap">
-                          {p.hardwareGrade || '—'}
+                          {p.brandMark || '—'} · {p.category || '—'}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-[#10b981] whitespace-nowrap">
+                          {p.status || '—'}
                         </td>
                         {visibleCustomCols.map((col) => (
                           <td
@@ -295,7 +297,8 @@ export const ProductsScaleView: React.FC = () => {
                           </td>
                         ))}
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums text-white whitespace-nowrap">
-                          ৳{p.priceBdt.toLocaleString()} {p.fobUsd > 0 ? `/ $${p.fobUsd.toFixed(2)}` : ''}
+                          ৳{p.priceBdt.toLocaleString()}{' '}
+                          {p.fobUsd != null && p.fobUsd > 0 ? `/ $${p.fobUsd.toFixed(2)}` : ''}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                           <span className={p.stock <= 20 ? 'text-[#e11d48] font-bold' : 'text-white'}>
@@ -404,22 +407,28 @@ export const ProductsScaleView: React.FC = () => {
                     onClick={() => setPreviewProd(p)}
                     className="group rounded-lg border border-white/10 bg-[#09090e] overflow-hidden cursor-pointer hover:border-[#e11d48]/60 transition-all"
                   >
-                    <div className="relative aspect-[4/3] bg-black overflow-hidden">
-                      <img
-                        src={p.mediaUrl || MEDIA_POOL[0].url}
-                        alt={p.title}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
+                    <div className="relative aspect-[4/3] bg-black overflow-hidden flex items-center justify-center">
+                      {p.mediaUrl ? (
+                        <img
+                          src={p.mediaUrl}
+                          alt={p.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      ) : (
+                        <Package className="w-8 h-8 text-zinc-700" />
+                      )}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
                       <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between text-[11px] font-mono text-white">
                         <span>{p.sku}</span>
-                        <span className="text-[#facc15] font-bold">{p.gsmOrMm}</span>
+                        {p.gsmOrMm && <span className="text-[#facc15] font-bold">{p.gsmOrMm}</span>}
                       </div>
                     </div>
                     <div className="p-3 space-y-1">
                       <div className="text-xs font-bold text-white truncate">{p.title}</div>
-                      <div className="text-[11px] font-mono text-zinc-400 truncate">{p.specLabel || p.collection}</div>
+                      <div className="text-[11px] font-mono text-zinc-400 truncate">
+                        {p.specLabel || p.collection}
+                      </div>
                       <div className="flex items-center justify-between pt-1 text-xs font-mono tabular-nums">
                         <span className="text-white font-bold">৳{p.priceBdt.toLocaleString()}</span>
                         <span className={p.stock <= 20 ? 'text-[#e11d48] font-bold' : 'text-zinc-300'}>
@@ -444,13 +453,17 @@ export const ProductsScaleView: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-lg bg-[#0C0C10] border border-white/15 rounded-xl overflow-hidden text-white shadow-2xl"
           >
-            <div className="relative h-56 bg-black">
-              <img
-                src={previewProd.mediaUrl || MEDIA_POOL[0].url}
-                alt={previewProd.title}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
+            <div className="relative h-56 bg-black flex items-center justify-center">
+              {previewProd.mediaUrl ? (
+                <img
+                  src={previewProd.mediaUrl}
+                  alt={previewProd.title}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <Package className="w-10 h-10 text-zinc-700" />
+              )}
               <button
                 type="button"
                 onClick={() => setPreviewProd(null)}
@@ -463,10 +476,12 @@ export const ProductsScaleView: React.FC = () => {
             <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
               <div className="flex items-center justify-between text-[11px] font-mono text-[#facc15]">
                 <span>{previewProd.collection} · {previewProd.sku}</span>
-                <span>{previewProd.gsmOrMm}</span>
+                <span>{previewProd.brandMark || '—'}</span>
               </div>
               <h3 className="text-lg font-bold">{previewProd.title}</h3>
-              <div className="text-xs text-zinc-400">{previewProd.specLabel}</div>
+              {previewProd.specLabel && (
+                <div className="text-xs text-zinc-400">{previewProd.specLabel}</div>
+              )}
               <div className="grid grid-cols-3 gap-3 pt-2 border-t border-white/10 text-xs font-mono tabular-nums">
                 <div>
                   <div className="text-zinc-500">D2C Price</div>
@@ -474,13 +489,42 @@ export const ProductsScaleView: React.FC = () => {
                 </div>
                 <div>
                   <div className="text-zinc-500">FOB Export</div>
-                  <div className="font-bold mt-0.5">${previewProd.fobUsd.toFixed(2)}</div>
+                  <div className="font-bold mt-0.5">
+                    {previewProd.fobUsd != null && previewProd.fobUsd > 0
+                      ? `$${previewProd.fobUsd.toFixed(2)}`
+                      : '—'}
+                  </div>
                 </div>
                 <div>
-                  <div className="text-zinc-500">Supplier</div>
-                  <div className="font-bold mt-0.5">{previewProd.supplierId || '—'}</div>
+                  <div className="text-zinc-500">Units Sold</div>
+                  <div className="font-bold mt-0.5">
+                    {previewProd.unitsSold != null ? previewProd.unitsSold.toLocaleString() : '—'}
+                  </div>
                 </div>
               </div>
+              {(previewProd.totalRevenueBdt != null || previewProd.lastSoldAt) && (
+                <div className="grid grid-cols-2 gap-3 text-xs font-mono text-zinc-400">
+                  <div>
+                    Revenue: {previewProd.totalRevenueBdt != null ? `৳${previewProd.totalRevenueBdt.toLocaleString()}` : '—'}
+                  </div>
+                  <div>
+                    Last Sold: {previewProd.lastSoldAt ? previewProd.lastSoldAt.slice(0, 10) : '—'}
+                  </div>
+                </div>
+              )}
+              {previewProd.images && previewProd.images.length > 1 && (
+                <div className="grid grid-cols-4 gap-2 pt-1">
+                  {previewProd.images.map((im, i) => (
+                    <img
+                      key={i}
+                      src={im.url}
+                      alt={im.alt || previewProd.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-14 object-cover rounded border border-white/10"
+                    />
+                  ))}
+                </div>
+              )}
               {previewProd.customFields && Object.keys(previewProd.customFields).length > 0 && (
                 <div className="p-3 rounded bg-[#050507] border border-white/10 divide-y divide-white/5 text-xs font-mono">
                   {Object.entries(previewProd.customFields).map(([k, v]) => (
@@ -537,7 +581,7 @@ export const ProductsScaleView: React.FC = () => {
                 required
                 value={newSku}
                 onChange={(e) => setNewSku(e.target.value)}
-                placeholder="SKU Code (e.g. RX-HS-16)"
+                placeholder="SKU Code *"
                 className="h-9 px-3 rounded bg-[#050507] border border-white/15 outline-none font-mono"
               />
               <input
@@ -545,31 +589,29 @@ export const ProductsScaleView: React.FC = () => {
                 required
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="Product Title"
+                placeholder="Product Title *"
                 className="h-9 px-3 rounded bg-[#050507] border border-white/15 outline-none"
               />
-              <select
+              <input
+                type="text"
                 value={newCollection}
-                onChange={(e) => setNewCollection(e.target.value as ScaleProductCollection)}
+                onChange={(e) => setNewCollection(e.target.value)}
+                placeholder="Product Type / Category"
                 className="h-9 px-3 rounded bg-[#050507] border border-white/15 outline-none"
-              >
-                <option value="RAWx — Hide & Steel">RAWx — Hide &amp; Steel</option>
-                <option value="Vegetable-Tanned Bags">Vegetable-Tanned Bags</option>
-                <option value="Heavyweight Apparel">Heavyweight Apparel</option>
-              </select>
+              />
               <div className="grid grid-cols-2 gap-2">
                 <input
                   type="text"
                   value={newGsm}
                   onChange={(e) => setNewGsm(e.target.value)}
-                  placeholder="GSM / mm"
+                  placeholder="Spec / GSM (Optional)"
                   className="h-9 px-3 rounded bg-[#050507] border border-white/15 outline-none font-mono"
                 />
                 <input
                   type="text"
                   value={newHardware}
                   onChange={(e) => setNewHardware(e.target.value)}
-                  placeholder="Hardware Grade"
+                  placeholder="Hardware (Optional)"
                   className="h-9 px-3 rounded bg-[#050507] border border-white/15 outline-none"
                 />
               </div>
@@ -578,7 +620,7 @@ export const ProductsScaleView: React.FC = () => {
                   type="number"
                   value={newPriceBdt}
                   onChange={(e) => setNewPriceBdt(Number(e.target.value))}
-                  placeholder="D2C BDT"
+                  placeholder="Price BDT"
                   className="h-9 px-3 rounded bg-[#050507] border border-white/15 outline-none font-mono"
                 />
                 <input

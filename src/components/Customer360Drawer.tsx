@@ -203,13 +203,14 @@ export const Customer360Drawer: React.FC<Customer360DrawerProps> = ({
       return;
     }
 
+    const activeCustomerId = customerId;
     let isMounted = true;
 
     async function loadCustomerData() {
       setLoadingProfile(true);
       try {
         // 1. Primary: Unified Commerce Spine REST API (/api/customers/:id)
-        const res = await fetch(`/api/customers/${encodeURIComponent(customerId)}`);
+        const res = await fetch(`/api/customers/${encodeURIComponent(activeCustomerId)}`);
         if (res.ok) {
           const json = await res.json();
           if (json.ok && json.item && isMounted) {
@@ -273,7 +274,7 @@ export const Customer360Drawer: React.FC<Customer360DrawerProps> = ({
       // 2. Secondary fallback: Direct Firestore query
       try {
         // db imported from lib/firebase
-        const docRef = doc(db, 'customers', customerId);
+        const docRef = doc(db, 'customers', activeCustomerId);
         const docSnap = await getDoc(docRef);
 
         if (docSnap.exists() && isMounted) {
@@ -340,7 +341,7 @@ export const Customer360Drawer: React.FC<Customer360DrawerProps> = ({
         }
 
         // Fetch first 10 orders for customer using cursor limit
-        await fetchCustomerOrders(customerId, null, 'first');
+        await fetchCustomerOrders(activeCustomerId, null, 'first');
       } catch (err) {
         console.error('[Customer360] Failed to fetch customer profile:', err);
       } finally {

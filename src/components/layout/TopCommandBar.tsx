@@ -284,7 +284,7 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
           <HoverDetailCardButton
             onClick={() => setCoreLockOpen((v) => !v)}
             title="Codebase Core Synced"
-            subtitle={`${vault.stats.customersCount.toLocaleString()}+ Customers · ${vault.stats.suppliersCount.toLocaleString()}+ Suppliers · ${vault.stats.ordersCount}+ Orders · ${vault.stats.productsCount}+ Products`}
+            subtitle={`${vault.stats.customersCount.toLocaleString()} Customers · ${vault.stats.suppliersCount.toLocaleString()} Suppliers · ${vault.stats.ordersCount} Orders · ${vault.stats.productsCount} Products`}
             kicker="Immutable Lock"
             meta="SYNCED"
             active={coreLockOpen}
@@ -308,25 +308,25 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
                 <div className="p-2 rounded-lg bg-[#08080c] border border-white/[0.06]">
                   <div className="text-zinc-500 text-[10px]">CUSTOMERS</div>
                   <div className="text-zinc-100 font-semibold tabular-nums">
-                    {vault.stats.customersCount.toLocaleString()}+
+                    {vault.stats.customersCount.toLocaleString()}
                   </div>
                 </div>
                 <div className="p-2 rounded-lg bg-[#08080c] border border-white/[0.06]">
                   <div className="text-zinc-500 text-[10px]">SUPPLIERS</div>
                   <div className="text-zinc-100 font-semibold tabular-nums">
-                    {vault.stats.suppliersCount.toLocaleString()}+
+                    {vault.stats.suppliersCount.toLocaleString()}
                   </div>
                 </div>
                 <div className="p-2 rounded-lg bg-[#08080c] border border-white/[0.06]">
                   <div className="text-zinc-500 text-[10px]">ORDERS</div>
                   <div className="text-zinc-100 font-semibold tabular-nums">
-                    {vault.stats.ordersCount}+
+                    {vault.stats.ordersCount}
                   </div>
                 </div>
                 <div className="p-2 rounded-lg bg-[#08080c] border border-white/[0.06]">
                   <div className="text-zinc-500 text-[10px]">PRODUCTS</div>
                   <div className="text-zinc-100 font-semibold tabular-nums">
-                    {vault.stats.productsCount}+
+                    {vault.stats.productsCount}
                   </div>
                 </div>
               </div>

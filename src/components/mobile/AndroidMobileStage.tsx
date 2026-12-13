@@ -39,7 +39,9 @@ const SwipeDispatchOrderCard: React.FC<SwipeOrderCardProps> = ({ order, bn, onDi
   const [dragX, setDragX] = useState(0);
   const [swiping, setSwiping] = useState(false);
   const startXRef = useRef<number | null>(null);
-  const alreadyDispatched = order.status === 'Shipped' || order.status === 'Delivered';
+  const alreadyDispatched = ['shipped', 'delivered', 'completed', 'fulfilled'].includes(
+    order.status.toLowerCase()
+  );
 
   const handlePointerDown = (e: React.PointerEvent) => {
     if (alreadyDispatched) return;
@@ -139,7 +141,10 @@ export const AndroidMobileStage: React.FC<{ onSwitchToClassic?: () => void }> = 
   const [dispatchedCount, setDispatchedCount] = useState(0);
 
   const pendingOrders = useMemo(
-    () => vault.orders.filter((o) => o.status !== 'Delivered').slice(0, 14),
+    () =>
+      vault.orders
+        .filter((o) => !['delivered', 'completed', 'fulfilled'].includes(o.status.toLowerCase()))
+        .slice(0, 14),
     [vault.orders]
   );
 
@@ -497,7 +502,7 @@ export const AndroidMobileStage: React.FC<{ onSwitchToClassic?: () => void }> = 
                     >
                       <div className="text-xs font-bold text-white truncate">{mem.title}</div>
                       <div className="text-[11px] font-mono text-[#facc15]">
-                        {mem.suggestedSku} · {mem.gsmOrMm}
+                        {mem.suggestedSku}{mem.gsmOrMm ? ` · ${mem.gsmOrMm}` : ''}
                       </div>
                     </div>
                   ))}

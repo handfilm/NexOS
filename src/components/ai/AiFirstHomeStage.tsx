@@ -53,14 +53,6 @@ import { LiveLoopVideoLayer } from '../ui/LiveLoopVideoLayer';
 
 type ContextScopeId = 'customers' | 'suppliers' | 'orders' | 'rawx' | 'vision';
 
-const CONTEXT_SCOPES: { id: ContextScopeId; label: string; labelBn: string; countMeta: string }[] = [
-  { id: 'customers', label: 'Customers Vault', labelBn: 'কাস্টমার ভল্ট', countMeta: '15,265+' },
-  { id: 'suppliers', label: 'Suppliers Network', labelBn: 'সাপ্লায়ার নেটওয়ার্ক', countMeta: '2,761+' },
-  { id: 'orders', label: 'Active Orders', labelBn: 'অ্যাক্টিভ অর্ডার', countMeta: '50+' },
-  { id: 'rawx', label: 'RAWx Theme Blocks', labelBn: 'RAWx থিম ব্লক', countMeta: '18 Stages' },
-  { id: 'vision', label: 'Visual Memory', labelBn: 'ভিশন মেমরি', countMeta: 'READ-IQ' },
-];
-
 interface MainPanelCard {
   id: string;
   title: string;
@@ -117,6 +109,42 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const isLocal = state.swarm.brainMode === 'local';
   const homeSections = state.templates.Home || [];
+
+  const contextScopes = useMemo(
+    () => [
+      {
+        id: 'customers' as ContextScopeId,
+        label: 'Customers Vault',
+        labelBn: 'কাস্টমার ভল্ট',
+        countMeta: `${scale.stats.customersCount.toLocaleString()}`,
+      },
+      {
+        id: 'suppliers' as ContextScopeId,
+        label: 'Suppliers Network',
+        labelBn: 'সাপ্লায়ার নেটওয়ার্ক',
+        countMeta: `${scale.stats.suppliersCount.toLocaleString()}`,
+      },
+      {
+        id: 'orders' as ContextScopeId,
+        label: 'Active Orders',
+        labelBn: 'অ্যাক্টিভ অর্ডার',
+        countMeta: `${scale.stats.ordersCount}`,
+      },
+      {
+        id: 'rawx' as ContextScopeId,
+        label: 'RAWx Theme Blocks',
+        labelBn: 'RAWx থিম ব্লক',
+        countMeta: '18 Stages',
+      },
+      {
+        id: 'vision' as ContextScopeId,
+        label: 'Visual Memory',
+        labelBn: 'ভিশন মেমরি',
+        countMeta: 'READ-IQ',
+      },
+    ],
+    [scale.stats.customersCount, scale.stats.ordersCount, scale.stats.suppliersCount]
+  );
 
   const toggleScope = (id: ContextScopeId) => {
     setAttachedScopes((prev) =>
@@ -225,7 +253,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
       {
         id: 'Orders',
         title: bn ? 'অর্ডার' : 'Orders',
-        metric: `${scale.stats.ordersCount}+`,
+        metric: `${scale.stats.ordersCount}`,
         accentLabel: `৳${Math.round(scale.stats.totalGmvBdt / 1000).toLocaleString()}K GMV`,
         mediaUrl: resolveMedia('media-rawx-duffel').url,
         accentHex: '#e11d48',
@@ -236,8 +264,8 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
       {
         id: 'Products',
         title: bn ? 'প্রোডাক্ট' : 'Products',
-        metric: `${scale.stats.productsCount}+`,
-        accentLabel: 'Hide & Steel · 420 GSM',
+        metric: `${scale.stats.productsCount}`,
+        accentLabel: 'Codebase Catalog',
         mediaUrl: resolveMedia('media-rawx-hoodie').url,
         accentHex: '#facc15',
         icon: <Package className="w-4 h-4" />,
@@ -247,8 +275,8 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
       {
         id: 'Customers',
         title: bn ? 'কাস্টমার' : 'Customers',
-        metric: `${scale.stats.customersCount.toLocaleString()}+`,
-        accentLabel: 'BD · EU · JP',
+        metric: `${scale.stats.customersCount.toLocaleString()}`,
+        accentLabel: 'Codebase Buyers',
         mediaUrl: resolveMedia('media-hh-wallet').url,
         accentHex: '#10b981',
         icon: <Users className="w-4 h-4" />,
@@ -258,8 +286,8 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
       {
         id: 'Suppliers',
         title: bn ? 'সাপ্লায়ার' : 'Suppliers',
-        metric: `${scale.stats.suppliersCount.toLocaleString()}+`,
-        accentLabel: 'LWG Gold · Arutemika',
+        metric: `${scale.stats.suppliersCount.toLocaleString()}`,
+        accentLabel: 'Bonded RMG Directory',
         mediaUrl: resolveMedia('media-handfilm-bench').url,
         accentHex: '#38bdf8',
         icon: <Factory className="w-4 h-4" />,
@@ -361,8 +389,8 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
         title: bn ? 'ক্লাসিক মোড' : 'Classic Mode',
         badge: 'NEXUS',
         metric: 'Legacy Shell',
-        hoverDetail: 'Classic Terminal & IndexedDB Vault',
-        hoverSub: '15,265+ Customers · Zero-Loss Bridge',
+        hoverDetail: 'Classic Terminal & Codebase Vault',
+        hoverSub: `${scale.stats.customersCount.toLocaleString()} Customers · Direct Connection`,
         actionLabel: 'Switch Shell',
         accentHex: '#facc15',
         icon: <Terminal className="w-4 h-4" />,
@@ -375,7 +403,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
         },
       },
     ],
-    [activePlan.name, activePlan.priceBdt, bn, dispatch, onSwitchToClassic]
+    [activePlan.name, activePlan.priceBdt, bn, dispatch, onSwitchToClassic, scale.stats.customersCount]
   );
 
   return (
@@ -430,7 +458,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
           {(attachedScopes.length > 0 || attachedImageName) && (
             <div className="flex flex-wrap items-center gap-1.5 px-1 pt-2 pb-1">
               {attachedScopes.map((scopeId) => {
-                const sc = CONTEXT_SCOPES.find((x) => x.id === scopeId);
+                const sc = contextScopes.find((x) => x.id === scopeId);
                 if (!sc) return null;
                 return (
                   <button
@@ -476,7 +504,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
                   subtitle={
                     bn
                       ? 'ডাটা ভল্ট, CSV, ছবি বা সেকশন প্রিসেট যুক্ত করুন'
-                      : 'Scope prompts to 15K buyers, 2.7K suppliers, images, or CSV imports'
+                      : `Scope prompts to ${scale.stats.customersCount.toLocaleString()} buyers, ${scale.stats.suppliersCount.toLocaleString()} suppliers, images, or CSV`
                   }
                   kicker="Context Input"
                   side="top"
@@ -491,7 +519,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
                     <div className="px-2 py-1 text-[10px] font-mono text-zinc-500">
                       {bn ? 'কনটেক্সট স্কোপ' : 'DATA & STUDIO CONTEXT'}
                     </div>
-                    {CONTEXT_SCOPES.map((sc) => {
+                    {contextScopes.map((sc) => {
                       const on = attachedScopes.includes(sc.id);
                       return (
                         <button
@@ -858,7 +886,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
                 />
               </div>
               <div className="text-[11px] font-mono text-zinc-400 tabular-nums truncate">
-                5 Wings · 6 Stories · 18 Chapters · {scale.stats.productsCount}+ SKUs · Step +1/+200/+30
+                5 Wings · 6 Stories · 18 Chapters · {scale.stats.productsCount} SKUs · Step +1/+200/+30
               </div>
             </div>
           </div>

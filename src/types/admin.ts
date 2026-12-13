@@ -13,9 +13,10 @@ export type OrderFulfillmentStatus =
   | 'Unfulfilled'
   | 'In Production'
   | 'In Transit'
-  | 'Fulfilled';
+  | 'Fulfilled'
+  | string;
 
-export type OrderExportChannel = 'Dhaka D2C' | 'EU Wholesale' | 'Japan Export' | 'RAWx Drop';
+export type OrderExportChannel = string;
 
 export interface AdminOrder {
   id: string;
@@ -28,42 +29,43 @@ export interface AdminOrder {
   skuSummary: string;
   totalBdt: number;
   totalDisplay: string;
-  paymentStatus: 'Paid' | 'COD Pending' | '50% Escrow' | 'Net 30';
+  paymentStatus: string;
   fulfillmentStatus: OrderFulfillmentStatus;
   destination: string;
-  createdAt: string;
+  createdAt: string | null;
 }
 
 export interface AdminProduct {
   id: string;
   sku: string;
   title: string;
-  category: 'Full-Grain Leather' | 'Heavyweight Apparel' | 'Hardware & Belts' | 'Travel & Carry';
-  brandMark: 'HANDS & HEAD' | 'RAWx' | 'HANDFILM';
+  category: string;
+  brandMark: string;
   branchId: Exclude<BranchId, 'ALL'>;
-  specLabel: string;
-  gsmOrMm: string;
-  hardwareGrade: string;
-  moq: number;
-  leadTimeDays: number;
+  specLabel: string | null;
+  gsmOrMm: string | null;
+  hardwareGrade: string | null;
+  moq: number | null;
+  leadTimeDays: number | null;
   priceBdt: number;
-  fobUsd: number;
+  fobUsd: number | null;
   stock: number;
-  status: 'Active' | 'Low Stock' | 'Draft';
+  status: string;
   mediaId: string;
+  mediaUrl?: string | null;
 }
 
 export interface AdminCustomer {
   id: string;
   name: string;
   company?: string;
-  segment: 'VIP D2C' | 'B2B Key Account' | 'EU Distributor' | 'JP Concept Store';
+  segment: string;
   branchId: Exclude<BranchId, 'ALL'>;
-  city: string;
-  country: string;
+  city: string | null;
+  country: string | null;
   ordersCount: number;
   lifetimeSpendBdt: number;
-  lastOrderAt: string;
+  lastOrderAt: string | null;
 }
 
 export interface MarketRegionConfig {
