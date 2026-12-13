@@ -542,13 +542,16 @@ export function queryVaultBrain(prompt: string): VaultQueryIntentResult {
         maxMoq ? `MOQ <= ${maxMoq}` : 'ALL MOQ',
       ],
       targetNav: 'Suppliers',
-      previewRows: res.pageItems.map((s) => ({
-        id: s.id,
-        primary: `${s.id} · ${s.name}`,
-        secondary: `${s.district || '—'}${s.country ? `, ${s.country}` : ''} · ${s.division || '—'}`,
-        metric: s.moqDisplay || (s.moq != null ? `MOQ ${s.moq}` : 'MOQ —'),
-        badge: s.leadTimeDays != null ? `${s.leadTimeDays}D LEAD` : s.bondStatus || 'VERIFIED',
-      })),
+      previewRows: res.pageItems.map((s, idx) => {
+        const shortNum = String(s.numericIndex ?? idx + 1).padStart(2, '0');
+        return {
+          id: s.id,
+          primary: `${shortNum} · ${s.name}`,
+          secondary: `${s.district || '—'}${s.country ? `, ${s.country}` : ''} · ${s.division || '—'}`,
+          metric: s.moqDisplay || (s.moq != null ? `MOQ ${s.moq}` : 'MOQ —'),
+          badge: s.leadTimeDays != null ? `${s.leadTimeDays}D LEAD` : s.bondStatus || 'VERIFIED',
+        };
+      }),
     };
   }
 

@@ -924,7 +924,18 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
       <LiveWebsiteDomainDock />
 
       {/* ALL NEXT PANELS — ANIMATED HOVER + LIVE LOOPING VIDEO PLAYBACK */}
-      <section aria-label="Main Panels" className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <section aria-label="Main Panels" className="group max-w-5xl mx-auto space-y-3.5">
+        <div className="flex items-center justify-between pb-2 border-b border-white/[0.09] px-0.5">
+          <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-zinc-200">
+            <span className="hh-status-dot bg-[#facc15]" aria-hidden="true" />
+            <span>{bn ? 'কমান্ড ও স্টুডিও মডিউল' : 'Workspace & Command Modules'}</span>
+          </div>
+          <div className="flex items-center gap-3 text-[11px] font-mono text-zinc-500 tabular-nums">
+            <span className="hh-hover-fade hidden sm:inline">Live codebase sync · 0 mock fields</span>
+            <span>8 Modules</span>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {mainVerticalPanels.map((panel) => (
           <button
             key={panel.id}
@@ -975,10 +986,21 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
             </div>
           </button>
         ))}
+        </div>
       </section>
 
       {/* LAST 3 CARDS — ULTRA-MINIMAL TEXT AT REST WITH MOUSE-HOVER DETAIL REVEAL */}
-      <section aria-label="Additional Panels" className="max-w-5xl mx-auto">
+      <section aria-label="Additional Panels" className="group max-w-5xl mx-auto space-y-3.5">
+        <div className="flex items-center justify-between pb-2 border-b border-white/[0.09] px-0.5">
+          <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-zinc-200">
+            <span className="hh-status-dot bg-[#38bdf8]" aria-hidden="true" />
+            <span>{bn ? 'এজ ও সিস্টেম শেল' : 'Edge & System Shells'}</span>
+          </div>
+          <div className="flex items-center gap-3 text-[11px] font-mono text-zinc-500 tabular-nums">
+            <span className="hh-hover-fade hidden sm:inline">Hover card to reveal specs</span>
+            <span>3 Shells</span>
+          </div>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
           {lastThreePanels.map((card) => (
             <button
@@ -1042,75 +1064,85 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
           <ClassicWorkspace />
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-5 rounded-xl hh-card-box p-4 space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="group lg:col-span-5 rounded-xl hh-section-shell overflow-hidden">
+              <div className="px-4 py-3 hh-section-head flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-zinc-200 flex items-center gap-2">
+                  <span className="hh-status-dot bg-[#e11d48]" aria-hidden="true" />
                   <ShoppingBag className="w-3.5 h-3.5 text-zinc-400" />
                   <span>{bn ? 'অর্ডার ও পাইপলাইন' : 'Orders & Pipeline'}</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Orders' } })}
-                  className="text-[11px] font-mono text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] font-mono text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-1 cursor-pointer transition-colors"
                 >
+                  <span className="hh-hover-fade text-zinc-500 mr-1 hidden sm:inline">View all</span>
                   <span>{scale.stats.ordersCount}</span>
                   <ArrowRight className="w-3 h-3" />
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-lg bg-[#101019] border border-white/[0.06]">
-                  <div className="text-[10px] font-mono text-zinc-500">PIPELINE GMV</div>
-                  <div className="text-base font-semibold text-zinc-100 tabular-nums mt-0.5">
-                    ৳{scale.stats.totalGmvBdt.toLocaleString()}
+              <div className="p-4 space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-lg bg-[#0d0d16] border border-white/[0.08]">
+                    <div className="text-[10px] font-mono text-zinc-500">PIPELINE GMV</div>
+                    <div className="text-base font-semibold text-zinc-100 tabular-nums mt-0.5">
+                      ৳{scale.stats.totalGmvBdt.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-[#0d0d16] border border-white/[0.08]">
+                    <div className="text-[10px] font-mono text-zinc-500">OPEN PO / AOV</div>
+                    <div className="text-base font-semibold text-zinc-200 tabular-nums mt-0.5">
+                      {scale.stats.openProductionOrders} · ৳{Math.round(scale.stats.avgOrderValueBdt / 1000)}K
+                    </div>
                   </div>
                 </div>
-                <div className="p-3 rounded-lg bg-[#101019] border border-white/[0.06]">
-                  <div className="text-[10px] font-mono text-zinc-500">OPEN PO / AOV</div>
-                  <div className="text-base font-semibold text-zinc-200 tabular-nums mt-0.5">
-                    {scale.stats.openProductionOrders} · ৳{Math.round(scale.stats.avgOrderValueBdt / 1000)}K
-                  </div>
-                </div>
-              </div>
 
-              <div className="divide-y divide-white/[0.05] text-xs">
-                {scale.orders.slice(0, 3).map((ord) => (
-                  <div
-                    key={ord.id}
-                    onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Orders' } })}
-                    className="py-2 flex items-center justify-between gap-2 hover:bg-white/[0.03] px-1 rounded cursor-pointer"
-                  >
-                    <span className="font-mono text-zinc-300 truncate">
-                      {ord.orderNumber} · {ord.company || ord.customerName}
-                    </span>
-                    <span className="font-mono text-zinc-400 shrink-0 tabular-nums">
-                      {ord.status}
-                    </span>
-                  </div>
-                ))}
+                <div className="divide-y divide-white/[0.05] text-xs">
+                  {scale.orders.slice(0, 3).map((ord) => (
+                    <div
+                      key={ord.id}
+                      onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Orders' } })}
+                      className="py-2 flex items-center justify-between gap-2 hh-row-interactive hover:bg-white/[0.035] px-1.5 rounded cursor-pointer"
+                    >
+                      <span className="font-mono text-zinc-300 truncate">
+                        {ord.orderNumber} · {ord.company || ord.customerName}
+                      </span>
+                      <span className="font-mono text-zinc-400 shrink-0 tabular-nums">
+                        {ord.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
 
-            <div className="lg:col-span-7 rounded-xl hh-card-box p-4 space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="group lg:col-span-7 rounded-xl hh-section-shell overflow-hidden">
+              <div className="px-4 py-2.5 hh-section-head flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-zinc-200 flex items-center gap-2">
+                  <span className="hh-status-dot bg-[#facc15]" aria-hidden="true" />
                   <Layers className="w-3.5 h-3.5 text-zinc-400" />
                   <span>{bn ? 'স্টোরফ্রন্ট নোড' : 'RAWx Sections'} · {state.activeTemplateKey}</span>
                 </span>
-                <HoverDetailCardButton
-                  onClick={() => dispatch({ type: 'SHUFFLE_TEMPLATE_DRAMATIC' })}
-                  title={tr(locale, 'dramaticShuffleTitle')}
-                  subtitle="Cycle storefront visual slots using distant-stride offsets"
-                  kicker="Visual Shuffle"
-                  side="top"
-                  align="right"
-                  className="w-7 h-7"
-                >
-                  <Shuffle className="w-3.5 h-3.5" />
-                </HoverDetailCardButton>
+                <div className="flex items-center gap-2">
+                  <span className="hh-hover-fade text-[10px] font-mono text-zinc-500 hidden sm:inline">
+                    {homeSections.length} sections
+                  </span>
+                  <HoverDetailCardButton
+                    onClick={() => dispatch({ type: 'SHUFFLE_TEMPLATE_DRAMATIC' })}
+                    title={tr(locale, 'dramaticShuffleTitle')}
+                    subtitle="Cycle storefront visual slots using distant-stride offsets"
+                    kicker="Visual Shuffle"
+                    side="top"
+                    align="right"
+                    className="w-7 h-7"
+                  >
+                    <Shuffle className="w-3.5 h-3.5" />
+                  </HoverDetailCardButton>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {homeSections.slice(0, 6).map((sec) => {
                   const media = resolveMedia(sec.media.primaryId);
                   return (
@@ -1121,21 +1153,22 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
                         dispatch({ type: 'SELECT_SECTION', payload: sec.id });
                         dispatch({ type: 'SET_OS_VISUAL_MODE', payload: 'Builder Studio' });
                       }}
-                      className="group text-left rounded-lg overflow-hidden cursor-pointer hh-card-box"
+                      className="group/sec text-left rounded-lg overflow-hidden cursor-pointer hh-card-box"
                     >
                       <div className="relative h-20 bg-black overflow-hidden">
                         <img
                           src={media.url}
                           alt={sec.name}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover opacity-85 group-hover:opacity-100 group-hover:scale-105 transition-all duration-300"
+                          className="w-full h-full object-cover opacity-85 group-hover/sec:opacity-100 group-hover/sec:scale-105 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
                       </div>
-                      <div className="px-2.5 py-1.5">
+                      <div className="px-2.5 py-1.5 flex items-center justify-between gap-1.5">
                         <div className="text-[11px] font-medium text-zinc-200 truncate">
                           {trSectionName(locale, sec.type, sec.name)}
                         </div>
+                        <ArrowRight className="w-3 h-3 text-zinc-500 opacity-0 group-hover/sec:opacity-100 transition-opacity shrink-0" />
                       </div>
                     </button>
                   );

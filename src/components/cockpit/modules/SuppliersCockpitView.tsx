@@ -174,10 +174,11 @@ export const SuppliersCockpitView: React.FC<SuppliersCockpitViewProps> = ({
             </div>
           </div>
 
-          <div className="border border-[#242424] bg-[#111316] overflow-x-auto">
+          <div className="border border-white/[0.09] bg-[#08080e] overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#242424] bg-[#0a0a0a] text-[10px] text-zinc-400 uppercase">
+                <tr className="border-b border-white/[0.09] bg-[#08080e] text-[10px] text-zinc-500 uppercase">
+                  <th className="p-2.5 font-normal">ID</th>
                   <th className="p-2.5">Exporter</th>
                   <th className="p-2.5">Zone</th>
                   <th className="p-2.5">Bond</th>
@@ -188,12 +189,15 @@ export const SuppliersCockpitView: React.FC<SuppliersCockpitViewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {visibleSuppliers.map((s) => (
+                {visibleSuppliers.map((s, idx) => (
                   <tr
                     key={s.id}
                     onClick={() => onSelectSupplierDrawer?.(s, 'actions')}
-                    className="border-b border-[#242424] hover:bg-[#16191e] cursor-pointer"
+                    className="border-b border-white/[0.06] hover:bg-[#0d0d16] hh-row-interactive cursor-pointer"
                   >
+                    <td className="p-2.5 font-mono text-[11px] text-zinc-500 tabular-nums whitespace-nowrap">
+                      {String((page - 1) * 50 + idx + 1).padStart(2, '0')}
+                    </td>
                     <td className="p-2.5">
                       <div className="font-bold text-white truncate max-w-[230px]">{s.name}</div>
                       <div className="text-[10px] text-zinc-400 truncate max-w-[230px]">{s.address}</div>

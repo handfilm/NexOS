@@ -50,27 +50,26 @@ blockquote {
   }
 }
 
-/* Animated Card Box System (#090910 -> #101019, lift, border glow, active motion indicator) */
+/* Brutalist-Editorial Obsidian Card & Section System (#08080e -> #0d0d16, hairline borders, smooth cubic-bezier) */
 .hh-card-box {
   position: relative;
-  background-color: #090910;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background-color: #08080e;
+  border: 1px solid rgba(255, 255, 255, 0.09);
   transition:
-    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 
 .hh-card-box:hover {
-  background-color: #101019;
-  border-color: rgba(255, 255, 255, 0.22);
-  transform: translateY(-3px);
+  background-color: #0d0d16;
+  border-color: rgba(255, 255, 255, 0.19);
+  transform: translateY(-2px);
   box-shadow:
-    0 18px 36px -18px rgba(0, 0, 0, 0.9),
-    0 0 0 1px rgba(255, 255, 255, 0.06),
-    0 0 24px -10px rgba(225, 29, 72, 0.28);
+    0 20px 44px -22px rgba(0, 0, 0, 0.92),
+    0 1px 0 0 rgba(255, 255, 255, 0.06) inset;
 }
 
 .hh-card-box:active {
@@ -78,11 +77,114 @@ blockquote {
 }
 
 .hh-card-box-active {
-  background-color: #101019;
-  border-color: rgba(255, 255, 255, 0.24);
+  background-color: #0d0d16;
+  border-color: rgba(255, 255, 255, 0.22);
   box-shadow:
-    0 12px 28px -16px rgba(0, 0, 0, 0.85),
-    0 0 22px -10px rgba(225, 29, 72, 0.32);
+    0 14px 32px -18px rgba(0, 0, 0, 0.88),
+    0 1px 0 0 rgba(255, 255, 255, 0.07) inset;
+}
+
+.hh-section-shell {
+  position: relative;
+  background-color: #08080e;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  transition:
+    background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hh-section-shell:hover {
+  background-color: #0d0d16;
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow:
+    0 18px 40px -24px rgba(0, 0, 0, 0.9),
+    0 1px 0 0 rgba(255, 255, 255, 0.04) inset;
+}
+
+.hh-kpi-card {
+  position: relative;
+  background-color: #08080e;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hh-kpi-card:hover {
+  background-color: #0d0d16;
+  border-color: rgba(255, 255, 255, 0.18);
+  transform: translateY(-2px);
+  box-shadow:
+    0 16px 34px -20px rgba(0, 0, 0, 0.92),
+    0 1px 0 0 rgba(255, 255, 255, 0.05) inset;
+}
+
+.hh-section-head {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+.hh-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hh-reveal-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .hh-reveal-grid,
+.group:focus-within .hh-reveal-grid,
+.hh-section-shell:hover .hh-reveal-grid,
+.hh-kpi-card:hover .hh-reveal-grid {
+  grid-template-rows: 1fr;
+}
+
+.hh-reveal-inner {
+  overflow: hidden;
+  opacity: 0;
+  transform: translateY(3px);
+  transition:
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .hh-reveal-inner,
+.group:focus-within .hh-reveal-inner,
+.hh-section-shell:hover .hh-reveal-inner,
+.hh-kpi-card:hover .hh-reveal-inner {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.hh-hover-fade {
+  opacity: 0;
+  transform: translateY(2px);
+  transition:
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .hh-hover-fade,
+.group:focus-within .hh-hover-fade,
+.hh-section-shell:hover .hh-hover-fade,
+.hh-kpi-card:hover .hh-hover-fade {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.hh-row-interactive {
+  transition:
+    background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes hhMotionSweep {
@@ -110,7 +212,7 @@ blockquote {
   inset: 0;
   width: 45%;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
-  animation: hhMotionSweep 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: hhMotionSweep 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 @keyframes hhKenBurns {
@@ -171,7 +273,11 @@ blockquote {
 
 @media (prefers-reduced-motion: reduce) {
   .hh-card-box,
-  .hh-card-box:hover {
+  .hh-card-box:hover,
+  .hh-kpi-card,
+  .hh-kpi-card:hover,
+  .hh-section-shell,
+  .hh-section-shell:hover {
     transition: background-color 150ms ease, border-color 150ms ease;
     transform: none;
   }

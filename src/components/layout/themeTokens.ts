@@ -21,29 +21,26 @@ export interface ShellTokens {
 }
 
 /**
- * Subtle Matte Obsidian Token System (#07070a, #0c0c11, #121219).
- * Restrained neutral surfaces with crisp contrast and quiet accent discipline.
+ * Brutalist-Editorial Obsidian Token System (#08080e, #0d0d16) with hairline 9% borders.
  */
-export function getShellTokens(mode: OsVisualMode): ShellTokens {
-  const isExtended = mode !== 'Classic OS';
-
+export function getShellTokens(_mode: OsVisualMode): ShellTokens {
   return {
     isDark: true,
-    canvasBg: 'bg-[#07070a] text-zinc-100',
-    surfaceBg: 'bg-[#0c0c11]',
-    surfaceElevatedBg: 'bg-[#121219]',
-    railBg: 'bg-[#08080c]',
-    topBarBg: 'bg-[#08080c]',
-    border: isExtended ? 'border-white/[0.09]' : 'border-white/[0.08]',
+    canvasBg: 'bg-[#06060b] text-zinc-100',
+    surfaceBg: 'bg-[#08080e]',
+    surfaceElevatedBg: 'bg-[#0d0d16]',
+    railBg: 'bg-[#08080e]',
+    topBarBg: 'bg-[#08080e]',
+    border: 'border-white/[0.09]',
     borderStrong: 'border-white/[0.16]',
     textPrimary: 'text-zinc-100',
     textSecondary: 'text-zinc-400',
     textMuted: 'text-zinc-500',
-    rowHover: 'hover:bg-white/[0.04]',
-    inputBg: 'bg-[#121219] text-zinc-100 border-white/[0.10]',
-    navActiveBg: 'bg-white/[0.09] text-zinc-100 border border-white/[0.12]',
-    navHoverBg: 'hover:bg-white/[0.05] hover:text-zinc-100',
+    rowHover: 'hover:bg-white/[0.035]',
+    inputBg: 'bg-[#0d0d16] text-zinc-100 border-white/[0.09]',
+    navActiveBg: 'bg-white/[0.08] text-zinc-100 border border-white/[0.12]',
+    navHoverBg: 'hover:bg-white/[0.045] hover:text-zinc-100',
     primaryBtn: 'bg-zinc-100 hover:bg-white text-zinc-950 border border-zinc-200',
-    secondaryBtn: 'bg-[#121219] hover:bg-white/[0.07] text-zinc-200 border border-white/[0.10]',
+    secondaryBtn: 'bg-[#0d0d16] hover:bg-white/[0.06] text-zinc-200 border border-white/[0.09]',
   };
 }

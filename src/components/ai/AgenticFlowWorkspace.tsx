@@ -562,7 +562,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
   return (
     <section className="space-y-4">
       {/* Locked Vault Bar + AI ASSISTANT Identity */}
-      <div className="rounded-xl hh-card-box p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-xl hh-section-shell p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="w-8 h-8 rounded-lg bg-[#e11d48] text-white flex items-center justify-center shrink-0">
             <Sparkles className="w-4 h-4" />
@@ -588,7 +588,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
       {/* 1. Short Command Trigger Bar */}
       <form
         onSubmit={handleSmartCommandSubmit}
-        className="rounded-xl hh-card-box p-3.5 space-y-3"
+        className="rounded-xl hh-section-shell p-3.5 space-y-3"
       >
         <div className="flex items-center gap-2">
           <div className="flex-1 flex items-center gap-2.5 px-3 h-10 rounded-lg bg-[#050507] border border-white/[0.12] focus-within:border-[#e11d48]">
@@ -694,9 +694,9 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
       </div>
 
       {/* 3. Step-by-Step Agentic Flow Execution Stage (Command -> Agent -> Result) */}
-      <div className="rounded-xl hh-card-box p-4 space-y-4">
+      <div className="rounded-xl hh-section-shell p-4 space-y-4">
         {/* Step-by-Step Pipeline Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/[0.09]">
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
             <span
               className={`px-2.5 py-1 rounded-md border ${
@@ -920,12 +920,12 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
 
             {/* Order Results */}
             {lastResult.orders && lastResult.orders.length > 0 && (
-              <div className="divide-y divide-white/[0.06] rounded-lg bg-[#050507] border border-white/[0.08]">
+              <div className="divide-y divide-white/[0.06] rounded-lg bg-[#050507] border border-white/[0.09]">
                 {lastResult.orders.map((ord) => (
                   <div
                     key={ord.id}
                     onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Orders' } })}
-                    className="px-3 py-2 flex items-center justify-between gap-3 hover:bg-white/[0.03] cursor-pointer text-xs"
+                    className="px-3 py-2 flex items-center justify-between gap-3 hover:bg-white/[0.035] hh-row-interactive cursor-pointer text-xs"
                   >
                     <div className="min-w-0">
                       <div className="font-mono font-semibold text-zinc-100 truncate">
@@ -952,14 +952,19 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
                     No suppliers match active region/MOQ/capacity filters.
                   </div>
                 ) : (
-                  lastResult.suppliers.map((sup) => (
+                  lastResult.suppliers.map((sup, idx) => (
                     <div
                       key={sup.id}
                       onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Suppliers' } })}
-                      className="px-3 py-2 flex items-center justify-between gap-3 hover:bg-white/[0.03] cursor-pointer text-xs"
+                      className="px-3 py-2 flex items-center justify-between gap-3 hover:bg-white/[0.035] hh-row-interactive cursor-pointer text-xs"
                     >
                       <div className="min-w-0">
-                        <div className="font-semibold text-zinc-100 truncate">{sup.name}</div>
+                        <div className="font-semibold text-zinc-100 truncate">
+                          <span className="font-mono text-[11px] font-normal text-zinc-500 tabular-nums mr-2">
+                            {String(sup.numericIndex ?? idx + 1).padStart(2, '0')}
+                          </span>
+                          {sup.name}
+                        </div>
                         <div className="text-[11px] font-mono text-zinc-400 truncate">
                           {sup.district || '—'} · {sup.division || '—'} · {sup.compliance.join(', ') || '—'}
                         </div>
@@ -982,7 +987,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
             {(lastResult.products || lastResult.customers) && (
               <div className={`grid gap-3 ${compact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}>
                 {crmFocus !== 'customers' && lastResult.products && (
-                  <div className="divide-y divide-white/[0.06] rounded-lg bg-[#050507] border border-white/[0.08]">
+                  <div className="divide-y divide-white/[0.06] rounded-lg bg-[#050507] border border-white/[0.09]">
                     <div className="px-3 py-1.5 text-[10px] font-mono text-zinc-500 flex items-center gap-1.5">
                       <Package className="w-3 h-3" />
                       <span>MATCHED SKUS ({lastResult.products.length})</span>
@@ -991,7 +996,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
                       <div
                         key={prod.id}
                         onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Products' } })}
-                        className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-white/[0.03] cursor-pointer text-xs"
+                        className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-white/[0.035] hh-row-interactive cursor-pointer text-xs"
                       >
                         <div className="min-w-0">
                           <div className="font-semibold text-zinc-100 truncate">{prod.title}</div>
@@ -1011,7 +1016,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
                 )}
 
                 {crmFocus !== 'skus' && lastResult.customers && (
-                  <div className="divide-y divide-white/[0.06] rounded-lg bg-[#050507] border border-white/[0.08]">
+                  <div className="divide-y divide-white/[0.06] rounded-lg bg-[#050507] border border-white/[0.09]">
                     <div className="px-3 py-1.5 text-[10px] font-mono text-zinc-500 flex items-center gap-1.5">
                       <Users className="w-3 h-3" />
                       <span>MATCHED CRM BUYERS ({vault.stats.customersCount.toLocaleString()})</span>
@@ -1020,7 +1025,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
                       <div
                         key={cust.id}
                         onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Customers' } })}
-                        className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-white/[0.03] cursor-pointer text-xs"
+                        className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-white/[0.035] hh-row-interactive cursor-pointer text-xs"
                       >
                         <div className="min-w-0">
                           <div className="font-semibold text-zinc-100 truncate">

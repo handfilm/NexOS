@@ -101,6 +101,17 @@ export const SuppliersScaleView: React.FC = () => {
     [vault.version, query, division, district, compliance, maxMoq, page, pageSize]
   );
 
+  const supplierNumberById = useMemo(() => {
+    const map = new Map<string, number>();
+    vault.suppliers.forEach((sup, idx) => {
+      map.set(sup.id, sup.numericIndex ?? idx + 1);
+    });
+    return map;
+  }, [vault.suppliers]);
+
+  const formatSupplierNumericId = (sup: ScaleSupplier, fallbackNum: number) =>
+    String(sup.numericIndex ?? supplierNumberById.get(sup.id) ?? fallbackNum).padStart(2, '0');
+
   const totalPages = Math.max(1, Math.ceil(result.totalMatched / pageSize));
 
   const openPipeline = (pipe: IngestionPipelineTab) => {
@@ -135,13 +146,16 @@ export const SuppliersScaleView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-white">
-            {bn ? 'যাচাইকৃত সাপ্লায়ার নেটওয়ার্ক' : 'Verified Suppliers · BayXBengal'}{' '}
-            <span className="font-mono text-[#facc15] tabular-nums">
-              ({vault.stats.suppliersCount.toLocaleString()})
-            </span>
-          </h1>
-          <div className="text-xs font-mono text-zinc-400 mt-0.5 tabular-nums">
+          <div className="flex items-center gap-2">
+            <span className="hh-status-dot bg-[#10b981]" aria-hidden="true" />
+            <h1 className="text-xl font-bold tracking-tight text-white">
+              {bn ? 'যাচাইকৃত সাপ্লায়ার নেটওয়ার্ক' : 'Verified Suppliers · BayXBengal'}{' '}
+              <span className="font-mono text-zinc-400 font-normal tabular-nums">
+                ({vault.stats.suppliersCount.toLocaleString()})
+              </span>
+            </h1>
+          </div>
+          <div className="text-xs font-mono text-zinc-500 mt-0.5 tabular-nums">
             Codebase Supplier Directory · {result.totalMatched.toLocaleString()} matched in {result.queryMs}ms
           </div>
         </div>
@@ -203,34 +217,66 @@ export const SuppliersScaleView: React.FC = () => {
         <>
           {/* Telemetry Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="p-3.5 rounded-lg bg-[#09090e] border border-white/10">
-              <div className="text-[11px] font-mono text-zinc-500">VERIFIED FACTORIES</div>
+            <div className="group p-3.5 rounded-lg hh-kpi-card">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono text-zinc-500">VERIFIED FACTORIES</span>
+                <span className="hh-status-dot bg-zinc-400/70" aria-hidden="true" />
+              </div>
               <div className="text-lg font-bold text-white font-mono tabular-nums mt-0.5">
                 {result.totalMatched.toLocaleString()}
               </div>
+              <div className="hh-reveal-grid">
+                <div className="hh-reveal-inner pt-1.5 mt-1.5 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500 tabular-nums">
+                  of {vault.stats.suppliersCount.toLocaleString()} indexed units
+                </div>
+              </div>
             </div>
-            <div className="p-3.5 rounded-lg bg-[#09090e] border border-white/10">
-              <div className="text-[11px] font-mono text-zinc-500">BONDED RMG</div>
+            <div className="group p-3.5 rounded-lg hh-kpi-card">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono text-zinc-500">BONDED RMG</span>
+                <span className="hh-status-dot bg-[#facc15]/80" aria-hidden="true" />
+              </div>
               <div className="text-lg font-bold text-[#facc15] font-mono tabular-nums mt-0.5">
                 {bondedCount.toLocaleString()}
               </div>
+              <div className="hh-reveal-grid">
+                <div className="hh-reveal-inner pt-1.5 mt-1.5 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500 tabular-nums">
+                  {vault.suppliers.length > 0 ? Math.round((bondedCount / vault.suppliers.length) * 100) : 0}% customs bonded
+                </div>
+              </div>
             </div>
-            <div className="p-3.5 rounded-lg bg-[#09090e] border border-white/10">
-              <div className="text-[11px] font-mono text-zinc-500">COMPLIANCE AUDITED</div>
+            <div className="group p-3.5 rounded-lg hh-kpi-card">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono text-zinc-500">COMPLIANCE AUDITED</span>
+                <span className="hh-status-dot bg-[#10b981]" aria-hidden="true" />
+              </div>
               <div className="text-lg font-bold text-[#10b981] font-mono tabular-nums mt-0.5">
                 {result.lwgGoldCount.toLocaleString()}
               </div>
+              <div className="hh-reveal-grid">
+                <div className="hh-reveal-inner pt-1.5 mt-1.5 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500">
+                  BSCI · OEKO-TEX · LWG
+                </div>
+              </div>
             </div>
-            <div className="p-3.5 rounded-lg bg-[#09090e] border border-white/10">
-              <div className="text-[11px] font-mono text-zinc-500">ACTIVE RFQS</div>
+            <div className="group p-3.5 rounded-lg hh-kpi-card">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono text-zinc-500">ACTIVE RFQS</span>
+                <span className="hh-status-dot bg-[#e11d48]" aria-hidden="true" />
+              </div>
               <div className="text-lg font-bold text-white font-mono tabular-nums mt-0.5">
                 {vault.rfqs.length} · {result.queryMs}ms
+              </div>
+              <div className="hh-reveal-grid">
+                <div className="hh-reveal-inner pt-1.5 mt-1.5 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500">
+                  Direct factory RFQ dispatch
+                </div>
               </div>
             </div>
           </div>
 
           {/* Product Type Tabs & District/Compliance/MOQ Controls */}
-          <div className="p-3 rounded-lg bg-[#09090e] border border-white/10 space-y-2.5">
+          <div className="p-3 rounded-lg hh-section-shell space-y-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {divisions.map((div) => (
                 <button
@@ -303,12 +349,24 @@ export const SuppliersScaleView: React.FC = () => {
           </div>
 
           {/* Suppliers Table */}
-          <div className="rounded-lg border border-white/10 bg-[#09090e] overflow-hidden">
+          <div className="rounded-lg hh-section-shell overflow-hidden">
+            <div className="px-4 py-2.5 hh-section-head flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="hh-status-dot bg-zinc-400" aria-hidden="true" />
+                <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-300">
+                  Supplier Ledger
+                </span>
+              </div>
+              <div className="flex items-center gap-3 text-[11px] font-mono text-zinc-500 tabular-nums">
+                <span className="hh-hover-fade hidden sm:inline">Click any row to inspect dossier &amp; dispatch RFQ</span>
+                <span>{result.totalMatched.toLocaleString()} records</span>
+              </div>
+            </div>
             <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
               <table className="w-full text-left border-collapse">
-                <thead className="sticky top-0 z-10 bg-[#050507] border-b border-white/10">
-                  <tr className="text-[11px] font-mono text-zinc-400">
-                    <th className="py-2.5 px-4">ID</th>
+                <thead className="sticky top-0 z-10 bg-[#08080e] border-b border-white/[0.09]">
+                  <tr className="text-[11px] font-mono text-zinc-500">
+                    <th className="py-2.5 px-4 font-normal">ID</th>
                     <th className="py-2.5 px-3">Factory / Capacity</th>
                     <th className="py-2.5 px-3">Product Types</th>
                     <th className="py-2.5 px-3">District</th>
@@ -323,15 +381,15 @@ export const SuppliersScaleView: React.FC = () => {
                     <th className="py-2.5 px-4 text-right">RFQ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5 text-xs">
-                  {result.pageItems.map((s) => (
+                <tbody className="divide-y divide-white/[0.05] text-xs">
+                  {result.pageItems.map((s, idx) => (
                     <tr
                       key={s.id}
                       onClick={() => setRfqSupplier(s)}
-                      className="hover:bg-[#101018] transition-colors cursor-pointer"
+                      className="hh-row-interactive hover:bg-white/[0.035] cursor-pointer"
                     >
-                      <td className="py-2.5 px-4 font-mono text-[11px] text-[#facc15] whitespace-nowrap">
-                        {s.id}
+                      <td className="py-2.5 px-4 font-mono text-[11px] text-zinc-500 tabular-nums whitespace-nowrap">
+                        {formatSupplierNumericId(s, (page - 1) * pageSize + idx + 1)}
                       </td>
                       <td className="py-2.5 px-3">
                         <div className="font-semibold text-white">{s.name || '—'}</div>
@@ -449,9 +507,9 @@ export const SuppliersScaleView: React.FC = () => {
             <form onSubmit={handleDispatchRfq} className="space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-white/10">
                 <div>
-                  <div className="text-[11px] font-mono text-[#facc15]">
-                    {rfqSupplier.epbId ? `${rfqSupplier.epbId} · ` : ''}
-                    {rfqSupplier.id}
+                  <div className="text-[11px] font-mono text-zinc-500 tabular-nums">
+                    ID {formatSupplierNumericId(rfqSupplier, 1)}
+                    {rfqSupplier.epbId ? ` · ${rfqSupplier.epbId}` : ''}
                   </div>
                   <div className="text-base font-bold text-white">{rfqSupplier.name}</div>
                 </div>
@@ -589,7 +647,7 @@ export const SuppliersScaleView: React.FC = () => {
                 className="w-full h-9 rounded bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>Send Production RFQ to {rfqSupplier.id}</span>
+                <span>Send Production RFQ · ID {formatSupplierNumericId(rfqSupplier, 1)}</span>
               </button>
 
               <div className="pt-3 border-t border-white/10 space-y-2">

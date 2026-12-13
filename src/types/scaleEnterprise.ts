@@ -58,6 +58,7 @@ export type SupplierDistrict =
 
 export interface ScaleSupplier {
   id: string;
+  numericIndex?: number;
   name: string;
   slug?: string;
   division: SupplierDivision;

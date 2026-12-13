@@ -17,8 +17,9 @@ export const ClassicWorkspace: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Classic Engine Quick Strip: Snapshot Vault + Distant Shuffler + JSON Pack */}
-      <div className="rounded-xl bg-[#0c0c11] border border-white/[0.08] p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="rounded-xl hh-section-shell p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="hh-status-dot bg-[#facc15]" aria-hidden="true" />
           <span className="text-[11px] font-mono text-zinc-400">
             Classic Overview
           </span>
@@ -66,7 +67,7 @@ export const ClassicWorkspace: React.FC = () => {
           {state.snapshots.slice(0, 4).map((snap) => (
             <div
               key={snap.id}
-              className="p-3 rounded-lg bg-[#09090e] border border-white/10 flex items-center justify-between gap-2"
+              className="p-3 rounded-lg hh-kpi-card flex items-center justify-between gap-2"
             >
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-white truncate">{snap.label}</div>

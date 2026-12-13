@@ -23,15 +23,17 @@ export const LiveWebsiteDomainDock: React.FC = () => {
   };
 
   return (
-    <section aria-label="Live Website and Domain Dock" className="max-w-5xl mx-auto space-y-3.5">
-      <div className="flex items-center justify-between px-0.5">
+    <section aria-label="Live Website and Domain Dock" className="group max-w-5xl mx-auto space-y-3.5">
+      <div className="flex items-center justify-between pb-2 border-b border-white/[0.09] px-0.5">
         <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-zinc-200">
+          <span className="hh-status-dot bg-[#e11d48]" aria-hidden="true" />
           <Globe className="w-3.5 h-3.5 text-zinc-400" />
           <span>Live Website &amp; Domain Dock</span>
         </div>
-        <span className="text-[11px] font-mono text-zinc-500 tabular-nums">
-          6 Domains
-        </span>
+        <div className="flex items-center gap-3 text-[11px] font-mono text-zinc-500 tabular-nums">
+          <span className="hh-hover-fade hidden sm:inline">Instant native stage · ← BACK</span>
+          <span>6 Domains</span>
+        </div>
       </div>
 
       {/* 2x3 Vertical Animated Real Web Photo Grid */}

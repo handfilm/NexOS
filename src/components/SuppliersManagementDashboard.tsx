@@ -2578,6 +2578,11 @@ admin.handsandhead.com`);
                     <ChevronRight className="chev-icon w-3 h-3 transition-transform" />
                   </button>
 
+                  {/* Subtle Short Numeric ID */}
+                  <span className="font-mono text-[11px] text-zinc-500 tabular-nums shrink-0 min-w-[24px]">
+                    {String((currentPage - 1) * itemsPerPage + idx + 1).padStart(2, '0')}
+                  </span>
+
                   {/* Monogram Badge */}
                   <div className="w-6 h-6 rounded-md bg-gradient-to-br from-orange-600 to-amber-600 text-white font-black text-[10px] flex items-center justify-center shrink-0 shadow-xs">
                     {monogram}
@@ -2830,9 +2835,14 @@ admin.handsandhead.com`);
               {/* Card Header */}
               <div className="p-4 pb-3 border-b border-white/10">
                 <div className="flex items-start justify-between gap-2 mb-1.5">
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-orange-400 bg-orange-500/10 px-2 py-0.5 rounded-full border border-orange-500/30 truncate">
-                    {s.district} Hub
-                  </span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono text-[11px] text-neutral-500 tabular-nums shrink-0">
+                      {String((currentPage - 1) * itemsPerPage + idx + 1).padStart(2, '0')}
+                    </span>
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-orange-400 bg-orange-500/10 px-2 py-0.5 rounded-full border border-orange-500/30 truncate">
+                      {s.district} Hub
+                    </span>
+                  </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                     <span className="text-xs font-mono font-bold text-white">{s.rating || 4.8}</span>
@@ -2990,6 +3000,7 @@ admin.handsandhead.com`);
                   <th className="py-3 px-3 w-10 text-center font-semibold" title="Expand Details">
                     <span className="sr-only">Toggle Details</span>
                   </th>
+                  <th className="py-3 px-3 font-normal text-slate-400">ID</th>
                   <th className="py-3 px-4 font-semibold">Exporter & Address</th>
                   <th className="py-3 px-4 font-semibold">District Hub</th>
                   <th className="py-3 px-4 font-semibold">Capacity / MOQ</th>
@@ -3028,6 +3039,11 @@ admin.handsandhead.com`);
                               }`}
                             />
                           </button>
+                        </td>
+
+                        {/* Subtle Short Numeric ID */}
+                        <td className="py-3 px-3 font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
+                          {String((currentPage - 1) * itemsPerPage + idx + 1).padStart(2, '0')}
                         </td>
 
                         {/* Company Name & Address */}
@@ -3146,7 +3162,7 @@ admin.handsandhead.com`);
                       {/* ── EXPANDED FULL DETAILS SUB-ROW WITH SLIDE-IN ANIMATION ── */}
                       {isExpanded && (
                         <tr className="bg-slate-50/70 border-b border-slate-200">
-                          <td colSpan={8} className="p-0">
+                          <td colSpan={9} className="p-0">
                             <div className="supplier-row-expanded-details p-4 sm:p-5 bg-gradient-to-r from-amber-50/40 via-white to-slate-50 border-l-4 border-l-amber-600 shadow-inner">
                               <div className="flex flex-col lg:flex-row items-start justify-between gap-5">
                                 {/* Left Section: Comprehensive Specifications & Compliance */}
@@ -3526,7 +3542,10 @@ admin.handsandhead.com`);
                 </h2>
 
                 <div className="text-xs font-mono text-slate-500 mt-1 flex items-center gap-2">
-                  <span>ID: {inspectedSupplier.epbId || inspectedSupplier.slug}</span>
+                  <span className="tabular-nums">
+                    ID {String(Math.max(1, suppliers.findIndex((sup) => sup.id === inspectedSupplier.id) + 1 + (currentPage - 1) * itemsPerPage)).padStart(2, '0')}
+                    {inspectedSupplier.epbId ? ` · ${inspectedSupplier.epbId}` : ''}
+                  </span>
                   <span>•</span>
                   <a
                     href={inspectedSupplier.bayxBengalUrl || `https://www.bayxbengal.com/exporters/${inspectedSupplier.slug}`}

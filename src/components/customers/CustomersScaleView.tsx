@@ -130,10 +130,13 @@ export const CustomersScaleView: React.FC = () => {
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-white">
-            {bn ? 'গ্রাহক ও B2B বায়ার' : 'Customers'}{' '}
-            <span className="font-mono text-[#facc15] tabular-nums">
-              ({vault.stats.customersCount.toLocaleString()})
+          <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+            <span className="hh-status-dot bg-[#10b981]" aria-hidden="true" />
+            <span>
+              {bn ? 'গ্রাহক ও B2B বায়ার' : 'Customers'}{' '}
+              <span className="font-mono text-[#facc15] tabular-nums">
+                ({vault.stats.customersCount.toLocaleString()})
+              </span>
             </span>
           </h1>
           <div className="text-xs font-mono text-zinc-400 mt-0.5 tabular-nums">
@@ -212,36 +215,68 @@ export const CustomersScaleView: React.FC = () => {
         <>
           {/* LTV & Repeat-Rate Header Telemetry Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="p-3.5 rounded-lg bg-[#09090e] border border-white/10">
-              <div className="text-[11px] font-mono text-zinc-500">
-                {bn ? 'ম্যাচড অ্যাকাউন্ট' : 'MATCHED ACCOUNTS'}
+            <div className="group p-3.5 rounded-lg hh-kpi-card">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono text-zinc-500">
+                  {bn ? 'ম্যাচড অ্যাকাউন্ট' : 'MATCHED ACCOUNTS'}
+                </span>
+                <span className="hh-status-dot bg-zinc-400" aria-hidden="true" />
               </div>
               <div className="text-lg font-bold text-white font-mono tabular-nums mt-0.5">
                 {result.totalMatched.toLocaleString()}
               </div>
+              <div className="hh-reveal-grid">
+                <div className="hh-reveal-inner pt-1.5 mt-1.5 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500 tabular-nums">
+                  {vault.stats.customersCount.toLocaleString()} total indexed
+                </div>
+              </div>
             </div>
-            <div className="p-3.5 rounded-lg bg-[#09090e] border border-white/10">
-              <div className="text-[11px] font-mono text-zinc-500">
-                {bn ? 'সঞ্চিত LTV ভলিউম' : 'AGGREGATE LTV'}
+            <div className="group p-3.5 rounded-lg hh-kpi-card">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono text-zinc-500">
+                  {bn ? 'সঞ্চিত LTV ভলিউম' : 'AGGREGATE LTV'}
+                </span>
+                <span className="hh-status-dot bg-[#facc15]" aria-hidden="true" />
               </div>
               <div className="text-lg font-bold text-[#facc15] font-mono tabular-nums mt-0.5">
                 ৳{result.totalLtvBdt.toLocaleString()}
               </div>
+              <div className="hh-reveal-grid">
+                <div className="hh-reveal-inner pt-1.5 mt-1.5 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500 tabular-nums">
+                  Avg ৳{result.totalMatched > 0 ? Math.round(result.totalLtvBdt / result.totalMatched).toLocaleString() : 0} / buyer
+                </div>
+              </div>
             </div>
-            <div className="p-3.5 rounded-lg bg-[#09090e] border border-white/10">
-              <div className="text-[11px] font-mono text-zinc-500">
-                {bn ? '৫+ রিপিট রেট' : 'REPEAT 5+ RATE'}
+            <div className="group p-3.5 rounded-lg hh-kpi-card">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono text-zinc-500">
+                  {bn ? '৫+ রিপিট রেট' : 'REPEAT 5+ RATE'}
+                </span>
+                <span className="hh-status-dot bg-[#10b981]" aria-hidden="true" />
               </div>
               <div className="text-lg font-bold text-[#10b981] font-mono tabular-nums mt-0.5">
                 {result.repeatRatePct}% · {result.repeatCount.toLocaleString()}
               </div>
+              <div className="hh-reveal-grid">
+                <div className="hh-reveal-inner pt-1.5 mt-1.5 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500 tabular-nums">
+                  Accounts with 5+ orders
+                </div>
+              </div>
             </div>
-            <div className="p-3.5 rounded-lg bg-[#09090e] border border-white/10">
-              <div className="text-[11px] font-mono text-zinc-500">
-                {bn ? 'ইন্ডেক্স কুয়েরি গতি' : 'INDEX LOOKUP LATENCY'}
+            <div className="group p-3.5 rounded-lg hh-kpi-card">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono text-zinc-500">
+                  {bn ? 'ইন্ডেক্স কুয়েরি গতি' : 'INDEX LOOKUP LATENCY'}
+                </span>
+                <span className="hh-status-dot bg-[#38bdf8]" aria-hidden="true" />
               </div>
               <div className="text-lg font-bold text-white font-mono tabular-nums mt-0.5">
                 {result.queryMs}ms
+              </div>
+              <div className="hh-reveal-grid">
+                <div className="hh-reveal-inner pt-1.5 mt-1.5 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500 tabular-nums">
+                  Direct codebase scan
+                </div>
               </div>
             </div>
           </div>
@@ -284,10 +319,24 @@ export const CustomersScaleView: React.FC = () => {
           </div>
 
           {/* Paginated Table with Dynamic Custom Columns */}
-          <div className="rounded-lg border border-white/10 bg-[#09090e] overflow-hidden">
+          <div className="rounded-lg hh-section-shell overflow-hidden">
+            <div className="hh-section-head px-4 py-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="hh-status-dot bg-[#10b981]" aria-hidden="true" />
+                <span className="text-xs font-semibold text-white">
+                  {bn ? 'গ্রাহক রেজিস্ট্রি' : 'Customer Registry'}
+                </span>
+                <span className="hh-hover-fade text-[11px] font-mono text-zinc-500 hidden sm:inline">
+                  · {bn ? 'প্রোফাইল ও অর্ডারের জন্য সারিতে ক্লিক করুন' : 'Click row for CRM profile & orders'}
+                </span>
+              </div>
+              <span className="text-[11px] font-mono text-zinc-400 tabular-nums">
+                {result.totalMatched.toLocaleString()} {bn ? 'টি' : 'accounts'}
+              </span>
+            </div>
             <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
               <table className="w-full text-left border-collapse">
-                <thead className="sticky top-0 z-10 bg-[#050507] border-b border-white/10">
+                <thead className="sticky top-0 z-10 bg-[#08080e] border-b border-white/[0.09]">
                   <tr className="text-[11px] font-mono text-zinc-400">
                     <th className="py-2.5 px-4">ID</th>
                     <th className="py-2.5 px-3">{bn ? 'অ্যাকাউন্ট / ক্রেতা' : 'Customer / Contact'}</th>
@@ -315,7 +364,7 @@ export const CustomersScaleView: React.FC = () => {
                     <tr
                       key={c.id}
                       onClick={() => setSelectedCustomer(c)}
-                      className="hover:bg-[#101018] transition-colors cursor-pointer"
+                      className="hh-row-interactive hover:bg-white/[0.035] cursor-pointer"
                     >
                       <td className="py-2.5 px-4 font-mono text-[11px] text-[#facc15] whitespace-nowrap">
                         {c.id}
@@ -356,7 +405,7 @@ export const CustomersScaleView: React.FC = () => {
             </div>
 
             {/* Pagination Footer */}
-            <div className="px-4 py-2.5 bg-[#050507] border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-zinc-400">
+            <div className="px-4 py-2.5 bg-[#08080e] border-t border-white/[0.09] flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-zinc-400">
               <div className="tabular-nums">
                 Showing{' '}
                 {result.totalMatched === 0 ? 0 : (page - 1) * pageSize + 1}–

@@ -120,10 +120,13 @@ export const ProductsScaleView: React.FC = () => {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-white">
-            {bn ? 'পণ্য ক্যাটালগ ও SKU' : 'Products & Material Catalog'}{' '}
-            <span className="font-mono text-[#facc15] tabular-nums">
-              ({vault.stats.productsCount.toLocaleString()})
+          <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+            <span className="hh-status-dot bg-[#facc15]" aria-hidden="true" />
+            <span>
+              {bn ? 'পণ্য ক্যাটালগ ও SKU' : 'Products & Material Catalog'}{' '}
+              <span className="font-mono text-[#facc15] tabular-nums">
+                ({vault.stats.productsCount.toLocaleString()})
+              </span>
             </span>
           </h1>
           <div className="text-xs font-mono text-zinc-400 mt-0.5 tabular-nums">
@@ -235,10 +238,24 @@ export const ProductsScaleView: React.FC = () => {
           </div>
 
           {viewMode === 'table' ? (
-            <div className="rounded-lg border border-white/10 bg-[#09090e] overflow-hidden">
+            <div className="rounded-lg hh-section-shell overflow-hidden">
+              <div className="hh-section-head px-4 py-2.5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="hh-status-dot bg-[#facc15]" aria-hidden="true" />
+                  <span className="text-xs font-semibold text-white">
+                    {bn ? 'SKU ও ম্যাটেরিয়াল লেজার' : 'SKU & Material Ledger'}
+                  </span>
+                  <span className="hh-hover-fade text-[11px] font-mono text-zinc-500 hidden sm:inline">
+                    · {bn ? 'স্টক পরিবর্তন বা SKU প্রিভিউ করুন' : 'Adjust stock or inspect SKU'}
+                  </span>
+                </div>
+                <span className="text-[11px] font-mono text-zinc-400 tabular-nums">
+                  {filtered.length.toLocaleString()} SKUs
+                </span>
+              </div>
               <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
                 <table className="w-full text-left border-collapse">
-                  <thead className="sticky top-0 z-10 bg-[#050507] border-b border-white/10">
+                  <thead className="sticky top-0 z-10 bg-[#08080e] border-b border-white/[0.09]">
                     <tr className="text-[11px] font-mono text-zinc-400">
                       <th className="py-2.5 px-4">Product</th>
                       <th className="py-2.5 px-3">SKU</th>
@@ -256,7 +273,7 @@ export const ProductsScaleView: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-white/5 text-xs">
                     {pageItems.map((p) => (
-                      <tr key={p.id} className="group hover:bg-[#101018] transition-colors">
+                      <tr key={p.id} className="group hh-row-interactive hover:bg-white/[0.035]">
                         <td className="py-2.5 px-4">
                           <div className="flex items-center gap-3">
                             {p.mediaUrl ? (
@@ -354,7 +371,7 @@ export const ProductsScaleView: React.FC = () => {
               </div>
 
               {/* Pagination Footer */}
-              <div className="px-4 py-2.5 bg-[#050507] border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-zinc-400">
+              <div className="px-4 py-2.5 bg-[#08080e] border-t border-white/[0.09] flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-zinc-400">
                 <span className="tabular-nums">
                   Showing {filtered.length === 0 ? 0 : (page - 1) * pageSize + 1}–
                   {Math.min(page * pageSize, filtered.length)} of {filtered.length.toLocaleString()}
@@ -405,7 +422,7 @@ export const ProductsScaleView: React.FC = () => {
                   <div
                     key={p.id}
                     onClick={() => setPreviewProd(p)}
-                    className="group rounded-lg border border-white/10 bg-[#09090e] overflow-hidden cursor-pointer hover:border-[#e11d48]/60 transition-all"
+                    className="group rounded-lg hh-kpi-card overflow-hidden cursor-pointer"
                   >
                     <div className="relative aspect-[4/3] bg-black overflow-hidden flex items-center justify-center">
                       {p.mediaUrl ? (
@@ -413,7 +430,7 @@ export const ProductsScaleView: React.FC = () => {
                           src={p.mediaUrl}
                           alt={p.title}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                         />
                       ) : (
                         <Package className="w-8 h-8 text-zinc-700" />

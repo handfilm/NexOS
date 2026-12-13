@@ -262,10 +262,13 @@ export const OrdersScaleView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-white">
-            {bn ? 'অর্ডার লেজার' : 'Orders Ledger'}{' '}
-            <span className="font-mono text-[#facc15] tabular-nums">
-              ({vault.stats.ordersCount.toLocaleString()})
+          <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+            <span className="hh-status-dot bg-[#facc15]" aria-hidden="true" />
+            <span>
+              {bn ? 'অর্ডার লেজার' : 'Orders Ledger'}{' '}
+              <span className="font-mono text-[#facc15] tabular-nums">
+                ({vault.stats.ordersCount.toLocaleString()})
+              </span>
             </span>
           </h1>
           <div className="text-xs font-mono text-zinc-400 mt-0.5 tabular-nums">
@@ -330,7 +333,7 @@ export const OrdersScaleView: React.FC = () => {
       ) : (
         <>
           {/* Status + Channel Filter Bar */}
-          <div className="p-3 rounded-lg border border-white/10 bg-[#09090e] flex flex-wrap items-center justify-between gap-2">
+          <div className="p-3 rounded-lg hh-section-shell flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1">
               {statusTabs.map((tab) => (
                 <button
@@ -394,10 +397,24 @@ export const OrdersScaleView: React.FC = () => {
           )}
 
           {/* Orders Table with Pagination */}
-          <div className="rounded-lg border border-white/10 bg-[#09090e] overflow-hidden">
+          <div className="rounded-lg hh-section-shell overflow-hidden">
+            <div className="hh-section-head px-4 py-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="hh-status-dot bg-[#10b981]" aria-hidden="true" />
+                <span className="text-xs font-semibold text-white">
+                  {bn ? 'অর্ডার রেকর্ডস' : 'Order Records'}
+                </span>
+                <span className="hh-hover-fade text-[11px] font-mono text-zinc-500 hidden sm:inline">
+                  · {bn ? 'বিস্তারিত ও ইনভয়েসের জন্য সারিতে ক্লিক করুন' : 'Click row for dossier & invoice'}
+                </span>
+              </div>
+              <span className="text-[11px] font-mono text-zinc-400 tabular-nums">
+                {filtered.length.toLocaleString()} {bn ? 'টি' : 'orders'}
+              </span>
+            </div>
             <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
               <table className="w-full text-left border-collapse">
-                <thead className="sticky top-0 z-10 bg-[#050507] border-b border-white/10">
+                <thead className="sticky top-0 z-10 bg-[#08080e] border-b border-white/[0.09]">
                   <tr className="text-[11px] font-mono text-zinc-400">
                     <th className="py-2.5 px-3 w-8">
                       <button
@@ -434,7 +451,7 @@ export const OrdersScaleView: React.FC = () => {
                       <tr
                         key={o.id}
                         onClick={() => setActiveOrder(o)}
-                        className="group hover:bg-[#101018] transition-colors cursor-pointer"
+                        className="group hh-row-interactive hover:bg-white/[0.035] cursor-pointer"
                       >
                         <td className="py-2.5 px-3" onClick={(e) => e.stopPropagation()}>
                           <button
@@ -522,7 +539,7 @@ export const OrdersScaleView: React.FC = () => {
             </div>
 
             {/* Pagination Footer */}
-            <div className="px-4 py-2.5 bg-[#050507] border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-zinc-400">
+            <div className="px-4 py-2.5 bg-[#08080e] border-t border-white/[0.09] flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-zinc-400">
               <span className="tabular-nums">
                 Showing {filtered.length === 0 ? 0 : (page - 1) * pageSize + 1}–
                 {Math.min(page * pageSize, filtered.length)} of {filtered.length.toLocaleString()}

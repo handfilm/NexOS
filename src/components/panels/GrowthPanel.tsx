@@ -63,57 +63,84 @@ export const GrowthPanel: React.FC = () => {
 
       {/* Real Codebase Ad Spend & Campaign KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-lg bg-[#09090e] border border-white/10 p-4">
-          <div className="text-[11px] font-mono text-zinc-400">
-            {bn ? 'মোট অ্যাড ব্যয়' : 'TOTAL AD SPEND'}
+        <div className="group rounded-lg hh-kpi-card p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+              {bn ? 'মোট অ্যাড ব্যয়' : 'TOTAL AD SPEND'}
+            </span>
+            <span className="hh-status-dot bg-zinc-400" aria-hidden="true" />
           </div>
-          <div className="text-2xl font-black text-white tabular-nums mt-1">
+          <div className="text-2xl font-black text-white tabular-nums mt-1.5">
             ৳{adStats.totalSpend.toLocaleString()}
           </div>
           <div className="text-[11px] font-mono text-zinc-400 mt-1">
             {adStats.totalImpressions.toLocaleString()} impressions · CTR {adStats.ctrPct}%
           </div>
+          <div className="hh-reveal-grid">
+            <div className="hh-reveal-inner pt-2 mt-2 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500 tabular-nums">
+              {LOCKED_CORE_AD_SPEND.length} daily spend entries
+            </div>
+          </div>
         </div>
 
-        <div className="rounded-lg bg-[#09090e] border border-white/10 p-4">
-          <div className="text-[11px] font-mono text-zinc-400">
-            {bn ? 'ট্র্যাকড ক্লিক ও পারচেজ' : 'TRACKED CLICKS & PURCHASES'}
+        <div className="group rounded-lg hh-kpi-card p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+              {bn ? 'ট্র্যাকড ক্লিক ও পারচেজ' : 'TRACKED CLICKS & PURCHASES'}
+            </span>
+            <span className="hh-status-dot bg-[#facc15]" aria-hidden="true" />
           </div>
-          <div className="text-2xl font-black text-white tabular-nums mt-1">
+          <div className="text-2xl font-black text-white tabular-nums mt-1.5">
             {adStats.totalClicks.toLocaleString()} / {adStats.totalPurchases}
           </div>
           <div className="text-[11px] font-mono text-[#facc15] mt-1">
             {LOCKED_CORE_FUNNEL_EVENTS.length} recorded funnel events
           </div>
+          <div className="hh-reveal-grid">
+            <div className="hh-reveal-inner pt-2 mt-2 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500 tabular-nums">
+              Click-to-purchase {adStats.totalClicks > 0 ? ((adStats.totalPurchases / adStats.totalClicks) * 100).toFixed(1) : 0}%
+            </div>
+          </div>
         </div>
 
-        <div className="rounded-lg bg-[#09090e] border border-white/10 p-4">
-          <div className="text-[11px] font-mono text-zinc-400">
-            {bn ? 'অ্যাট্রিবিউটেড রেভিনিউ / ROAS' : 'ATTRIBUTED REVENUE / ROAS'}
+        <div className="group rounded-lg hh-kpi-card p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+              {bn ? 'অ্যাট্রিবিউটেড রেভিনিউ / ROAS' : 'ATTRIBUTED REVENUE / ROAS'}
+            </span>
+            <span className="hh-status-dot bg-[#10b981]" aria-hidden="true" />
           </div>
-          <div className="text-2xl font-black text-[#10b981] tabular-nums mt-1">
+          <div className="text-2xl font-black text-[#10b981] tabular-nums mt-1.5">
             ৳{adStats.totalAttributed.toLocaleString()} ({adStats.roas}x)
           </div>
           <div className="text-[11px] font-mono text-zinc-400 mt-1">
             Store Orders GMV: ৳{vault.stats.totalGmvBdt.toLocaleString()}
+          </div>
+          <div className="hh-reveal-grid">
+            <div className="hh-reveal-inner pt-2 mt-2 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500 tabular-nums">
+              {LOCKED_CORE_CAMPAIGNS.length} attributed campaigns
+            </div>
           </div>
         </div>
       </div>
 
       {/* Codebase Campaigns */}
       <div className="space-y-3">
-        <div className="text-xs font-mono uppercase tracking-wider text-zinc-400">
-          {bn ? 'কোডবেস ক্যাম্পেইনস' : 'Campaigns'} ({LOCKED_CORE_CAMPAIGNS.length})
+        <div className="flex items-center justify-between px-0.5">
+          <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-zinc-400">
+            <span className="hh-status-dot bg-[#facc15]" aria-hidden="true" />
+            <span>{bn ? 'কোডবেস ক্যাম্পেইনস' : 'Campaigns'} ({LOCKED_CORE_CAMPAIGNS.length})</span>
+          </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {LOCKED_CORE_CAMPAIGNS.map((camp) => (
             <div
               key={camp.id}
-              className="rounded-lg border border-white/15 p-4 bg-[#09090e] space-y-3"
+              className="group rounded-lg hh-kpi-card p-4 space-y-3"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-md bg-[#101018] border border-white/10 flex items-center justify-center text-[#facc15]">
+                  <span className="w-8 h-8 rounded-md bg-[#0d0d16] border border-white/[0.09] flex items-center justify-center text-[#facc15]">
                     <Megaphone className="w-4 h-4" />
                   </span>
                   <div>
@@ -123,9 +150,10 @@ export const GrowthPanel: React.FC = () => {
                     </div>
                   </div>
                 </div>
+                <span className="hh-status-dot bg-[#10b981] mt-1.5" aria-hidden="true" />
               </div>
 
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/10 text-xs font-mono">
+              <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-white/[0.08] text-xs font-mono">
                 <div>
                   <div className="text-[10px] text-zinc-500">RECIPIENTS</div>
                   <div className="text-white font-bold tabular-nums mt-0.5">
@@ -151,14 +179,22 @@ export const GrowthPanel: React.FC = () => {
       </div>
 
       {/* Daily Ad Spend Ledger */}
-      <div className="rounded-lg border border-white/10 bg-[#09090e] overflow-hidden">
-        <div className="px-4 py-3 border-b border-white/10 text-xs font-bold text-white">
-          {bn ? 'দৈনিক অ্যাড স্পেন্ড লগ' : `Daily Ad Spend Records (${LOCKED_CORE_AD_SPEND.length})`}
+      <div className="group rounded-lg hh-section-shell overflow-hidden">
+        <div className="px-4 py-3 hh-section-head flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span className="hh-status-dot bg-[#e11d48]" aria-hidden="true" />
+            <span className="text-xs font-bold tracking-tight text-white">
+              {bn ? 'দৈনিক অ্যাড স্পেন্ড লগ' : `Daily Ad Spend Records (${LOCKED_CORE_AD_SPEND.length})`}
+            </span>
+          </div>
+          <span className="hh-hover-fade text-[10px] font-mono text-zinc-500 tabular-nums">
+            ROAS {adStats.roas}x
+          </span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse font-mono">
             <thead>
-              <tr className="border-b border-white/10 bg-[#050507] text-[10px] text-zinc-400">
+              <tr className="border-b border-white/[0.09] bg-[#08080e] text-[10px] text-zinc-400">
                 <th className="py-2.5 px-4">DATE</th>
                 <th className="py-2.5 px-3">CLIP / CAMPAIGN</th>
                 <th className="py-2.5 px-3">CHANNEL</th>
@@ -168,9 +204,9 @@ export const GrowthPanel: React.FC = () => {
                 <th className="py-2.5 px-4 text-right">ATTR. REV</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/5">
+            <tbody className="divide-y divide-white/[0.05]">
               {LOCKED_CORE_AD_SPEND.map((row) => (
-                <tr key={row.id} className="hover:bg-white/[0.03]">
+                <tr key={row.id} className="hh-row-interactive hover:bg-white/[0.035]">
                   <td className="py-2.5 px-4 text-zinc-300">{row.spend_date}</td>
                   <td className="py-2.5 px-3 text-white font-sans font-medium">{row.clip_title}</td>
                   <td className="py-2.5 px-3 text-[#facc15]">{row.channel}</td>

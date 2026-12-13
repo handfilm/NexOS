@@ -151,6 +151,7 @@ function hydrateCoreSuppliers(): ScaleSupplier[] {
 
     out[i] = {
       id,
+      numericIndex: i + 1,
       name,
       slug,
       division: productTypes.length > 0 ? productTypes.join(' / ') : category,

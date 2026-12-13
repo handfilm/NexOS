@@ -135,12 +135,13 @@ export const CommandSearchModal: React.FC<{ onSwitchToClassic?: () => void }> = 
         page: 1,
         pageSize: 4,
       });
-      supRes.pageItems.forEach((s) => {
+      supRes.pageItems.forEach((s, idx) => {
         const moqLabel = s.moqDisplay || (s.moq != null ? `${s.moq}` : '—');
+        const shortSupId = String(s.numericIndex ?? idx + 1).padStart(2, '0');
         list.push({
           id: `sup-${s.id}`,
           group: 'Supplier',
-          title: `${s.id} · ${s.name}`,
+          title: `${shortSupId} · ${s.name}`,
           meta: `${[s.district, s.division].filter(Boolean).join(' · ') || '—'} · MOQ ${moqLabel}`,
           action: () => dispatch({ type: 'SET_NAV', payload: { nav: 'Suppliers' } }),
         });

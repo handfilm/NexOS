@@ -111,43 +111,86 @@ export const HomeDashboardPanel: React.FC = () => {
 
       {/* KPI Pulse */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className={`p-4 rounded-lg border ${t.border} ${t.surfaceBg}`}>
-          <div className={`text-[11px] font-mono ${t.textMuted}`}>{tr(locale, 'grossPipeline')}</div>
-          <div className={`text-2xl font-bold tabular-nums mt-1 ${t.textPrimary}`}>
+        <div className="group p-4 rounded-lg hh-kpi-card">
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-[11px] font-mono uppercase tracking-wider ${t.textMuted}`}>
+              {tr(locale, 'grossPipeline')}
+            </span>
+            <span className="hh-status-dot bg-[#10b981]" aria-hidden="true" />
+          </div>
+          <div className={`text-2xl font-bold tabular-nums mt-1.5 ${t.textPrimary}`}>
             ৳{grossRevenue.toLocaleString()}
           </div>
-          <div className="text-[11px] font-mono text-[#10b981] mt-1">
+          <div className="text-[11px] font-mono text-[#10b981] mt-1 tabular-nums">
             {scopedOrders.length} {tr(locale, 'activeOrdersSuffix')} · {scale.stats.customersCount.toLocaleString()} CUST
+          </div>
+          <div className="hh-reveal-grid">
+            <div className="hh-reveal-inner pt-2 mt-2 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500 tabular-nums">
+              Avg order ৳{scopedOrders.length > 0 ? Math.round(grossRevenue / scopedOrders.length).toLocaleString() : 0}
+            </div>
           </div>
         </div>
 
-        <div className={`p-4 rounded-lg border ${t.border} ${t.surfaceBg}`}>
-          <div className={`text-[11px] font-mono ${t.textMuted}`}>{tr(locale, 'fulfillmentQueue')}</div>
-          <div className={`text-2xl font-bold tabular-nums mt-1 ${t.textPrimary}`}>
+        <div className="group p-4 rounded-lg hh-kpi-card">
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-[11px] font-mono uppercase tracking-wider ${t.textMuted}`}>
+              {tr(locale, 'fulfillmentQueue')}
+            </span>
+            <span className="hh-status-dot bg-[#facc15]" aria-hidden="true" />
+          </div>
+          <div className={`text-2xl font-bold tabular-nums mt-1.5 ${t.textPrimary}`}>
             {unfulfilled.length}
           </div>
           <div className="text-[11px] font-mono text-[#facc15] mt-1">
             {tr(locale, 'awaitingDispatch')}
           </div>
+          <div className="hh-reveal-grid">
+            <div className="hh-reveal-inner pt-2 mt-2 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500 tabular-nums">
+              {scopedOrders.length - unfulfilled.length} completed / delivered
+            </div>
+          </div>
         </div>
 
-        <div className={`p-4 rounded-lg border ${t.border} ${t.surfaceBg}`}>
-          <div className={`text-[11px] font-mono ${t.textMuted}`}>{tr(locale, 'conversionRate')}</div>
-          <div className={`text-2xl font-bold tabular-nums mt-1 ${t.textPrimary}`}>
+        <div className="group p-4 rounded-lg hh-kpi-card">
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-[11px] font-mono uppercase tracking-wider ${t.textMuted}`}>
+              {tr(locale, 'conversionRate')}
+            </span>
+            <span className="hh-status-dot bg-zinc-400" aria-hidden="true" />
+          </div>
+          <div className={`text-2xl font-bold tabular-nums mt-1.5 ${t.textPrimary}`}>
             {state.analytics.conversionRatePct}%
           </div>
-          <div className={`text-[11px] font-mono mt-1 ${t.textSecondary}`}>
+          <div className={`text-[11px] font-mono mt-1 tabular-nums ${t.textSecondary}`}>
             {state.analytics.sessions30d.toLocaleString()} {tr(locale, 'sessions30dSuffix')}
+          </div>
+          <div className="hh-reveal-grid">
+            <div className="hh-reveal-inner pt-2 mt-2 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500">
+              {state.activeBranch} storefront active
+            </div>
           </div>
         </div>
 
-        <div className={`p-4 rounded-lg border ${t.border} ${t.surfaceBg}`}>
-          <div className={`text-[11px] font-mono ${t.textMuted}`}>{tr(locale, 'lowStockAlerts')}</div>
-          <div className={`text-2xl font-bold tabular-nums mt-1 ${lowStock.length > 0 ? 'text-[#e11d48]' : t.textPrimary}`}>
+        <div className="group p-4 rounded-lg hh-kpi-card">
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-[11px] font-mono uppercase tracking-wider ${t.textMuted}`}>
+              {tr(locale, 'lowStockAlerts')}
+            </span>
+            <span
+              className={`hh-status-dot ${lowStock.length > 0 ? 'bg-[#e11d48]' : 'bg-[#10b981]'}`}
+              aria-hidden="true"
+            />
+          </div>
+          <div className={`text-2xl font-bold tabular-nums mt-1.5 ${lowStock.length > 0 ? 'text-[#e11d48]' : t.textPrimary}`}>
             {lowStock.length}
           </div>
           <div className={`text-[11px] font-mono mt-1 ${t.textSecondary}`}>
             {tr(locale, 'thresholdUnits')}
+          </div>
+          <div className="hh-reveal-grid">
+            <div className="hh-reveal-inner pt-2 mt-2 border-t border-white/[0.06] text-[10px] font-mono text-zinc-500 tabular-nums">
+              {scopedProducts.length} active SKUs tracked
+            </div>
           </div>
         </div>
       </div>
@@ -232,24 +275,32 @@ export const HomeDashboardPanel: React.FC = () => {
       {/* Main Split: Order Snapshot + Quick Section Jumps */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Order & Fulfillment Snapshot */}
-        <div className={`lg:col-span-7 rounded-lg border ${t.border} ${t.surfaceBg} overflow-hidden`}>
-          <div className={`px-4 py-3 border-b ${t.border} flex items-center justify-between`}>
-            <div className="flex items-center gap-2">
-              <ShoppingBag className="w-4 h-4 text-[#e11d48]" />
-              <span className={`text-xs font-bold ${t.textPrimary}`}>{tr(locale, 'orderSnapshotTitle')}</span>
+        <div className="group lg:col-span-7 rounded-lg hh-section-shell overflow-hidden">
+          <div className="px-4 py-3 hh-section-head flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="hh-status-dot bg-[#e11d48]" aria-hidden="true" />
+              <ShoppingBag className="w-4 h-4 text-zinc-400 shrink-0" />
+              <span className={`text-xs font-bold tracking-tight ${t.textPrimary} truncate`}>
+                {tr(locale, 'orderSnapshotTitle')}
+              </span>
             </div>
-            <button
-              type="button"
-              onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Orders' } })}
-              title={tr(locale, 'ordersTitle')}
-              aria-label={tr(locale, 'ordersTitle')}
-              className={`p-1.5 rounded ${t.rowHover} ${t.textSecondary} cursor-pointer`}
-            >
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <span className="hh-hover-fade text-[10px] font-mono text-zinc-500 hidden sm:inline">
+                {scopedOrders.length} total
+              </span>
+              <button
+                type="button"
+                onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Orders' } })}
+                title={tr(locale, 'ordersTitle')}
+                aria-label={tr(locale, 'ordersTitle')}
+                className={`p-1.5 rounded ${t.rowHover} ${t.textSecondary} hover:text-white cursor-pointer transition-colors`}
+              >
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
-          <div className="divide-y divide-white/5">
+          <div className="divide-y divide-white/[0.05]">
             {scopedOrders.length === 0 && (
               <div className="p-4 text-xs font-mono text-zinc-500">
                 0 orders in IndexedDB vault. Connect or import Orders to display fulfillment queue.
@@ -261,7 +312,7 @@ export const HomeDashboardPanel: React.FC = () => {
               return (
                 <div
                   key={ord.id}
-                  className={`group px-4 py-3 flex items-center justify-between gap-3 ${t.rowHover} transition-colors`}
+                  className={`group/row px-4 py-3 flex items-center justify-between gap-3 ${t.rowHover} hh-row-interactive`}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -298,13 +349,19 @@ export const HomeDashboardPanel: React.FC = () => {
         </div>
 
         {/* Quick Section Jumps & Storefront Pulse */}
-        <div className={`lg:col-span-5 rounded-lg border ${t.border} ${t.surfaceBg} overflow-hidden flex flex-col justify-between`}>
-          <div className={`px-4 py-3 border-b ${t.border} flex items-center justify-between`}>
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#facc15]" />
-              <span className={`text-xs font-bold ${t.textPrimary}`}>{tr(locale, 'quickSectionJumps')}</span>
+        <div className="group lg:col-span-5 rounded-lg hh-section-shell overflow-hidden flex flex-col justify-between">
+          <div className="px-4 py-3 hh-section-head flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="hh-status-dot bg-[#facc15]" aria-hidden="true" />
+              <Sparkles className="w-4 h-4 text-zinc-400 shrink-0" />
+              <span className={`text-xs font-bold tracking-tight ${t.textPrimary} truncate`}>
+                {tr(locale, 'quickSectionJumps')}
+              </span>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="hh-hover-fade text-[10px] font-mono text-zinc-500 hidden sm:inline">
+                {catalog.length} blocks
+              </span>
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'SHUFFLE_TEMPLATE_DRAMATIC' })}
@@ -372,33 +429,41 @@ export const HomeDashboardPanel: React.FC = () => {
       </div>
 
       {/* Active Catalog Pulse */}
-      <div className={`rounded-lg border ${t.border} ${t.surfaceBg} p-4`}>
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <Package className="w-4 h-4 text-[#e11d48]" />
-            <span className={`text-xs font-bold ${t.textPrimary}`}>{tr(locale, 'inventoryPulse')}</span>
+      <div className="group rounded-lg hh-section-shell overflow-hidden">
+        <div className="px-4 py-3 hh-section-head flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="hh-status-dot bg-[#10b981]" aria-hidden="true" />
+            <Package className="w-4 h-4 text-zinc-400 shrink-0" />
+            <span className={`text-xs font-bold tracking-tight ${t.textPrimary} truncate`}>
+              {tr(locale, 'inventoryPulse')}
+            </span>
           </div>
-          <button
-            type="button"
-            onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Products' } })}
-            title={tr(locale, 'productsTitle')}
-            aria-label={tr(locale, 'productsTitle')}
-            className={`p-1.5 rounded ${t.rowHover} ${t.textSecondary} cursor-pointer`}
-          >
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span className="hh-hover-fade text-[10px] font-mono text-zinc-500 hidden sm:inline tabular-nums">
+              {scopedProducts.length} SKUs
+            </span>
+            <button
+              type="button"
+              onClick={() => dispatch({ type: 'SET_NAV', payload: { nav: 'Products' } })}
+              title={tr(locale, 'productsTitle')}
+              aria-label={tr(locale, 'productsTitle')}
+              className={`p-1.5 rounded ${t.rowHover} ${t.textSecondary} hover:text-white cursor-pointer transition-colors`}
+            >
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {scopedProducts.length === 0 && (
-            <div className="col-span-full p-4 rounded bg-[#050507] border border-white/10 text-xs font-mono text-zinc-500">
+            <div className="col-span-full p-4 rounded bg-[#050507] border border-white/[0.09] text-xs font-mono text-zinc-500">
               0 product SKUs in IndexedDB vault. Connect or import Products to populate live inventory cards.
             </div>
           )}
           {scopedProducts.slice(0, 4).map((prod) => (
             <div
               key={prod.id}
-              className={`group rounded-md border ${t.border} ${t.surfaceElevatedBg} overflow-hidden transition-transform duration-150 hover:-translate-y-0.5`}
+              className="group/card rounded-md hh-kpi-card overflow-hidden"
             >
               <div className="relative h-28 bg-black overflow-hidden flex items-center justify-center">
                 {prod.mediaUrl ? (
@@ -406,23 +471,21 @@ export const HomeDashboardPanel: React.FC = () => {
                     src={prod.mediaUrl}
                     alt={prod.title}
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    className="w-full h-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/card:scale-105"
                   />
                 ) : (
                   <Package className="w-7 h-7 text-zinc-700" />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
                 <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[11px] font-mono text-white">
                   <span>{prod.sku}</span>
-                  <span>{prod.gsmOrMm || prod.category}</span>
+                  <span className="text-zinc-300">{prod.gsmOrMm || prod.category}</span>
                 </div>
               </div>
-              <div className="p-2.5 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className={`text-xs font-semibold truncate ${t.textPrimary}`}>{prod.title}</div>
-                  <div className={`text-[11px] font-mono tabular-nums ${t.textMuted}`}>
-                    ৳{prod.priceBdt.toLocaleString()} · {prod.stock} {tr(locale, 'unitsLabel')}
-                  </div>
+              <div className="p-2.5 space-y-1">
+                <div className={`text-xs font-semibold truncate ${t.textPrimary}`}>{prod.title}</div>
+                <div className={`text-[11px] font-mono tabular-nums ${t.textMuted}`}>
+                  ৳{prod.priceBdt.toLocaleString()} · {prod.stock} {tr(locale, 'unitsLabel')}
                 </div>
               </div>
             </div>

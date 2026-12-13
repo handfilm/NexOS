@@ -63,11 +63,12 @@ export const RawxLiveActivityWidget: React.FC<RawxLiveActivityWidgetProps> = ({
   };
 
   return (
-    <div className="rounded-xl hh-card-box overflow-hidden">
+    <div className="group rounded-xl hh-section-shell overflow-hidden">
       {/* Header Bar */}
-      <div className="px-4 py-3 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="w-7 h-7 rounded-lg bg-[#14141d] border border-white/[0.08] text-emerald-400/90 flex items-center justify-center shrink-0">
+      <div className="px-4 py-3 hh-section-head flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="hh-status-dot bg-[#10b981]" aria-hidden="true" />
+          <span className="w-7 h-7 rounded-lg bg-[#0d0d16] border border-white/[0.09] text-emerald-400/90 flex items-center justify-center shrink-0">
             <Activity className="w-3.5 h-3.5" />
           </span>
           <div className="min-w-0">
@@ -108,7 +109,7 @@ export const RawxLiveActivityWidget: React.FC<RawxLiveActivityWidgetProps> = ({
             }
             title="Open Live RAWx Domain"
             aria-label="Open Live RAWx Domain"
-            className="w-8 h-8 rounded-lg bg-[#14141d] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 hover:text-zinc-100 flex items-center justify-center cursor-pointer transition-colors"
+            className="w-8 h-8 rounded-lg bg-[#0d0d16] hover:bg-white/[0.08] border border-white/[0.09] text-zinc-300 hover:text-zinc-100 flex items-center justify-center cursor-pointer transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5" />
           </button>
@@ -117,7 +118,7 @@ export const RawxLiveActivityWidget: React.FC<RawxLiveActivityWidgetProps> = ({
 
       {/* Filter Strip */}
       {!compact && (
-        <div className="px-4 py-2 border-b border-white/[0.06] bg-[#09090e] flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+        <div className="px-4 py-2 border-b border-white/[0.07] bg-[#08080e] flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">
           {EVENT_TYPE_OPTIONS.map((opt) => {
             const active = filterType === opt.id;
             return (
@@ -143,7 +144,7 @@ export const RawxLiveActivityWidget: React.FC<RawxLiveActivityWidgetProps> = ({
         {visibleEvents.map((evt) => (
           <div
             key={evt.id}
-            className="px-4 py-2.5 hover:bg-white/[0.03] flex flex-wrap sm:flex-nowrap items-start justify-between gap-2.5 transition-colors"
+            className="px-4 py-2.5 hh-row-interactive hover:bg-white/[0.03] flex flex-wrap sm:flex-nowrap items-start justify-between gap-2.5"
           >
             <div className="min-w-0 space-y-1 flex-1">
               <div className="flex flex-wrap items-center gap-2">
