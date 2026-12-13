@@ -26,6 +26,8 @@ import {
   syncCustomerToFirestore
 } from './lib/firebaseSync.js';
 import { bangladeshD2COrders } from './scripts/populate-bangladesh-orders.js';
+import { adminAuth } from './src/lib/firebase-admin.ts';
+import { commerceRouter } from './src/server/commerceRouter.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -77,7 +79,7 @@ app.use((req, res, next) => {
   if (origin && isCorsOriginAllowed(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-NexOS-Source, X-NexOS-Mirror');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-NexOS-Source, X-NexOS-Mirror, X-Tenant-Id');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Max-Age', '86400');
 
@@ -110,6 +112,9 @@ app.get(['/health', '/api/health', '/_health'], (req, res) => {
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+// CommerceOS Multi-Tenant Cloud SQL, Payment, Courier & Offline POS API v1
+app.use('/api/v1', commerceRouter);
 
 // Explicit endpoint for service worker requests to guarantee 200 OK and prevent 404 update errors
 app.get(['/sw.js', '/service-worker.js'], (req, res) => {
@@ -2521,9 +2526,9 @@ initFirebaseSync({
   broadcastSync
 });
 
-/* ── PIN & Google Authentication Verification ── */
-const OPERATOR_PIN = process.env.OPERATOR_PIN || '1981';
-const PRODUCTION_PIN = process.env.PRODUCTION_PIN || '2024';
+/* ── Cryptographic Google Auth Verification (PIN fallback disabled unless explicitly env-configured) ── */
+const OPERATOR_PIN = process.env.OPERATOR_PIN || '';
+const PRODUCTION_PIN = process.env.PRODUCTION_PIN || '';
 
 const OPERATOR_WHITELIST = [
   'rakib.himon@gmail.com',
@@ -2535,62 +2540,73 @@ const OPERATOR_WHITELIST = [
 ];
 
 app.post('/api/auth/pin', (req, res) => {
-  const pinValue = req.body?.pin || req.body?.code || req.body?.operatorPin || req.body?.password || req.query?.pin || '';
+  if (!OPERATOR_PIN && !PRODUCTION_PIN) {
+    return res.status(403).json({ ok: false, error: 'PIN login is disabled; sign in with Google Auth.' });
+  }
+  const pinValue = req.body?.pin || req.body?.code || req.body?.operatorPin || req.body?.password || '';
   if (!pinValue) {
     return res.status(400).json({ ok: false, error: 'PIN is required' });
   }
   const cleanPin = String(pinValue).trim();
-  if (cleanPin === '1981' || cleanPin === OPERATOR_PIN) {
+  if (OPERATOR_PIN && cleanPin === OPERATOR_PIN) {
     const custCount = getCustomersList().length;
     return res.json({
       ok: true,
       role: 'expert',
       name: 'Nexus Operator',
       email: 'operator@handsandhead.com',
-      token: 'session_nexus_operator_' + Date.now().toString(36),
       permissions: ['read', 'write', 'admin', 'export', 'pos', 'campaigns'],
       customersCount: custCount,
       databaseStatus: 'connected',
       message: `Nexus Operator OS Unlocked. ${custCount.toLocaleString()} customer profiles synced.`
     });
   }
-  if (cleanPin === PRODUCTION_PIN) {
+  if (PRODUCTION_PIN && cleanPin === PRODUCTION_PIN) {
     return res.json({
       ok: true,
       role: 'production',
       name: 'Production Lead',
-      token: 'session_prod_' + Date.now().toString(36),
       permissions: ['read', 'write_orders', 'inventory']
     });
   }
-  return res.status(401).json({ ok: false, error: 'Access Denied — Invalid 4-Digit Operator PIN' });
+  return res.status(401).json({ ok: false, error: 'Access Denied — Invalid Operator PIN' });
 });
 
 app.get('/api/auth/whitelist', (req, res) => {
   res.json({ ok: true, whitelist: OPERATOR_WHITELIST });
 });
 
-app.post('/api/auth/verify-google', (req, res) => {
-  const { email } = req.body || {};
-  if (!email) {
-    return res.status(400).json({ ok: false, error: 'Email is required' });
-  }
-  const cleanEmail = String(email).toLowerCase().trim();
-  const isWhitelisted = OPERATOR_WHITELIST.map(e => e.toLowerCase().trim()).includes(cleanEmail);
-  if (!isWhitelisted) {
-    return res.status(403).json({
-      ok: false,
-      error: `Access Denied: ${cleanEmail} is not on the authorized operator whitelist.`
+app.post('/api/auth/verify-google', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    const rawToken =
+      (authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '') ||
+      String(req.body?.idToken || '').trim();
+
+    if (!rawToken) {
+      return res.status(401).json({ ok: false, error: 'Firebase ID token is required' });
+    }
+
+    const decoded = await adminAuth.verifyIdToken(rawToken);
+    const cleanEmail = String(decoded.email || '').toLowerCase().trim();
+    if (!cleanEmail || !decoded.email_verified) {
+      return res.status(403).json({ ok: false, error: 'Verified Google email is required' });
+    }
+
+    const isWhitelisted = OPERATOR_WHITELIST.map(e => e.toLowerCase().trim()).includes(cleanEmail);
+    return res.json({
+      ok: true,
+      uid: decoded.uid,
+      role: isWhitelisted ? 'admin' : 'merchant',
+      name: decoded.name || cleanEmail.split('@')[0],
+      email: cleanEmail,
+      permissions: isWhitelisted
+        ? ['read', 'write', 'admin', 'export', 'pos', 'campaigns']
+        : ['read', 'write', 'pos'],
     });
+  } catch (err) {
+    return res.status(401).json({ ok: false, error: 'Invalid or expired Firebase ID token' });
   }
-  res.json({
-    ok: true,
-    role: 'admin',
-    name: cleanEmail.split('@')[0],
-    email: cleanEmail,
-    token: 'session_google_' + Date.now().toString(36),
-    permissions: ['read', 'write', 'admin', 'export', 'pos', 'campaigns']
-  });
 });
 
 /* ── 1. PRODUCTS REST API (Enterprise Pagination & Cursor Support) ── */

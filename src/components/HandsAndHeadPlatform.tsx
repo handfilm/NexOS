@@ -32,6 +32,7 @@ import { ShopifyBridgeDrawer } from './saas/ShopifyBridgeDrawer';
 import { SuppliersScaleView } from './suppliers/SuppliersScaleView';
 import { EyeOfAiStudio } from './vision/EyeOfAiStudio';
 import { QuickAddEntityKind, UniversalQuickAddModal } from './cms/UniversalQuickAddModal';
+import { RetailPosTerminalPanel } from './pos/RetailPosTerminalPanel';
 
 interface HandsAndHeadPlatformProps {
   onSwitchToClassic?: () => void;
@@ -114,6 +115,8 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
         return <AnalyticsPanel />;
       case 'Online Store':
         return <OnlineStoreHub />;
+      case 'POS':
+        return <RetailPosTerminalPanel />;
       case 'Agentic':
         return <AgenticSwarmDeck variant="panel" />;
       case 'SaaS Sales':

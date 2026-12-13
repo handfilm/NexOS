@@ -72,6 +72,37 @@ service cloud.firestore {
       return isOwner() || hasActiveTeamRole(['owner', 'admin', 'editor']);
     }
 
+    function tenantRoleExists(tenantId) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/tenants/$(tenantId)/team_roles/$(normalizedEmailKey()));
+    }
+
+    function tenantRoleDoc(tenantId) {
+      return get(/databases/$(database)/documents/tenants/$(tenantId)/team_roles/$(normalizedEmailKey())).data;
+    }
+
+    function hasActiveTenantRole(tenantId, allowedRoles) {
+      return tenantRoleExists(tenantId) &&
+        tenantRoleDoc(tenantId).active == true &&
+        tenantRoleDoc(tenantId).role in allowedRoles;
+    }
+
+    function canViewTenant(tenantId) {
+      return isOwner() || hasActiveTenantRole(tenantId, ['owner', 'admin', 'editor', 'fulfillment', 'viewer']);
+    }
+
+    function canAdminTenant(tenantId) {
+      return isOwner() || hasActiveTenantRole(tenantId, ['owner', 'admin']);
+    }
+
+    function canEditTenantCommerce(tenantId) {
+      return isOwner() || hasActiveTenantRole(tenantId, ['owner', 'admin', 'fulfillment']);
+    }
+
+    function canEditTenantEditorial(tenantId) {
+      return isOwner() || hasActiveTenantRole(tenantId, ['owner', 'admin', 'editor']);
+    }
+
     function isValidEnvelope(data) {
       return data.keys().hasAll(['id', 'updatedAt']) &&
         data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
@@ -471,6 +502,128 @@ service cloud.firestore {
 
     match /rateLimits/{callerId} {
       allow read, write: if false;
+    }
+
+    // ── Public Custom Domain Storefront Routing (Zero PII, lookup by exact ID only) ──
+    match /custom_domains/{domainId} {
+      allow get: if isValidId(domainId);
+      allow list: if false;
+      allow create, update: if isValidId(domainId) && canAdmin() &&
+        incoming().keys().hasAll(['tenantId', 'domain', 'updatedAt']) &&
+        incoming().tenantId is string && incoming().tenantId.size() <= 128 &&
+        incoming().domain is string && incoming().domain.size() <= 200;
+      allow delete: if false;
+    }
+
+    // ── Multi-Tenant Isolated CMS & Theme Namespaces (/tenants/{tenantId}/...) ──
+    match /tenants/{tenantId} {
+      allow get: if isValidId(tenantId) && canViewTenant(tenantId);
+      allow list: if isOwner();
+      allow create: if isValidId(tenantId) && isVerifiedUser() &&
+        incoming().keys().hasAll(['id', 'name', 'ownerUid', 'updatedAt']) &&
+        incoming().ownerUid == request.auth.uid;
+      allow update: if isValidId(tenantId) && canAdminTenant(tenantId);
+      allow delete: if false;
+
+      match /team_roles/{roleId} {
+        allow get: if isValidId(tenantId) && isValidId(roleId) && (canAdminTenant(tenantId) || (isVerifiedUser() && roleId == normalizedEmailKey()));
+        allow list: if isValidId(tenantId) && canAdminTenant(tenantId);
+        allow create, update: if isValidId(tenantId) && isValidId(roleId) && canAdminTenant(tenantId) && isValidTeamRole(incoming());
+        allow delete: if isOwner();
+      }
+
+      match /store_themes/{themeId} {
+        allow get: if isValidId(tenantId) && isValidId(themeId) && canViewTenant(tenantId);
+        allow list: if isValidId(tenantId) && canViewTenant(tenantId);
+        allow create, update: if isValidId(tenantId) && isValidId(themeId) && canEditTenantEditorial(tenantId) && isValidStoreTheme(incoming());
+        allow delete: if false;
+
+        match /revisions/{revId} {
+          allow get, list: if isValidId(tenantId) && isValidId(themeId) && canViewTenant(tenantId);
+          allow create: if isValidId(tenantId) && isValidId(themeId) && isValidId(revId) && canEditTenantEditorial(tenantId) && isValidRevision(incoming());
+          allow update, delete: if false;
+        }
+      }
+
+      match /cms_pages/{pageId} {
+        allow get, list: if isValidId(tenantId) && canViewTenant(tenantId);
+        allow create, update: if isValidId(tenantId) && isValidId(pageId) && canEditTenantEditorial(tenantId) && isValidCmsPageOrPost(incoming());
+        allow delete: if false;
+
+        match /revisions/{revId} {
+          allow get, list: if isValidId(tenantId) && canViewTenant(tenantId);
+          allow create: if isValidId(tenantId) && isValidId(revId) && canEditTenantEditorial(tenantId) && isValidRevision(incoming());
+          allow update, delete: if false;
+        }
+      }
+
+      match /cms_posts/{postId} {
+        allow get, list: if isValidId(tenantId) && canViewTenant(tenantId);
+        allow create, update: if isValidId(tenantId) && isValidId(postId) && canEditTenantEditorial(tenantId) && isValidCmsPageOrPost(incoming());
+        allow delete: if false;
+
+        match /revisions/{revId} {
+          allow get, list: if isValidId(tenantId) && canViewTenant(tenantId);
+          allow create: if isValidId(tenantId) && isValidId(revId) && canEditTenantEditorial(tenantId) && isValidRevision(incoming());
+          allow update, delete: if false;
+        }
+      }
+
+      match /cms_media/{mediaId} {
+        allow get, list: if isValidId(tenantId) && canViewTenant(tenantId);
+        allow create, update: if isValidId(tenantId) && isValidId(mediaId) && canEditTenantEditorial(tenantId) && isValidCmsMedia(incoming());
+        allow delete: if false;
+
+        match /revisions/{revId} {
+          allow get, list: if isValidId(tenantId) && canViewTenant(tenantId);
+          allow create: if isValidId(tenantId) && isValidId(revId) && canEditTenantEditorial(tenantId) && isValidRevision(incoming());
+          allow update, delete: if false;
+        }
+      }
+
+      match /cms_menus/{menuId} {
+        allow get, list: if isValidId(tenantId) && canViewTenant(tenantId);
+        allow create, update: if isValidId(tenantId) && isValidId(menuId) && canEditTenantEditorial(tenantId) && isValidCmsMenu(incoming());
+        allow delete: if false;
+
+        match /revisions/{revId} {
+          allow get, list: if isValidId(tenantId) && canViewTenant(tenantId);
+          allow create: if isValidId(tenantId) && isValidId(revId) && canEditTenantEditorial(tenantId) && isValidRevision(incoming());
+          allow update, delete: if false;
+        }
+      }
+
+      match /cms_metaobjects/{metaId} {
+        allow get, list: if isValidId(tenantId) && canViewTenant(tenantId);
+        allow create, update: if isValidId(tenantId) && isValidId(metaId) && canEditTenantEditorial(tenantId) && isValidCmsMetaobject(incoming());
+        allow delete: if false;
+
+        match /revisions/{revId} {
+          allow get, list: if isValidId(tenantId) && canViewTenant(tenantId);
+          allow create: if isValidId(tenantId) && isValidId(revId) && canEditTenantEditorial(tenantId) && isValidRevision(incoming());
+          allow update, delete: if false;
+        }
+      }
+
+      match /collections/{collectionId} {
+        allow get, list: if isValidId(tenantId) && canViewTenant(tenantId);
+        allow create, update: if isValidId(tenantId) && isValidId(collectionId) && canEditTenantCommerce(tenantId) && isValidCollection(incoming());
+        allow delete: if false;
+
+        match /revisions/{revId} {
+          allow get, list: if isValidId(tenantId) && canViewTenant(tenantId);
+          allow create: if isValidId(tenantId) && isValidId(revId) && canEditTenantCommerce(tenantId) && isValidRevision(incoming());
+          allow update, delete: if false;
+        }
+      }
+
+      match /live_activity/{activityId} {
+        allow get, list: if isValidId(tenantId) && canViewTenant(tenantId);
+        allow create: if isValidId(tenantId) && isValidId(activityId) && canViewTenant(tenantId) &&
+          incoming().keys().hasAll(['id', 'timestamp']) &&
+          incoming().id is string && incoming().timestamp is string;
+        allow update, delete: if false;
+      }
     }
   }
 }

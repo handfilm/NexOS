@@ -547,6 +547,7 @@ const NAV_BN: Record<PrimaryNavId, string> = {
   Markets: 'মার্কেট',
   Analytics: 'অ্যানালিটিক্স',
   'Online Store': 'অনলাইন স্টোর',
+  POS: 'POS ও কুরিয়ার',
   Agentic: 'এজেন্টিক',
   'SaaS Sales': 'SaaS প্রাইসিং',
   Settings: 'সেটিংস',

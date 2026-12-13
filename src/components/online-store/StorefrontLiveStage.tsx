@@ -14,6 +14,11 @@ import {
   X,
 } from 'lucide-react';
 import { MEDIA_POOL } from '../../data/mockStoreData';
+import {
+  createAcidCheckoutSession,
+  isFirebaseUserSignedIn,
+  syncCatalogToSql,
+} from '../../engine/commerceApiClient';
 import { useCmsGateway } from '../../engine/cmsSyncGateway';
 import { createVaultOrder, useRealDataVault } from '../../engine/realDataVault';
 import { playOrderDopamineRing } from '../../services/dopamineAudio';
@@ -95,7 +100,7 @@ export const StorefrontLiveStage: React.FC<StorefrontLiveStageProps> = ({
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('Banani, Dhaka');
-  const [paymentMethod, setPaymentMethod] = useState<'COD' | 'Nagad'>('COD');
+  const [paymentMethod, setPaymentMethod] = useState<'COD' | 'Nagad' | 'bKash' | 'SSLCommerz' | 'Stripe'>('COD');
   const [placedOrderNumber, setPlacedOrderNumber] = useState<string | null>(null);
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterJoined, setNewsletterJoined] = useState(false);
@@ -218,6 +223,21 @@ export const StorefrontLiveStage: React.FC<StorefrontLiveStageProps> = ({
     e.preventDefault();
     if (cart.length === 0) return;
     const leadItem = cart[0];
+    const methodMap: Record<typeof paymentMethod, string> = {
+      COD: 'Cash on Delivery (COD)',
+      Nagad: 'Nagad Digital',
+      bKash: 'bKash Tokenized',
+      SSLCommerz: 'SSLCommerz',
+      Stripe: 'Stripe Card',
+    };
+    const apiMethodMap: Record<typeof paymentMethod, 'cod' | 'nagad' | 'bkash' | 'sslcommerz' | 'stripe'> = {
+      COD: 'cod',
+      Nagad: 'nagad',
+      bKash: 'bkash',
+      SSLCommerz: 'sslcommerz',
+      Stripe: 'stripe',
+    };
+
     const order = createVaultOrder({
       customerName: customerName.trim() || (bn ? 'অনলাইন ক্রেতা' : 'Online Buyer'),
       customerPhone: customerPhone.trim() || null,
@@ -229,10 +249,50 @@ export const StorefrontLiveStage: React.FC<StorefrontLiveStageProps> = ({
       branchId: 'BD_D2C',
       channel: 'Online Storefront',
       destination: customerAddress.trim() || 'Dhaka',
-      paymentMethod: paymentMethod === 'Nagad' ? 'Nagad Digital' : 'Cash on Delivery (COD)',
-      status: paymentMethod === 'Nagad' ? 'Paid' : 'Pending',
+      paymentMethod: methodMap[paymentMethod],
+      status: paymentMethod === 'COD' ? 'Pending' : 'Paid',
       notes: appliedPromoCode ? `Promo: ${appliedPromoCode}` : null,
     });
+
+    if (isFirebaseUserSignedIn()) {
+      const cartSnapshot = [...cart];
+      const apiProvider = apiMethodMap[paymentMethod];
+      void (async () => {
+        try {
+          await syncCatalogToSql(
+            'hh-flagship',
+            cartSnapshot.map((c) => ({
+              sku: c.sku,
+              title: c.title,
+              priceBdt: c.priceBdt,
+              stock: Math.max(c.qty + 10, 25),
+              branchId: 'BD_D2C',
+            }))
+          );
+          await createAcidCheckoutSession('hh-flagship', {
+            idempotencyKey: `sf-${order.orderNumber}-${Date.now().toString(36)}`,
+            channel: 'storefront',
+            branchCode: 'BD_D2C',
+            currency: 'BDT',
+            customerName: customerName.trim() || 'Online Buyer',
+            customerPhone: customerPhone.trim() || undefined,
+            customerAddress: customerAddress.trim() || 'Dhaka',
+            paymentMethod: apiProvider,
+            discountMinor: discountBdt,
+            shippingMinor: deliveryFeeBdt,
+            lineItems: cartSnapshot.map((c) => ({
+              sku: c.sku,
+              title: c.title,
+              qty: c.qty,
+              unitPriceMinor: c.priceBdt,
+            })),
+          });
+        } catch {
+          // Local vault order already recorded
+        }
+      })();
+    }
+
     if (state.soundAlertEnabled) {
       playOrderDopamineRing('order');
     }
@@ -1036,29 +1096,29 @@ export const StorefrontLiveStage: React.FC<StorefrontLiveStageProps> = ({
                   </div>
 
                   {/* Payment Choice */}
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('COD')}
-                      className={`h-9 rounded-lg border font-medium cursor-pointer ${
-                        paymentMethod === 'COD'
-                          ? 'bg-zinc-100 text-[#06060b] border-zinc-100'
-                          : 'bg-[#0d0d16] text-zinc-300 border-white/[0.1]'
-                      }`}
-                    >
-                      {bn ? 'ক্যাশ অন ডেলিভারি (COD)' : 'Cash on Delivery'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('Nagad')}
-                      className={`h-9 rounded-lg border font-medium cursor-pointer ${
-                        paymentMethod === 'Nagad'
-                          ? 'bg-zinc-100 text-[#06060b] border-zinc-100'
-                          : 'bg-[#0d0d16] text-zinc-300 border-white/[0.1]'
-                      }`}
-                    >
-                      {bn ? 'নগদ (Nagad)' : 'Nagad Pay'}
-                    </button>
+                  <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                    {(
+                      [
+                        ['COD', bn ? 'COD' : 'COD'],
+                        ['bKash', 'bKash'],
+                        ['Nagad', bn ? 'নগদ' : 'Nagad'],
+                        ['SSLCommerz', 'SSLCommerz'],
+                        ['Stripe', 'Stripe Card'],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setPaymentMethod(id)}
+                        className={`h-8 rounded-lg border font-medium cursor-pointer ${
+                          paymentMethod === id
+                            ? 'bg-zinc-100 text-[#06060b] border-zinc-100'
+                            : 'bg-[#0d0d16] text-zinc-300 border-white/[0.1]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
                   </div>
 
                   <div className="p-3 rounded-lg bg-[#06060b] border border-white/[0.08] space-y-1.5 text-xs font-mono">

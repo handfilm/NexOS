@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Search,
   Square,
+  Truck,
   Upload,
   X,
 } from 'lucide-react';
@@ -858,6 +859,21 @@ export const OrdersScaleView: React.FC = () => {
                   <span>Packing List</span>
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveOrder(null);
+                  dispatch({ type: 'SET_NAV', payload: { nav: 'POS' } });
+                }}
+                className="w-full h-9 px-3 rounded bg-[#0d0d16] hover:bg-[#141422] border border-[#facc15]/40 text-[#facc15] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Truck className="w-3.5 h-3.5" />
+                <span>
+                  {bn
+                    ? 'Steadfast / Pathao / RedX / DHL / FedEx বুকিং'
+                    : 'Book Courier (Steadfast / Pathao / RedX / DHL / FedEx)'}
+                </span>
+              </button>
               <div className="grid grid-cols-2 gap-2 pt-2">
                 <button
                   type="button"

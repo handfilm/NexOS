@@ -382,6 +382,18 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "name", "status", "headerGroup", "footerGroup", "themeSettings", "templates"]
+    },
+    "CustomDomain": {
+      "title": "CustomDomain",
+      "description": "Public host-to-tenant routing record with zero PII",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "domain": { "type": "string", "maxLength": 200 },
+        "slug": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["tenantId", "domain", "updatedAt"]
     }
   },
   "firestore": {
@@ -413,6 +425,17 @@
     "/team_roles/{roleId}": { "schema": "TeamRole", "description": "RBAC team member role permissions" },
     "/auditLogs/{logId}": { "schema": "AuditLog", "description": "Append-only CMS mutation audit trail" },
     "/users/{uid}": { "schema": "UserProfile", "description": "Merchant auth profile and active store selection" },
-    "/stores/{storeId}": { "schema": "SaaSStoreTenant", "description": "Multi-tenant merchant store workspace" }
+    "/stores/{storeId}": { "schema": "SaaSStoreTenant", "description": "Multi-tenant merchant store workspace" },
+    "/custom_domains/{domainId}": { "schema": "CustomDomain", "description": "Public storefront domain routing map" },
+    "/tenants/{tenantId}": { "schema": "SaaSStoreTenant", "description": "Multi-tenant isolated CMS namespace" },
+    "/tenants/{tenantId}/team_roles/{roleId}": { "schema": "TeamRole", "description": "Tenant-scoped RBAC roles" },
+    "/tenants/{tenantId}/store_themes/{themeId}": { "schema": "StoreTheme", "description": "Tenant-scoped live & draft storefront themes" },
+    "/tenants/{tenantId}/store_themes/{themeId}/revisions/{revId}": { "schema": "CmsRevision", "description": "Tenant theme immutable revisions" },
+    "/tenants/{tenantId}/cms_pages/{pageId}": { "schema": "CmsPage", "description": "Tenant-scoped storefront pages" },
+    "/tenants/{tenantId}/cms_posts/{postId}": { "schema": "CmsPost", "description": "Tenant-scoped editorial posts" },
+    "/tenants/{tenantId}/cms_media/{mediaId}": { "schema": "CmsMedia", "description": "Tenant-scoped media assets" },
+    "/tenants/{tenantId}/cms_menus/{menuId}": { "schema": "CmsMenu", "description": "Tenant-scoped navigation menus" },
+    "/tenants/{tenantId}/cms_metaobjects/{metaId}": { "schema": "CmsMetaobject", "description": "Tenant-scoped metaobjects" },
+    "/tenants/{tenantId}/collections/{collectionId}": { "schema": "Collection", "description": "Tenant-scoped collections" }
   }
 }

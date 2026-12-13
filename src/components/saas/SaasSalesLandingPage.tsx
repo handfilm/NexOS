@@ -20,6 +20,7 @@ import { useRealDataVault } from '../../engine/realDataVault';
 import { playOrderDopamineRing } from '../../services/dopamineAudio';
 import { useBuilderStore } from '../../store/builderStore';
 import { SaaSPlanId } from '../../types/platform';
+import { CommerceOsControlHub } from './CommerceOsControlHub';
 
 interface WebhookSimEvent {
   id: string;
@@ -268,6 +269,9 @@ export const SaasSalesLandingPage: React.FC = () => {
           </button>
         </div>
       </header>
+
+      {/* Live Multi-Tenant Commercial Hub (4 Licensing Modes, Gateways, Ledger, Marketplace) */}
+      <CommerceOsControlHub />
 
       {/* Hero Sales Pitch + Live Webhook & Revenue Simulator */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">

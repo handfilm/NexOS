@@ -42,6 +42,7 @@ export type PrimaryNavId =
   | 'Markets'
   | 'Analytics'
   | 'Online Store'
+  | 'POS'
   | 'Agentic'
   | 'SaaS Sales'
   | 'Settings';

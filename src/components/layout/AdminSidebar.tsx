@@ -45,6 +45,7 @@ const PRIMARY_ITEMS: { id: PrimaryNavId; icon: React.ReactNode }[] = [
   { id: 'Markets', icon: <Globe className="w-4 h-4" /> },
   { id: 'Analytics', icon: <BarChart3 className="w-4 h-4" /> },
   { id: 'Online Store', icon: <Store className="w-4 h-4" /> },
+  { id: 'POS', icon: <CreditCard className="w-4 h-4" /> },
   { id: 'Agentic', icon: <Cpu className="w-4 h-4" /> },
   { id: 'SaaS Sales', icon: <Webhook className="w-4 h-4" /> },
 ];
