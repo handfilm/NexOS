@@ -28,6 +28,7 @@ import {
 import { bangladeshD2COrders } from './scripts/populate-bangladesh-orders.js';
 import { adminAuth } from './src/lib/firebase-admin.ts';
 import { commerceRouter } from './src/server/commerceRouter.ts';
+import { hybridSwarmRouter } from './src/server/hybridSwarmRouter.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -115,6 +116,9 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // CommerceOS Multi-Tenant Cloud SQL, Payment, Courier & Offline POS API v1
 app.use('/api/v1', commerceRouter);
+
+// Hybrid Real-Time Agentic Swarm SSE Stream & Multi-Turn Tool Orchestrator
+app.use('/api/gemini/swarm', hybridSwarmRouter);
 
 // Explicit endpoint for service worker requests to guarantee 200 OK and prevent 404 update errors
 app.get(['/sw.js', '/service-worker.js'], (req, res) => {

@@ -50,6 +50,7 @@ import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
 import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
 import { HoverDetailCardButton } from '../ui/HoverDetailCardButton';
 import { LiveLoopVideoLayer } from '../ui/LiveLoopVideoLayer';
+import { SwarmLiveStreamPanel } from './SwarmLiveStreamPanel';
 
 type ContextScopeId = 'customers' | 'suppliers' | 'orders' | 'rawx' | 'vision';
 
@@ -87,7 +88,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
   showClassicOverview = false,
   onSwitchToClassic,
 }) => {
-  const { state, dispatch, executeSwarmDirective, activePlan, resolveMedia } =
+  const { state, dispatch, executeSwarmDirective, escalateToGemini, activePlan, resolveMedia } =
     useBuilderStore();
   const scale = useRealDataVault();
   const locale = state.locale;
@@ -99,6 +100,8 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
   const [listening, setListening] = useState(false);
   const [attachedScopes, setAttachedScopes] = useState<ContextScopeId[]>([]);
   const [attachedImageName, setAttachedImageName] = useState<string | null>(null);
+  const [attachedImageDataUrl, setAttachedImageDataUrl] = useState<string | null>(null);
+  const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
   const [scaleQueryResult, setScaleQueryResult] = useState<VaultQueryIntentResult | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importEntity, setImportEntity] = useState<BulkImportEntity>('customers');
@@ -107,7 +110,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
   const [catalogueTab, setCatalogueTab] = useState<CatalogueHudTab>('wings');
 
   const imageInputRef = useRef<HTMLInputElement | null>(null);
-  const isLocal = state.swarm.brainMode === 'local';
+  const brainMode = state.swarm.brainMode;
   const homeSections = state.templates.Home || [];
 
   const contextScopes = useMemo(
@@ -154,7 +157,8 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
 
   const runPromptOrScaleQuery = (rawPrompt: string, directive: SwarmDirectiveId = 'custom') => {
     const trimmed = rawPrompt.trim();
-    if (directive === 'custom' && trimmed) {
+    const hasVision = Boolean(attachedImageDataUrl);
+    if (directive === 'custom' && trimmed && !hasVision && brainMode !== 'cloud') {
       const qr = queryVaultBrain(trimmed);
       if (qr.matched) {
         setScaleQueryResult(qr);
@@ -167,17 +171,23 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
       }
     }
     setScaleQueryResult(null);
-    executeSwarmDirective(directive, trimmed);
+    executeSwarmDirective(directive, trimmed, {
+      imageDataUrl: attachedImageDataUrl || undefined,
+      voiceTranscript: voiceTranscript || undefined,
+    });
   };
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
     const prompt = state.swarm.customPrompt.trim();
-    if (!prompt && attachedScopes.length === 0) {
+    if (!prompt && attachedScopes.length === 0 && !attachedImageDataUrl) {
       runPromptOrScaleQuery('Generate Storefront Sections', 'full_storefront_build');
       return;
     }
-    runPromptOrScaleQuery(prompt || 'Audit & Fix Schema', 'custom');
+    runPromptOrScaleQuery(
+      prompt || (attachedImageDataUrl ? 'Inspect attached specimen image, create SKU & storefront section' : 'Audit & Fix Schema'),
+      'custom'
+    );
   };
 
   const handleVoiceDictation = () => {
@@ -215,6 +225,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
       rec.onresult = (ev) => {
         const text = ev.results?.[0]?.[0]?.transcript || '';
         if (text) {
+          setVoiceTranscript(text);
           const next = state.swarm.customPrompt ? `${state.swarm.customPrompt} ${text}` : text;
           dispatch({ type: 'SET_SWARM_PROMPT', payload: next });
         }
@@ -235,6 +246,12 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     setAttachedImageName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : null;
+      setAttachedImageDataUrl(dataUrl);
+    };
+    reader.readAsDataURL(file);
     if (!attachedScopes.includes('vision')) {
       setAttachedScopes((prev) => [...prev, 'vision']);
     }
@@ -478,11 +495,34 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
               {attachedImageName && (
                 <button
                   type="button"
-                  onClick={() => setAttachedImageName(null)}
+                  onClick={() => {
+                    setAttachedImageName(null);
+                    setAttachedImageDataUrl(null);
+                  }}
                   className="px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/[0.10] text-[11px] font-mono text-amber-200/90 inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Eye className="w-3 h-3" />
+                  {attachedImageDataUrl ? (
+                    <img
+                      src={attachedImageDataUrl}
+                      alt={attachedImageName}
+                      className="w-4 h-4 rounded object-cover"
+                    />
+                  ) : (
+                    <Eye className="w-3 h-3" />
+                  )}
                   <span className="max-w-[140px] truncate">{attachedImageName}</span>
+                  <X className="w-3 h-3 text-zinc-400" />
+                </button>
+              )}
+
+              {voiceTranscript && (
+                <button
+                  type="button"
+                  onClick={() => setVoiceTranscript(null)}
+                  className="px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/[0.10] text-[11px] font-mono text-rose-300 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Mic className="w-3 h-3" />
+                  <span className="max-w-[140px] truncate">{voiceTranscript}</span>
                   <X className="w-3 h-3 text-zinc-400" />
                 </button>
               )}
@@ -747,9 +787,26 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
               </HoverDetailCardButton>
             </div>
 
-            {/* Right: Brain Toggle + Execute Button */}
+            {/* Right: 3-Way Brain Toggle (Hybrid / Local / Gemini) + Execute Button */}
             <div className="flex items-center gap-1.5 shrink-0">
               <div className="inline-flex p-0.5 rounded-lg bg-[#07070a] border border-white/[0.08]">
+                <HoverDetailCardButton
+                  onClick={() => dispatch({ type: 'SET_SWARM_BRAIN_MODE', payload: 'hybrid' })}
+                  title={bn ? 'হাইব্রিড অটো (লোকাল + জেমিনি)' : 'Hybrid Auto (Local + Gemini)'}
+                  subtitle={
+                    bn
+                      ? 'সাধারণ খোঁজ <15ms-এ লোকাল ভল্টে এবং জটিল/মাল্টি-টুল কমান্ড জেমিনি স্ট্রিমে চলে'
+                      : 'Instant <15ms Vault lookups + live Gemini tool-calling for mutations & vision'
+                  }
+                  kicker="Execution Engine"
+                  meta="Auto"
+                  side="top"
+                  align="right"
+                  active={brainMode === 'hybrid'}
+                  className="w-7 h-7"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                </HoverDetailCardButton>
                 <HoverDetailCardButton
                   onClick={() => dispatch({ type: 'SET_SWARM_BRAIN_MODE', payload: 'local' })}
                   title="Local Brain (Zero-API)"
@@ -758,7 +815,7 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
                   meta={`${state.swarm.lastExecutionMs}ms`}
                   side="top"
                   align="right"
-                  active={isLocal}
+                  active={brainMode === 'local'}
                   className="w-7 h-7"
                 >
                   <Brain className="w-3.5 h-3.5" />
@@ -766,12 +823,12 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
                 <HoverDetailCardButton
                   onClick={() => dispatch({ type: 'SET_SWARM_BRAIN_MODE', payload: 'cloud' })}
                   title="Cloud Gemini Swarm"
-                  subtitle="Multi-step schema synthesis and multimodal analysis"
+                  subtitle="Direct Gemini SSE tool-calling and multimodal analysis"
                   kicker="Execution Engine"
                   meta="Cloud"
                   side="top"
                   align="right"
-                  active={!isLocal}
+                  active={brainMode === 'cloud'}
                   className="w-7 h-7"
                 >
                   <Cloud className="w-3.5 h-3.5" />
@@ -797,6 +854,9 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
           </div>
         </form>
 
+        {/* Live Hybrid Swarm Stream, Tool Trace & Field Diff Panel */}
+        <SwarmLiveStreamPanel />
+
         {/* Scale Query Result Box (if active) */}
         {scaleQueryResult && scaleQueryResult.matched && (
           <div className="rounded-xl hh-card-box p-4 space-y-3">
@@ -809,13 +869,28 @@ export const AiFirstHomeStage: React.FC<AiFirstHomeStageProps> = ({
                   {scaleQueryResult.latencyMs}ms · {scaleQueryResult.summaryTokens.join(' · ')}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const currentPrompt = state.swarm.customPrompt.trim() || scaleQueryResult.titleEn;
+                    setScaleQueryResult(null);
+                    escalateToGemini(currentPrompt, {
+                      imageDataUrl: attachedImageDataUrl || undefined,
+                      voiceTranscript: voiceTranscript || undefined,
+                    });
+                  }}
+                  className="h-7 px-3 rounded-lg bg-[#e11d48] hover:bg-[#be123c] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>{bn ? 'জেমিনিতে পাঠান' : 'Escalate to Gemini'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() =>
                     dispatch({ type: 'SET_NAV', payload: { nav: scaleQueryResult.targetNav } })
                   }
-                  className="h-7 px-3 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                  className="h-7 px-3 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <span>Open {scaleQueryResult.targetNav}</span>
                   <ArrowRight className="w-3 h-3" />

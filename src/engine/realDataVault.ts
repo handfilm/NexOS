@@ -1611,6 +1611,16 @@ export function createSupplierRfq(input: {
   return rec;
 }
 
+export function removeVaultRfq(rfqId: string): boolean {
+  ensureVaultBooted();
+  const prevLen = mem.rfqs.length;
+  mem.rfqs = mem.rfqs.filter((r) => r.id !== rfqId);
+  if (mem.rfqs.length === prevLen) return false;
+  void idbPut('rfqs', mem.rfqs);
+  notifyListeners();
+  return true;
+}
+
 export function getCustomerOrders(customerId: string): ScaleOrder[] {
   ensureVaultBooted();
   const cust = mem.customers.find((c) => c.id === customerId);

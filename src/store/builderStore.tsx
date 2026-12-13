@@ -106,10 +106,22 @@ import {
 } from '../engine/proSync';
 import { emitRawxActivity } from '../engine/rawxActivityBus';
 import {
+  applyServerCourierDiffToVault,
+  buildCompactVaultContext,
+  consumeSseResponse,
+  createPreRunSnapshot,
+  detectPromptLanguage,
+  executeWorkspaceToolCall,
+  isSingleIntentFastLookup,
+  mapToolNameToSwarmAgent,
+  revertSwarmVaultEntities,
+  WorkspaceToolExecutionResult,
+} from '../engine/hybridSwarmEngine';
+import { queryVaultBrain } from '../engine/realDataVault';
+import {
   SWARM_DIRECTIVE_PRESETS,
   auditTemplateQa,
   autoFixTemplateQa,
-  buildSwarmPipelinePlan,
   executeAgentStepOnSections,
 } from '../engine/swarmEngine';
 import {
@@ -118,9 +130,13 @@ import {
   SwarmAgentId,
   SwarmBrainMode,
   SwarmConfigState,
+  SwarmDiffEntry,
   SwarmDirectiveId,
   SwarmExecutionState,
   SwarmPipelineStep,
+  SwarmRollbackSnapshot,
+  SwarmStreamRunState,
+  SwarmToolCallTrace,
   SwarmTraceEvent,
   SwarmWorkflowRecord,
 } from '../types/swarm';
@@ -131,7 +147,7 @@ const LEGACY_STORAGE_KEY = 'hh_nexus_builder_platform_v1';
 function createInitialSwarmState(initialSections: SectionInstance[]): SwarmExecutionState {
   return {
     running: false,
-    brainMode: 'local',
+    brainMode: 'hybrid',
     activeDirective: null,
     customPrompt: '',
     recentPrompts: [
@@ -168,6 +184,8 @@ function createInitialSwarmState(initialSections: SectionInstance[]): SwarmExecu
       packAuthor: 'HANDS & HEAD // RAKIB HIMON',
       packLicense: 'Commercial Builder Pack v3.0',
     },
+    streamRun: null,
+    rollbackSnapshots: [],
   };
 }
 
@@ -307,6 +325,30 @@ type Action =
   | { type: 'CLEAR_SWARM_LOG' }
   | { type: 'RESET_WORKSPACE_UI' }
   | { type: 'IMPORT_SWARM_WORKFLOWS'; payload: SwarmWorkflowRecord[] }
+  | { type: 'SWARM_SET_STREAM_RUN'; payload: SwarmStreamRunState | null }
+  | {
+      type: 'SWARM_PATCH_STREAM_RUN';
+      payload: {
+        runId: string;
+        patch?: Partial<SwarmStreamRunState>;
+        narrativeDelta?: string;
+        upsertToolCall?: SwarmToolCallTrace;
+        appendDiffs?: SwarmDiffEntry[];
+      };
+    }
+  | { type: 'SWARM_SAVE_ROLLBACK_SNAPSHOT'; payload: SwarmRollbackSnapshot }
+  | {
+      type: 'SWARM_APPLY_TOOL_EFFECTS';
+      payload: {
+        templatePatch?: WorkspaceToolExecutionResult['templatePatch'];
+        newMetaobject?: CmsMetaobjectRecord;
+        newDiscount?: DiscountRule;
+        newBuilderProduct?: AdminProduct;
+        orderStatusPatch?: WorkspaceToolExecutionResult['orderStatusPatch'];
+      };
+    }
+  | { type: 'SWARM_MARK_SNAPSHOT_REVERTED'; payload: { runId: string; restoredVaultCount: number } }
+  | { type: 'SWARM_COMMIT_STREAM_WORKFLOW'; payload: SwarmWorkflowRecord }
   // Multi-Tenant, Auth, Billing, Metaobjects & Pro Data Sync
   | { type: 'SET_AUTH_MODAL_OPEN'; payload: boolean }
   | { type: 'SIGN_IN_ACCOUNT'; payload: GoogleAccountProfile }
@@ -510,7 +552,12 @@ function getInitialState(): PlatformState {
         lastPublishedRawxAt: parsed.lastPublishedRawxAt || null,
         swarm: {
           ...createInitialSwarmState(hydratedTemplates.Home),
-          brainMode: parsed.brainMode === 'cloud' ? 'cloud' : 'local',
+          brainMode:
+            parsed.brainMode === 'local'
+              ? 'local'
+              : parsed.brainMode === 'cloud'
+                ? 'cloud'
+                : 'hybrid',
           workflowHistory: Array.isArray(parsed.swarmWorkflows) ? parsed.swarmWorkflows : [],
           config: parsed.swarmConfig
             ? { ...createInitialSwarmState(hydratedTemplates.Home).config, ...parsed.swarmConfig }
@@ -1120,9 +1167,13 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
             ? state.locale === 'bn'
               ? 'Local Brain (অফলাইন <15ms) সক্রিয়'
               : 'Local Brain (<15ms offline) active'
-            : state.locale === 'bn'
-              ? 'Cloud Gemini মোড সক্রিয়'
-              : 'Cloud Gemini mode active',
+            : action.payload === 'hybrid'
+              ? state.locale === 'bn'
+                ? 'Hybrid Auto (Local + Gemini স্ট্রিম) সক্রিয়'
+                : 'Hybrid Auto (Local <15ms + Gemini Stream) active'
+              : state.locale === 'bn'
+                ? 'Cloud Gemini মোড সক্রিয়'
+                : 'Cloud Gemini mode active',
       };
 
     case 'SET_SWARM_CLOUD_ERROR':
@@ -1130,6 +1181,214 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
         ...state,
         swarm: { ...state.swarm, running: false, cloudError: action.payload },
       };
+
+    case 'SWARM_SET_STREAM_RUN': {
+      const sr = action.payload;
+      const isLive = Boolean(
+        sr && (sr.status === 'preflight' || sr.status === 'streaming' || sr.status === 'awaiting_tools')
+      );
+      return {
+        ...state,
+        swarm: {
+          ...state.swarm,
+          running: isLive,
+          cloudError: sr?.errorMessage || null,
+          streamRun: sr,
+        },
+      };
+    }
+
+    case 'SWARM_PATCH_STREAM_RUN': {
+      const cur = state.swarm.streamRun;
+      if (!cur || cur.runId !== action.payload.runId) return state;
+
+      let nextToolCalls = cur.toolCalls;
+      if (action.payload.upsertToolCall) {
+        const tc = action.payload.upsertToolCall;
+        const exists = nextToolCalls.some((item) => item.id === tc.id);
+        nextToolCalls = exists
+          ? nextToolCalls.map((item) => (item.id === tc.id ? { ...item, ...tc } : item))
+          : [...nextToolCalls, tc];
+      }
+
+      let nextDiffs = cur.diffs;
+      if (action.payload.appendDiffs && action.payload.appendDiffs.length > 0) {
+        const existingIds = new Set(nextDiffs.map((d) => d.id));
+        const fresh = action.payload.appendDiffs.filter((d) => !existingIds.has(d.id));
+        if (fresh.length > 0) nextDiffs = [...nextDiffs, ...fresh];
+      }
+
+      const nextRun: SwarmStreamRunState = {
+        ...cur,
+        ...(action.payload.patch || {}),
+        narrativeText: action.payload.narrativeDelta
+          ? `${cur.narrativeText}${action.payload.narrativeDelta}`
+          : (action.payload.patch?.narrativeText ?? cur.narrativeText),
+        toolCalls: nextToolCalls,
+        diffs: nextDiffs,
+      };
+
+      const stillRunning =
+        nextRun.status === 'preflight' ||
+        nextRun.status === 'streaming' ||
+        nextRun.status === 'awaiting_tools';
+
+      const nextAgentStatuses = { ...state.swarm.agentStatuses };
+      if (action.payload.patch?.activeAgent) {
+        nextAgentStatuses[action.payload.patch.activeAgent] = stillRunning ? 'Running' : 'Done';
+      }
+      if (action.payload.upsertToolCall) {
+        const tc = action.payload.upsertToolCall;
+        nextAgentStatuses[tc.agentId] =
+          tc.status === 'Running' ? 'Running' : tc.status === 'Applied' ? 'Patched' : 'Done';
+      }
+
+      return {
+        ...state,
+        swarm: {
+          ...state.swarm,
+          running: stillRunning,
+          cloudError: nextRun.errorMessage,
+          agentStatuses: nextAgentStatuses,
+          streamRun: nextRun,
+        },
+      };
+    }
+
+    case 'SWARM_SAVE_ROLLBACK_SNAPSHOT':
+      return {
+        ...state,
+        swarm: {
+          ...state.swarm,
+          rollbackSnapshots: [
+            action.payload,
+            ...(state.swarm.rollbackSnapshots || []).filter((s) => s.runId !== action.payload.runId),
+          ].slice(0, 10),
+        },
+      };
+
+    case 'SWARM_APPLY_TOOL_EFFECTS': {
+      const { templatePatch, newMetaobject, newDiscount, newBuilderProduct, orderStatusPatch } =
+        action.payload;
+      let nextState: PlatformState = state;
+      if (templatePatch) {
+        const nextTemplates = {
+          ...nextState.templates,
+          [templatePatch.templateKey]: templatePatch.nextSections,
+        };
+        const qa = auditTemplateQa(templatePatch.nextSections);
+        nextState = {
+          ...nextState,
+          ...pushTemplateHistory(nextState, nextTemplates),
+          selectedSectionId: templatePatch.selectedSectionId ?? nextState.selectedSectionId,
+          swarm: { ...nextState.swarm, lastQaReport: qa },
+        };
+      }
+      if (newMetaobject) {
+        nextState = {
+          ...nextState,
+          metaobjects: [
+            newMetaobject,
+            ...nextState.metaobjects.filter((m) => m.id !== newMetaobject.id),
+          ],
+        };
+      }
+      if (newDiscount) {
+        nextState = {
+          ...nextState,
+          discounts: [
+            newDiscount,
+            ...nextState.discounts.filter((d) => d.id !== newDiscount.id),
+          ],
+        };
+      }
+      if (newBuilderProduct) {
+        nextState = {
+          ...nextState,
+          products: [
+            newBuilderProduct,
+            ...nextState.products.filter((p) => p.id !== newBuilderProduct.id),
+          ],
+        };
+      }
+      if (orderStatusPatch) {
+        nextState = {
+          ...nextState,
+          orders: nextState.orders.map((o) =>
+            o.id === orderStatusPatch.id
+              ? { ...o, fulfillmentStatus: orderStatusPatch.status }
+              : o
+          ),
+        };
+      }
+      return nextState;
+    }
+
+    case 'SWARM_MARK_SNAPSHOT_REVERTED': {
+      const { runId, restoredVaultCount } = action.payload;
+      const snap = (state.swarm.rollbackSnapshots || []).find((s) => s.runId === runId);
+      if (!snap || snap.reverted) return state;
+
+      const updatedSnaps = (state.swarm.rollbackSnapshots || []).map((s) =>
+        s.runId === runId ? { ...s, reverted: true } : s
+      );
+
+      const nextStreamRun =
+        state.swarm.streamRun && state.swarm.streamRun.runId === runId
+          ? {
+              ...state.swarm.streamRun,
+              status: 'aborted' as const,
+              phaseLabelEn: `Reverted ${restoredVaultCount} records + studio layout`,
+              phaseLabelBn: `${restoredVaultCount}টি রেকর্ড ও স্টুডিও লেআউট পুনরুদ্ধার হয়েছে`,
+            }
+          : state.swarm.streamRun;
+
+      return {
+        ...state,
+        ...pushTemplateHistory(state, snap.templates),
+        metaobjects: snap.metaobjects as CmsMetaobjectRecord[],
+        discounts: snap.discounts as DiscountRule[],
+        products: snap.builderProducts as AdminProduct[],
+        swarm: {
+          ...state.swarm,
+          lastQaReport: auditTemplateQa(snap.templates[state.activeTemplateKey] || []),
+          rollbackSnapshots: updatedSnaps,
+          streamRun: nextStreamRun,
+        },
+        toastMessage:
+          state.locale === 'bn'
+            ? `রান রিভার্ট হয়েছে (${restoredVaultCount} রেকর্ড পুনরুদ্ধার)`
+            : `Run reverted (${restoredVaultCount} Vault records & studio restored)`,
+      };
+    }
+
+    case 'SWARM_COMMIT_STREAM_WORKFLOW': {
+      const wf = action.payload;
+      const promptTrimmed = (state.swarm.streamRun?.prompt || '').trim();
+      const traceEvt: SwarmTraceEvent = {
+        id: `evt-hs-${Date.now()}`,
+        timestamp: wf.timestamp,
+        agentId: 'ORCHESTRATOR',
+        status: 'Patched',
+        messageEn: wf.summaryEn,
+        messageBn: wf.summaryBn,
+        patchTag: `HYBRID:${wf.executionMs}ms`,
+        brainMode: wf.brainMode,
+      };
+      return {
+        ...state,
+        swarm: {
+          ...state.swarm,
+          running: false,
+          lastExecutionMs: wf.executionMs,
+          recentPrompts: promptTrimmed
+            ? [promptTrimmed, ...state.swarm.recentPrompts.filter((p) => p !== promptTrimmed)].slice(0, 6)
+            : state.swarm.recentPrompts,
+          executionLog: [traceEvt, ...state.swarm.executionLog].slice(0, 30),
+          workflowHistory: [wf, ...state.swarm.workflowHistory].slice(0, 12),
+        },
+      };
+    }
 
     case 'SWARM_LOCAL_INSTANT_RUN': {
       const {
@@ -1930,6 +2189,12 @@ function platformReducer(state: PlatformState, action: Action): PlatformState {
   }
 }
 
+export interface SwarmExecuteOptions {
+  imageDataUrl?: string;
+  voiceTranscript?: string;
+  forceBrainMode?: SwarmBrainMode;
+}
+
 interface BuilderContextValue {
   state: PlatformState;
   dispatch: React.Dispatch<Action>;
@@ -1941,7 +2206,14 @@ interface BuilderContextValue {
   importJsonString: (raw: string) => { ok: boolean; error?: string };
   exportPortableBundleString: () => string;
   resolveMedia: (id?: string) => MediaAssetItem;
-  executeSwarmDirective: (directiveId: SwarmDirectiveId, customPromptOverride?: string) => void;
+  executeSwarmDirective: (
+    directiveId: SwarmDirectiveId,
+    customPromptOverride?: string,
+    options?: SwarmExecuteOptions
+  ) => void;
+  abortSwarmStream: () => void;
+  revertSwarmRun: (runId: string) => void;
+  escalateToGemini: (promptOverride?: string, options?: SwarmExecuteOptions) => void;
 }
 
 const BuilderContext = createContext<BuilderContextValue | null>(null);
@@ -1949,6 +2221,9 @@ const BuilderContext = createContext<BuilderContextValue | null>(null);
 export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, dispatch] = useReducer(platformReducer, undefined, getInitialState);
   const swarmTimersRef = useRef<number[]>([]);
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const stateRef = useRef<PlatformState>(state);
+  stateRef.current = state;
 
   const clearSwarmTimers = () => {
     swarmTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -1956,7 +2231,10 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   };
 
   useEffect(() => {
-    return () => clearSwarmTimers();
+    return () => {
+      clearSwarmTimers();
+      streamAbortRef.current?.abort();
+    };
   }, []);
 
   const activeTenant =
@@ -2172,29 +2450,184 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
     return () => window.removeEventListener('keydown', onKey);
   }, [state.commandOpen]);
 
+  const abortSwarmStream = () => {
+    clearSwarmTimers();
+    if (streamAbortRef.current) {
+      streamAbortRef.current.abort();
+      streamAbortRef.current = null;
+    }
+    const curRun = stateRef.current.swarm.streamRun;
+    if (curRun) {
+      dispatch({
+        type: 'SWARM_PATCH_STREAM_RUN',
+        payload: {
+          runId: curRun.runId,
+          patch: {
+            status: 'aborted',
+            phaseLabelEn: 'Stopped by operator',
+            phaseLabelBn: 'অপারেটর দ্বারা থামানো হয়েছে',
+          },
+        },
+      });
+    } else {
+      dispatch({ type: 'SET_SWARM_CLOUD_ERROR', payload: null });
+    }
+  };
+
+  const revertSwarmRun = (runId: string) => {
+    const snap = (stateRef.current.swarm.rollbackSnapshots || []).find((s) => s.runId === runId);
+    if (!snap || snap.reverted) return;
+    const { restoredCount } = revertSwarmVaultEntities(snap);
+    dispatch({
+      type: 'SWARM_MARK_SNAPSHOT_REVERTED',
+      payload: { runId, restoredVaultCount: restoredCount },
+    });
+  };
+
   const executeSwarmDirective = (
     directiveId: SwarmDirectiveId,
-    customPromptOverride?: string
+    customPromptOverride?: string,
+    options?: SwarmExecuteOptions
   ) => {
     clearSwarmTimers();
-    const promptText = (customPromptOverride ?? state.swarm.customPrompt).trim();
+    if (streamAbortRef.current) {
+      streamAbortRef.current.abort();
+      streamAbortRef.current = null;
+    }
+
+    const s = stateRef.current;
+    const promptText = (customPromptOverride ?? s.swarm.customPrompt).trim();
     const preset = SWARM_DIRECTIVE_PRESETS.find((p) => p.id === directiveId);
     const effectivePrompt = promptText || (preset ? preset.labelEn : 'Optimize storefront');
+    const hasVision = Boolean(options?.imageDataUrl && options.imageDataUrl.startsWith('data:image/'));
+    const hasVoice = Boolean(options?.voiceTranscript && options.voiceTranscript.trim().length > 0);
+    const effectiveBrain: SwarmBrainMode = options?.forceBrainMode ?? s.swarm.brainMode;
+    const detectedLang = detectPromptLanguage(effectivePrompt);
 
-    // LOCAL BRAIN MODE (<15ms deterministic AST synthesis)
-    if (state.swarm.brainMode === 'local') {
-      const currentList = state.templates[state.activeTemplateKey] || [];
+    const runId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const snapshot = createPreRunSnapshot({
+      runId,
+      labelEn: effectivePrompt.slice(0, 48),
+      labelBn: effectivePrompt.slice(0, 48),
+      templates: s.templates,
+      metaobjects: s.metaobjects,
+      discounts: s.discounts,
+      builderProducts: s.products,
+    });
+    dispatch({ type: 'SWARM_SAVE_ROLLBACK_SNAPSHOT', payload: snapshot });
+
+    // Pre-flight Local Brain Vault Compaction (<15ms)
+    const compactCtx = buildCompactVaultContext({
+      prompt: effectivePrompt,
+      activeTemplateKey: s.activeTemplateKey,
+      templates: s.templates,
+      visualMemories: s.visualMemories,
+    });
+
+    // Hybrid Fast-Path: Single-intent Vault read queries resolve locally in <15ms with 1-click Gemini Escalation
+    if (
+      effectiveBrain === 'hybrid' &&
+      directiveId === 'custom' &&
+      isSingleIntentFastLookup(effectivePrompt, hasVision)
+    ) {
+      const qr = queryVaultBrain(effectivePrompt);
+      if (qr.matched) {
+        const previewLines = qr.previewRows
+          .slice(0, 5)
+          .map((r) => `• ${r.primary} — ${r.metric} (${r.badge})`)
+          .join('\n');
+        const bnHeader = `${qr.titleBn} (${qr.latencyMs}ms লোকাল ভল্ট)`;
+        const enHeader = `${qr.titleEn} (${qr.latencyMs}ms Local Vault)`;
+        dispatch({
+          type: 'SWARM_SET_STREAM_RUN',
+          payload: {
+            runId,
+            prompt: effectivePrompt,
+            detectedLang,
+            brainUsed: 'local',
+            status: 'completed',
+            activeAgent: 'COMMERCE-SYNC',
+            phaseLabelEn: `Local Fast-Path · ${qr.latencyMs}ms`,
+            phaseLabelBn: `লোকাল ফাস্ট-পাথ · ${qr.latencyMs}ms`,
+            narrativeText: `${detectedLang === 'bn' ? bnHeader : enHeader}\n${previewLines}`,
+            localLatencyMs: qr.latencyMs,
+            totalElapsedMs: qr.latencyMs,
+            hasVisionAttachment: false,
+            hasVoiceInput: hasVoice,
+            toolCalls: [],
+            diffs: [],
+            snapshotId: runId,
+            errorMessage: null,
+            canEscalateToGemini: true,
+          },
+        });
+        dispatch({ type: 'SET_SWARM_PROMPT', payload: effectivePrompt });
+        dispatch({
+          type: 'SET_TOAST',
+          payload: `${qr.titleEn} · ${qr.latencyMs}ms`,
+        });
+        return;
+      }
+    }
+
+    // LOCAL BRAIN MODE (<15ms deterministic AST synthesis, zero API calls)
+    if (effectiveBrain === 'local') {
+      const currentList = s.templates[s.activeTemplateKey] || [];
       const localRes = runLocalBrainSynthesis({
         prompt: effectivePrompt,
         sections: currentList,
-        mediaPool: state.mediaPool,
-        products: state.products,
-        markets: state.markets,
-        metaobjects: state.metaobjects,
-        visualMemories: state.visualMemories,
-        activeBranch: state.activeBranch,
-        iteration: state.shuffleIteration + state.swarm.config.distantStrideSeed,
+        mediaPool: s.mediaPool,
+        products: s.products,
+        markets: s.markets,
+        metaobjects: s.metaobjects,
+        visualMemories: s.visualMemories,
+        activeBranch: s.activeBranch,
+        iteration: s.shuffleIteration + s.swarm.config.distantStrideSeed,
       });
+
+      const localDiffs: SwarmDiffEntry[] = [];
+      if (localRes.selectedSectionId) {
+        const createdSec = localRes.nextSections.find((sec) => sec.id === localRes.selectedSectionId);
+        if (createdSec) {
+          localDiffs.push({
+            id: `diff-loc-sec-${createdSec.id}`,
+            entityType: 'section',
+            entityId: createdSec.id,
+            label: `${s.activeTemplateKey} · ${createdSec.name}`,
+            action: 'patched',
+            fields: [
+              { field: 'heading', before: '—', after: createdSec.props.heading },
+              {
+                field: 'sections',
+                before: String(currentList.length),
+                after: String(localRes.nextSections.length),
+              },
+            ],
+          });
+        }
+      }
+      if (localRes.newMetaobject) {
+        localDiffs.push({
+          id: `diff-loc-meta-${localRes.newMetaobject.id}`,
+          entityType: 'metaobject',
+          entityId: localRes.newMetaobject.id,
+          label: localRes.newMetaobject.handle,
+          action: 'created',
+          fields: [{ field: 'title', before: '—', after: localRes.newMetaobject.title }],
+        });
+      }
+      if (localRes.newProducts && localRes.newProducts.length > 0) {
+        localRes.newProducts.forEach((np) => {
+          localDiffs.push({
+            id: `diff-loc-prd-${np.id}`,
+            entityType: 'product',
+            entityId: np.id,
+            label: `${np.sku} · ${np.title}`,
+            action: 'created',
+            fields: [{ field: 'priceBdt', before: '—', after: `৳${np.priceBdt.toLocaleString()}` }],
+          });
+        });
+      }
 
       dispatch({
         type: 'SWARM_LOCAL_INSTANT_RUN',
@@ -2212,106 +2645,418 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
           tags: localRes.tags,
         },
       });
+
+      dispatch({
+        type: 'SWARM_SET_STREAM_RUN',
+        payload: {
+          runId,
+          prompt: effectivePrompt,
+          detectedLang,
+          brainUsed: 'local',
+          status: 'completed',
+          activeAgent: 'QA-SENTINEL',
+          phaseLabelEn: `Local Brain · ${localRes.executionMs}ms`,
+          phaseLabelBn: `লোকাল ব্রেন · ${localRes.executionMs}ms`,
+          narrativeText: detectedLang === 'bn' ? localRes.summaryBn : localRes.summaryEn,
+          localLatencyMs: localRes.executionMs,
+          totalElapsedMs: localRes.executionMs,
+          hasVisionAttachment: hasVision,
+          hasVoiceInput: hasVoice,
+          toolCalls: [],
+          diffs: localDiffs,
+          snapshotId: runId,
+          errorMessage: null,
+          canEscalateToGemini: true,
+        },
+      });
       return;
     }
 
-    // CLOUD GEMINI MODE (calls backend /api/gemini/swarm first, then runs 6-agent pipeline)
-    const plan = buildSwarmPipelinePlan(
-      directiveId,
-      effectivePrompt,
-      state.activeTemplateKey,
-      state.activeBranch
-    );
-
-    dispatch({
-      type: 'SWARM_START_RUN',
-      payload: { directiveId, steps: plan, customPrompt: effectivePrompt },
-    });
-
+    // HYBRID / CLOUD GEMINI STREAMING SSE ORCHESTRATOR (/api/gemini/swarm/stream)
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
     const tStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
-    fetch('/api/gemini/swarm', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    dispatch({
+      type: 'SWARM_SET_STREAM_RUN',
+      payload: {
+        runId,
         prompt: effectivePrompt,
-        directiveId,
-        activeTemplateKey: state.activeTemplateKey,
-        activeBranch: state.activeBranch,
-        sectionsCount: (state.templates[state.activeTemplateKey] || []).length,
-      }),
-    })
-      .then(async (res) => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data?.error || `HTTP ${res.status}`);
-        }
-        const stepDurationMs = 240;
-        plan.forEach((step, idx) => {
-          const activateAt = idx * stepDurationMs + 40;
-          const verifyAt = (idx + 1) * stepDurationMs;
+        detectedLang,
+        brainUsed: effectiveBrain,
+        status: 'streaming',
+        activeAgent: hasVision ? 'EYE-VISION' : 'ORCHESTRATOR',
+        phaseLabelEn: `Grounded Vault (${compactCtx.localLatencyMs}ms) · Streaming Gemini tools...`,
+        phaseLabelBn: `ভল্ট কনটেক্সট প্রস্তুত (${compactCtx.localLatencyMs}ms) · জেমিনি স্ট্রিম চলছে...`,
+        narrativeText: '',
+        localLatencyMs: compactCtx.localLatencyMs,
+        totalElapsedMs: compactCtx.localLatencyMs,
+        hasVisionAttachment: hasVision,
+        hasVoiceInput: hasVoice,
+        toolCalls: [],
+        diffs: [],
+        snapshotId: runId,
+        errorMessage: null,
+        canEscalateToGemini: false,
+      },
+    });
 
-          const tActive = window.setTimeout(() => {
-            dispatch({
-              type: 'SWARM_MARK_AGENT_ACTIVE',
-              payload: { stepIndex: idx, agentId: step.agentId },
-            });
-          }, activateAt);
+    const elapsedNow = () =>
+      Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - tStart));
 
-          const tExec = window.setTimeout(() => {
+    void (async () => {
+      try {
+        let nextEndpoint = '/api/gemini/swarm/stream';
+        let nextBody: Record<string, unknown> = {
+          prompt: effectivePrompt,
+          voiceTranscript: options?.voiceTranscript || '',
+          imageDataUrl: options?.imageDataUrl || '',
+          detectedLang,
+          locale: s.locale,
+          activeTemplateKey: s.activeTemplateKey,
+          activeBranch: s.activeBranch,
+          vaultContext: compactCtx,
+        };
+
+        let loopGuard = 0;
+        let finished = false;
+        const touchedAgents = new Set<SwarmAgentId>(['ORCHESTRATOR']);
+
+        while (!finished && loopGuard < 5) {
+          loopGuard += 1;
+          const res = await fetch(nextEndpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(nextBody),
+            signal: controller.signal,
+          });
+
+          if (!res.ok) {
+            const errJson = await res.json().catch(() => ({}));
+            const msg = String(errJson?.error || `HTTP ${res.status} from Hybrid Swarm`);
             dispatch({
-              type: 'SWARM_EXECUTE_AGENT',
+              type: 'SWARM_PATCH_STREAM_RUN',
               payload: {
-                stepIndex: idx,
-                agentId: step.agentId,
-                directiveId,
-                customPrompt: effectivePrompt,
+                runId,
+                patch: {
+                  status: 'error',
+                  errorMessage: msg,
+                  totalElapsedMs: elapsedNow(),
+                  phaseLabelEn: 'Gemini stream unavailable',
+                  phaseLabelBn: 'জেমিনি স্ট্রিম পাওয়া যায়নি',
+                },
               },
             });
-          }, verifyAt);
+            return;
+          }
 
-          swarmTimersRef.current.push(tActive, tExec);
-        });
+          let pendingContinuation: {
+            sessionId: string;
+            clientTools: Array<{ id: string; name: string; args: Record<string, unknown> }>;
+          } | null = null;
 
-        const finishAt = plan.length * stepDurationMs + 80;
-        const tFinish = window.setTimeout(() => {
-          const elapsed = Math.round(
-            (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tStart
-          );
-          const labelEn = preset ? preset.labelEn : effectivePrompt;
-          const labelBn = preset ? preset.labelBn : effectivePrompt;
+          await consumeSseResponse(res, (eventName, data) => {
+            if (eventName === 'phase') {
+              const agentId = (String(data['agentId'] || 'ORCHESTRATOR') as SwarmAgentId);
+              touchedAgents.add(agentId);
+              dispatch({
+                type: 'SWARM_PATCH_STREAM_RUN',
+                payload: {
+                  runId,
+                  patch: {
+                    status: 'streaming',
+                    activeAgent: agentId,
+                    phaseLabelEn: String(data['labelEn'] || 'Streaming...'),
+                    phaseLabelBn: String(data['labelBn'] || 'স্ট্রিম চলছে...'),
+                    totalElapsedMs: elapsedNow(),
+                  },
+                },
+              });
+            } else if (eventName === 'narrative_delta') {
+              dispatch({
+                type: 'SWARM_PATCH_STREAM_RUN',
+                payload: {
+                  runId,
+                  narrativeDelta: String(data['delta'] || ''),
+                  patch: { totalElapsedMs: elapsedNow() },
+                },
+              });
+            } else if (eventName === 'tool_call') {
+              const toolName = String(data['name'] || 'tool');
+              const agentId = (String(data['agentId'] || mapToolNameToSwarmAgent(toolName)) as SwarmAgentId);
+              touchedAgents.add(agentId);
+              dispatch({
+                type: 'SWARM_PATCH_STREAM_RUN',
+                payload: {
+                  runId,
+                  patch: { activeAgent: agentId, totalElapsedMs: elapsedNow() },
+                  upsertToolCall: {
+                    id: String(data['id'] || `call-${Date.now()}`),
+                    name: toolName,
+                    agentId,
+                    args: (data['args'] as Record<string, unknown>) || {},
+                    status: 'Running',
+                    serverExecuted: Boolean(data['serverExecuted']),
+                  },
+                },
+              });
+            } else if (eventName === 'tool_result') {
+              const toolName = String(data['name'] || '');
+              const agentId = (String(data['agentId'] || mapToolNameToSwarmAgent(toolName)) as SwarmAgentId);
+              const serverRes = (data['result'] as Record<string, unknown>) || {};
+              let appendedDiffs: SwarmDiffEntry[] | undefined;
+
+              if (toolName === 'dispatch_courier_shipment' && serverRes['ok']) {
+                const courierEffects = applyServerCourierDiffToVault({
+                  serverResult: serverRes,
+                  snapshot,
+                });
+                appendedDiffs = courierEffects.diffs;
+                if (courierEffects.orderPatch) {
+                  dispatch({
+                    type: 'SWARM_APPLY_TOOL_EFFECTS',
+                    payload: { orderStatusPatch: courierEffects.orderPatch },
+                  });
+                }
+              }
+
+              const summaryText =
+                toolName === 'dispatch_courier_shipment' && serverRes['trackingCode']
+                  ? `Booked ${String(serverRes['provider'] || '').toUpperCase()} · ${String(serverRes['trackingCode'])}`
+                  : toolName === 'quote_courier_rates' && Array.isArray(serverRes['quotes'])
+                    ? `Quoted ${(serverRes['quotes'] as unknown[]).length} carriers`
+                    : 'Executed on server';
+
+              dispatch({
+                type: 'SWARM_PATCH_STREAM_RUN',
+                payload: {
+                  runId,
+                  patch: { totalElapsedMs: elapsedNow() },
+                  upsertToolCall: {
+                    id: String(data['id'] || ''),
+                    name: toolName,
+                    agentId,
+                    args: {},
+                    status: (String(data['status'] || 'Applied') as SwarmToolCallTrace['status']),
+                    durationMs: Number(data['durationMs'] || 1),
+                    serverExecuted: true,
+                    resultSummaryEn: summaryText,
+                    resultSummaryBn: summaryText,
+                  },
+                  appendDiffs: appendedDiffs,
+                },
+              });
+            } else if (eventName === 'awaiting_tools') {
+              pendingContinuation = {
+                sessionId: String(data['sessionId'] || ''),
+                clientTools: Array.isArray(data['clientTools'])
+                  ? (data['clientTools'] as Array<{
+                      id: string;
+                      name: string;
+                      args: Record<string, unknown>;
+                    }>)
+                  : [],
+              };
+            } else if (eventName === 'error') {
+              finished = true;
+              dispatch({
+                type: 'SWARM_PATCH_STREAM_RUN',
+                payload: {
+                  runId,
+                  patch: {
+                    status: 'error',
+                    errorMessage: String(data['error'] || 'Gemini SSE error'),
+                    totalElapsedMs: elapsedNow(),
+                    phaseLabelEn: 'Error during Gemini stream',
+                    phaseLabelBn: 'জেমিনি স্ট্রিমে ত্রুটি হয়েছে',
+                  },
+                },
+              });
+            } else if (eventName === 'done') {
+              finished = true;
+              const finalElapsed = elapsedNow();
+              const finalStreamRun = stateRef.current.swarm.streamRun;
+              dispatch({
+                type: 'SWARM_PATCH_STREAM_RUN',
+                payload: {
+                  runId,
+                  patch: {
+                    status: 'completed',
+                    totalElapsedMs: finalElapsed,
+                    phaseLabelEn: `Completed in ${finalElapsed}ms`,
+                    phaseLabelBn: `${finalElapsed}ms-এ সম্পন্ন হয়েছে`,
+                  },
+                },
+              });
+              dispatch({
+                type: 'SWARM_COMMIT_STREAM_WORKFLOW',
+                payload: {
+                  id: `wf-hs-${Date.now().toString(36)}`,
+                  directiveId,
+                  labelEn: preset ? preset.labelEn : effectivePrompt.slice(0, 64),
+                  labelBn: preset ? preset.labelBn : effectivePrompt.slice(0, 64),
+                  targetTemplate: stateRef.current.activeTemplateKey,
+                  branchId: stateRef.current.activeBranch,
+                  agentsExecuted: Array.from(touchedAgents),
+                  brainMode: effectiveBrain,
+                  executionMs: finalElapsed,
+                  timestamp: new Date().toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                  }),
+                  summaryEn:
+                    (finalStreamRun?.narrativeText || effectivePrompt).slice(0, 140) ||
+                    `Hybrid Swarm verified`,
+                  summaryBn:
+                    (finalStreamRun?.narrativeText || effectivePrompt).slice(0, 140) ||
+                    `হাইব্রিড সোয়ার্ম সম্পন্ন`,
+                },
+              });
+            }
+          });
+
+          if (finished || !pendingContinuation) {
+            if (!finished) {
+              const finalElapsed = elapsedNow();
+              dispatch({
+                type: 'SWARM_PATCH_STREAM_RUN',
+                payload: {
+                  runId,
+                  patch: {
+                    status: 'completed',
+                    totalElapsedMs: finalElapsed,
+                    phaseLabelEn: `Completed in ${finalElapsed}ms`,
+                    phaseLabelBn: `${finalElapsed}ms-এ সম্পন্ন হয়েছে`,
+                  },
+                },
+              });
+            }
+            break;
+          }
+
+          // Execute client workspace tools against Vault + Firestore + Builder Store
+          const cont = pendingContinuation as {
+            sessionId: string;
+            clientTools: Array<{ id: string; name: string; args: Record<string, unknown> }>;
+          };
+
           dispatch({
-            type: 'SWARM_FINISH_RUN',
+            type: 'SWARM_PATCH_STREAM_RUN',
             payload: {
-              workflow: {
-                id: `wf-${Date.now().toString(36)}`,
-                directiveId,
-                labelEn,
-                labelBn,
-                targetTemplate: state.activeTemplateKey,
-                branchId: state.activeBranch,
-                agentsExecuted: plan.map((p) => p.agentId),
-                brainMode: 'cloud',
-                executionMs: elapsed,
-                timestamp: new Date().toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  second: '2-digit',
-                }),
-                summaryEn: data?.plan?.summary || `Cloud Gemini verified: ${labelEn}`,
-                summaryBn: `Cloud Gemini যাচাইকৃত: ${labelBn}`,
+              runId,
+              patch: {
+                status: 'awaiting_tools',
+                phaseLabelEn: `Executing ${cont.clientTools.length} workspace tools...`,
+                phaseLabelBn: `${cont.clientTools.length}টি ওয়ার্কস্পেস টুল চালু হচ্ছে...`,
+                totalElapsedMs: elapsedNow(),
               },
             },
           });
-        }, finishAt);
-        swarmTimersRef.current.push(tFinish);
-      })
-      .catch((err) => {
+
+          const toolResponses: Array<{
+            id: string;
+            name: string;
+            response: Record<string, unknown>;
+          }> = [];
+
+          for (const ct of cont.clientTools) {
+            const curState = stateRef.current;
+            const execRes = executeWorkspaceToolCall({
+              toolId: ct.id,
+              name: ct.name,
+              args: ct.args,
+              snapshot,
+              activeTemplateKey: curState.activeTemplateKey,
+              activeBranch: curState.activeBranch,
+              templates: curState.templates,
+              mediaPool: curState.mediaPool,
+              shuffleIteration: curState.shuffleIteration,
+            });
+
+            if (
+              execRes.templatePatch ||
+              execRes.newMetaobject ||
+              execRes.newDiscount ||
+              execRes.newBuilderProduct ||
+              execRes.orderStatusPatch
+            ) {
+              dispatch({
+                type: 'SWARM_APPLY_TOOL_EFFECTS',
+                payload: {
+                  templatePatch: execRes.templatePatch,
+                  newMetaobject: execRes.newMetaobject,
+                  newDiscount: execRes.newDiscount,
+                  newBuilderProduct: execRes.newBuilderProduct,
+                  orderStatusPatch: execRes.orderStatusPatch,
+                },
+              });
+            }
+
+            const agentId = mapToolNameToSwarmAgent(ct.name);
+            dispatch({
+              type: 'SWARM_PATCH_STREAM_RUN',
+              payload: {
+                runId,
+                patch: { totalElapsedMs: elapsedNow() },
+                upsertToolCall: {
+                  id: ct.id,
+                  name: ct.name,
+                  agentId,
+                  args: ct.args,
+                  status: execRes.traceUpdate.status || 'Applied',
+                  resultSummaryEn: execRes.traceUpdate.resultSummaryEn,
+                  resultSummaryBn: execRes.traceUpdate.resultSummaryBn,
+                  affectedCount: execRes.traceUpdate.affectedCount,
+                  durationMs: execRes.traceUpdate.durationMs,
+                  serverExecuted: false,
+                },
+                appendDiffs: execRes.diffs,
+              },
+            });
+
+            toolResponses.push({
+              id: ct.id,
+              name: ct.name,
+              response: execRes.toolResponse,
+            });
+          }
+
+          nextEndpoint = '/api/gemini/swarm/stream/continue';
+          nextBody = {
+            sessionId: cont.sessionId,
+            toolResponses,
+          };
+        }
+      } catch (err: unknown) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        const message = err instanceof Error ? err.message : 'Hybrid Swarm connection failed';
         dispatch({
-          type: 'SET_SWARM_CLOUD_ERROR',
-          payload: err?.message || 'Cloud Gemini unavailable. Switch to Local Brain (🧠).',
+          type: 'SWARM_PATCH_STREAM_RUN',
+          payload: {
+            runId,
+            patch: {
+              status: 'error',
+              errorMessage: message,
+              totalElapsedMs: elapsedNow(),
+              phaseLabelEn: 'Connection error',
+              phaseLabelBn: 'কানেকশন ত্রুটি',
+            },
+          },
         });
-      });
+      } finally {
+        if (streamAbortRef.current === controller) {
+          streamAbortRef.current = null;
+        }
+      }
+    })();
+  };
+
+  const escalateToGemini = (promptOverride?: string, options?: SwarmExecuteOptions) => {
+    executeSwarmDirective('custom', promptOverride, {
+      ...options,
+      forceBrainMode: 'cloud',
+    });
   };
 
   const resolveMedia = (id?: string): MediaAssetItem => {
@@ -2424,6 +3169,9 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
         exportPortableBundleString,
         resolveMedia,
         executeSwarmDirective,
+        abortSwarmStream,
+        revertSwarmRun,
+        escalateToGemini,
       }}
     >
       {children}

@@ -15,6 +15,7 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
+import { isSingleIntentFastLookup } from '../../engine/hybridSwarmEngine';
 import { emitRawxActivity, RawxActivityEventType } from '../../engine/rawxActivityBus';
 import {
   queryVaultCustomers,
@@ -89,7 +90,7 @@ interface AgenticFlowWorkspaceProps {
 }
 
 export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ compact = false }) => {
-  const { state, dispatch } = useBuilderStore();
+  const { state, dispatch, executeSwarmDirective, escalateToGemini } = useBuilderStore();
   const vault = useRealDataVault();
   const bn = state.locale === 'bn';
 
@@ -520,7 +521,20 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
 
   const handleSmartCommandSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const q = commandInput.trim().toLowerCase();
+    const raw = commandInput.trim();
+    const q = raw.toLowerCase();
+    if (
+      raw &&
+      state.swarm.brainMode !== 'local' &&
+      !isSingleIntentFastLookup(raw, false) &&
+      /\b(create|add|spawn|build|generate|make|launch|update|edit|patch|adjust|restock|dispatch|book|quote|rfq|discount|promo|campaign|eid|boishakh|section|hero|banner|copy|translate|bangla|write|draft)\b|তৈরি|যোগ|অর্ডার তৈরি|কুরিয়ার|বুক|ডিসকাউন্ট|সেকশন|ব্যানার|আপডেট|স্টক/.test(
+        q
+      )
+    ) {
+      dispatch({ type: 'SET_SWARM_PROMPT', payload: raw });
+      executeSwarmDirective('custom', raw);
+      return;
+    }
     if (/supplier|factory|moq|gazipur|savar|dhaka|chattogram|lwg|capacity/.test(q)) {
       runAgent('supplier', commandInput);
       return;
@@ -730,27 +744,41 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
           </div>
 
           {lastResult && (
-            <button
-              type="button"
-              onClick={handleApplyAndLogToFeed}
-              className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                lastResult.logged
-                  ? 'bg-[#10b981]/15 border border-[#10b981]/40 text-[#10b981]'
-                  : 'bg-[#e11d48] hover:bg-[#be123c] text-white'
-              }`}
-            >
-              {lastResult.logged ? (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>{bn ? 'ফিডে লগ হয়েছে' : 'Logged to Feed'}</span>
-                </>
-              ) : (
-                <>
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{bn ? 'অ্যাডমিন ফিডে লগ করুন' : 'Apply & Log to Feed'}</span>
-                </>
-              )}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const p = commandInput.trim() || lastResult.commandText || lastResult.headline;
+                  dispatch({ type: 'SET_SWARM_PROMPT', payload: p });
+                  escalateToGemini(p);
+                }}
+                className="h-8 px-3 rounded-lg bg-[#101019] hover:bg-white/[0.08] border border-white/[0.14] text-[#facc15] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{bn ? 'হাইব্রিড সোয়ার্ম চালান' : 'Escalate to Gemini'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleApplyAndLogToFeed}
+                className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                  lastResult.logged
+                    ? 'bg-[#10b981]/15 border border-[#10b981]/40 text-[#10b981]'
+                    : 'bg-[#e11d48] hover:bg-[#be123c] text-white'
+                }`}
+              >
+                {lastResult.logged ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{bn ? 'ফিডে লগ হয়েছে' : 'Logged to Feed'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{bn ? 'অ্যাডমিন ফিডে লগ করুন' : 'Apply & Log to Feed'}</span>
+                  </>
+                )}
+              </button>
+            </div>
           )}
         </div>
 

@@ -11,6 +11,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sliders,
+  Sparkles,
   Trash2,
   X,
   Zap,
@@ -22,6 +23,7 @@ import { TemplatePageKey } from '../../types/builder';
 import { AgentExecutionStatus, SwarmAgentId } from '../../types/swarm';
 import { RawxLiveActivityWidget } from '../rawx/RawxLiveActivityWidget';
 import { AgenticFlowWorkspace } from './AgenticFlowWorkspace';
+import { SwarmLiveStreamPanel } from './SwarmLiveStreamPanel';
 
 interface AgenticSwarmDeckProps {
   variant?: 'panel' | 'dock';
@@ -67,7 +69,8 @@ export const AgenticSwarmDeck: React.FC<AgenticSwarmDeckProps> = ({
   const { state, dispatch, executeSwarmDirective } = useBuilderStore();
   const locale = state.locale;
   const isDock = variant === 'dock';
-  const isLocal = state.swarm.brainMode === 'local';
+  const brainMode = state.swarm.brainMode;
+  const isLocal = brainMode === 'local';
   const qa = state.swarm.lastQaReport;
   const activeSections = state.templates[state.activeTemplateKey] || [];
   const [showStudioSwarm, setShowStudioSwarm] = React.useState(false);
@@ -92,7 +95,7 @@ export const AgenticSwarmDeck: React.FC<AgenticSwarmDeckProps> = ({
           : 'rounded-xl hh-card-box p-4 sm:p-5 space-y-5'
       }`}
     >
-      {/* Header with Local Brain / Cloud Gemini Toggle */}
+      {/* Header with Hybrid Auto / Local Brain / Cloud Gemini Toggle */}
       <div
         className={`flex flex-wrap items-center justify-between gap-3 ${
           isDock
@@ -107,7 +110,7 @@ export const AgenticSwarmDeck: React.FC<AgenticSwarmDeckProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="text-sm font-extrabold tracking-tight text-white truncate">
-                {locale === 'bn' ? 'এজেন্টিক সোয়ার্ম + লোকাল ব্রেন' : 'Agentic Swarm + Local Brain'}
+                {locale === 'bn' ? 'হাইব্রিড এজেন্টিক সোয়ার্ম' : 'Hybrid Agentic Swarm'}
               </span>
               <span className="text-xs font-black tracking-tight text-[#facc15] shrink-0">
                 RAWx
@@ -115,18 +118,32 @@ export const AgenticSwarmDeck: React.FC<AgenticSwarmDeckProps> = ({
             </div>
             <div className="text-[11px] font-mono text-zinc-400 tabular-nums truncate">
               {trTemplateKey(locale, state.activeTemplateKey)} · {activeSections.length} ·{' '}
-              {isLocal ? `🧠 ${state.swarm.lastExecutionMs}ms` : '☁ GEMINI'}
+              {isLocal
+                ? `LOCAL ${state.swarm.lastExecutionMs}ms`
+                : brainMode === 'hybrid'
+                  ? `HYBRID AUTO`
+                  : 'GEMINI STREAM'}
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-          {/* Dual Brain Toggle */}
+          {/* 3-Way Brain Toggle */}
           <div className="inline-flex p-0.5 rounded bg-[#09090e] border border-white/10">
             <button
               type="button"
+              onClick={() => dispatch({ type: 'SET_SWARM_BRAIN_MODE', payload: 'hybrid' })}
+              className={`px-2 py-1 rounded text-[11px] font-mono font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                brainMode === 'hybrid' ? 'bg-zinc-100 text-[#050507]' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>HYBRID</span>
+            </button>
+            <button
+              type="button"
               onClick={() => dispatch({ type: 'SET_SWARM_BRAIN_MODE', payload: 'local' })}
-              className={`px-2 py-1 rounded text-[11px] font-mono font-bold inline-flex items-center gap-1 cursor-pointer ${
+              className={`px-2 py-1 rounded text-[11px] font-mono font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
                 isLocal ? 'bg-[#facc15] text-[#050507]' : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -136,8 +153,8 @@ export const AgenticSwarmDeck: React.FC<AgenticSwarmDeckProps> = ({
             <button
               type="button"
               onClick={() => dispatch({ type: 'SET_SWARM_BRAIN_MODE', payload: 'cloud' })}
-              className={`px-2 py-1 rounded text-[11px] font-mono font-bold inline-flex items-center gap-1 cursor-pointer ${
-                !isLocal ? 'bg-[#e11d48] text-white' : 'text-zinc-400 hover:text-white'
+              className={`px-2 py-1 rounded text-[11px] font-mono font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                brainMode === 'cloud' ? 'bg-[#e11d48] text-white' : 'text-zinc-400 hover:text-white'
               }`}
             >
               <Cloud className="w-3 h-3" />
@@ -210,6 +227,9 @@ export const AgenticSwarmDeck: React.FC<AgenticSwarmDeckProps> = ({
       </div>
 
       <div className={isDock ? 'flex-1 min-h-0 overflow-y-auto p-4 space-y-4' : 'space-y-5'}>
+        {/* Live Streaming Swarm Output, Tool Trace & Before/After Field Diffs */}
+        <SwarmLiveStreamPanel compact={isDock} />
+
         {/* 4 Specialized Vault Agents + Simple Agentic Flow (Command -> Agent -> Result) */}
         <AgenticFlowWorkspace compact={isDock} />
 

@@ -799,12 +799,16 @@ export const EyeOfAiStudio: React.FC = () => {
               type="button"
               onClick={() => {
                 dispatch({ type: 'ADD_VISUAL_MEMORY', payload: activeScan });
+                dispatch({ type: 'SET_SWARM_DOCK_OPEN', payload: true });
                 executeSwarmDirective(
                   'spawn_vertical_drop',
-                  `Build drop sections and SKU using learned Eye Memory ${activeScan.suggestedSku} (${activeScan.materialSpec})`
+                  `Build drop sections and SKU using learned Eye Memory ${activeScan.suggestedSku} (${activeScan.materialSpec})`,
+                  {
+                    imageDataUrl: capturedDataUrl || activeScan.imageDataUrl || undefined,
+                  }
                 );
               }}
-              className="h-8 px-3 rounded bg-[#facc15] hover:bg-[#eab308] text-[#050507] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-3 rounded bg-[#facc15] hover:bg-[#eab308] text-[#050507] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <Zap className="w-3.5 h-3.5" />
               <span>{bn ? 'সোয়ার্মে পাঠান' : 'Build Drop via Swarm'}</span>
