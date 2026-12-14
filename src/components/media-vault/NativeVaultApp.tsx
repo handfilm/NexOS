@@ -56,9 +56,7 @@ import {
 import {
   fetchVaultAuthStatus,
   getVaultBearerToken,
-  hasLocalVaultPin,
   lockMediaVault,
-  resetVaultPin,
   unlockOrClaimVault,
 } from '../../services/driveVaultAuth';
 import { formatSafeError } from '../../utils/safeError';
@@ -160,21 +158,16 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
     });
   };
 
-  // ── 1. In-Panel Vault Lock / Claim State ──
-  const [authStatus, setAuthStatus] = useState<VaultAuthStatus>(() => {
-    const localSet = hasLocalVaultPin();
-    return {
-      ok: true,
-      configuredViaEnv: false,
-      claimed: localSet,
-      requiresFirstRunClaim: !localSet,
-      authenticated: Boolean(getVaultBearerToken()),
-    };
-  });
+  // ── 1. In-Panel Vault PIN Lock State (Fixed PIN 1981) ──
+  const [authStatus, setAuthStatus] = useState<VaultAuthStatus>(() => ({
+    ok: true,
+    configuredViaEnv: false,
+    claimed: true,
+    requiresFirstRunClaim: false,
+    authenticated: Boolean(getVaultBearerToken()),
+  }));
   const [vaultUnlocked, setVaultUnlocked] = useState<boolean>(() => Boolean(getVaultBearerToken()));
-  const [resetPinMode, setResetPinMode] = useState(false);
   const [passphrase, setPassphrase] = useState('');
-  const [confirmPassphrase, setConfirmPassphrase] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -848,30 +841,19 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [vaultUnlocked, workspaceMode, selectedItem, goBack, goForward, goUp]);
 
-  // Auth Handlers
+  // Auth Handlers (Fixed PIN 1981, never stores real Gmail password)
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
     const clean = passphrase.trim();
-    if (clean.length < 6) {
+    if (clean.length < 4) {
       setAuthError(t.minCharsError);
-      return;
-    }
-    const isSettingPin = authStatus.requiresFirstRunClaim || resetPinMode;
-    if (isSettingPin && passphrase !== confirmPassphrase) {
-      setAuthError(t.mismatchError);
       return;
     }
     setAuthBusy(true);
     try {
-      if (resetPinMode) {
-        await resetVaultPin(clean);
-      } else {
-        await unlockOrClaimVault(clean, authStatus.requiresFirstRunClaim ? 'claim' : 'unlock');
-      }
+      await unlockOrClaimVault(clean, 'unlock');
       setPassphrase('');
-      setConfirmPassphrase('');
-      setResetPinMode(false);
       setVaultUnlocked(true);
       const nextStatus = await fetchVaultAuthStatus().catch(() => null);
       if (nextStatus) {
@@ -885,7 +867,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
         }));
       }
     } catch (err: unknown) {
-      setAuthError(formatSafeError(err, 'Invalid vault password.'));
+      setAuthError(formatSafeError(err, 'Incorrect Vault PIN.'));
     } finally {
       setAuthBusy(false);
     }
@@ -1025,10 +1007,8 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
     setTagPopoverFileId(null);
   };
 
-  // ── 1. IN-PANEL VAULT LOCK / CLAIM / RESET GATE (NEVER HIDES ADMIN DASHBOARD) ──
+  // ── 1. IN-PANEL VAULT PIN LOCK GATE (FIXED PIN 1981, NEVER HIDES ADMIN DASHBOARD) ──
   if (!vaultUnlocked) {
-    const hasExistingPin = !authStatus.requiresFirstRunClaim;
-    const isSettingPin = !hasExistingPin || resetPinMode;
     return (
       <div
         className={
@@ -1042,11 +1022,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
             <div className="space-y-1">
               <div className="text-xs font-mono text-rose-400">{PRIMARY_DRIVE_ACCOUNT}</div>
               <h1 className="font-display text-2xl font-bold tracking-tight text-white">
-                {resetPinMode
-                  ? t.resetPinTitle
-                  : isSettingPin
-                    ? t.setPasswordTitle
-                    : t.unlockTitle}
+                {t.unlockTitle}
               </h1>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -1087,51 +1063,24 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
               <KeyRound className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="password"
+                inputMode="numeric"
                 value={passphrase}
                 onChange={(e) => setPassphrase(e.target.value)}
-                placeholder={isSettingPin ? t.createPasswordPlaceholder : t.passwordPlaceholder}
-                autoComplete={isSettingPin ? 'new-password' : 'current-password'}
+                placeholder={t.passwordPlaceholder}
+                autoComplete="off"
                 autoFocus
                 className="w-full h-11 pl-10 pr-3 bg-[#09090B] border border-white/[0.14] text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-rose-500"
               />
             </div>
-
-            {isSettingPin && (
-              <input
-                type="password"
-                value={confirmPassphrase}
-                onChange={(e) => setConfirmPassphrase(e.target.value)}
-                placeholder={t.confirmPasswordPlaceholder}
-                autoComplete="new-password"
-                className="w-full h-11 px-3 bg-[#09090B] border border-white/[0.14] text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-rose-500"
-              />
-            )}
 
             <button
               type="submit"
               disabled={authBusy}
               className="w-full h-11 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
             >
-              {authBusy ? t.verifying : isSettingPin ? t.setAndUnlockAction : t.unlockAction}
+              {authBusy ? t.verifying : t.unlockAction}
             </button>
           </form>
-
-          {hasExistingPin && (
-            <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setResetPinMode((v) => !v);
-                  setAuthError(null);
-                  setPassphrase('');
-                  setConfirmPassphrase('');
-                }}
-                className="text-xs font-mono text-zinc-400 hover:text-white underline-offset-4 hover:underline cursor-pointer"
-              >
-                {resetPinMode ? t.switchToUnlockAction : t.resetPinAction}
-              </button>
-            </div>
-          )}
         </div>
       </div>
     );
@@ -2294,7 +2243,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
                                   }
                                   className="w-full h-full object-contain bg-[#07070b]"
                                 />
-                              ) : file.isVideo && file.directStreamUrl ? (
+                              ) : !active && file.isVideo && file.directStreamUrl ? (
                                 <video
                                   src={file.directStreamUrl}
                                   preload="metadata"

@@ -3,6 +3,7 @@ import { HardDrive, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { SubdomainMode, VaultAuthStatus } from '../../types/mediaVault';
 import { SUBDOMAIN_ROUTES } from '../../utils/subdomainRouter';
 import { unlockOrClaimVault } from '../../services/driveVaultAuth';
+import { formatSafeError } from '../../utils/safeError';
 
 interface VaultLockGateProps {
   subdomainMode: SubdomainMode;
@@ -18,7 +19,7 @@ interface VaultLockGateProps {
 
 export const VaultLockGate: React.FC<VaultLockGateProps> = ({
   subdomainMode,
-  authStatus,
+  authStatus: _authStatus,
   vaultUnlocked,
   driveConnected,
   userEmail,
@@ -28,35 +29,28 @@ export const VaultLockGate: React.FC<VaultLockGateProps> = ({
   onReturnAdmin,
 }) => {
   const [passphrase, setPassphrase] = useState('');
-  const [confirmPassphrase, setConfirmPassphrase] = useState('');
   const [busy, setBusy] = useState(false);
-  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const routeMeta = SUBDOMAIN_ROUTES[subdomainMode];
-  const isFirstRunClaim = authStatus.requiresFirstRunClaim && !vaultUnlocked;
 
   const handlePassphraseSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (passphrase.trim().length < 6) {
-      setError('Passphrase must be at least 6 characters.');
-      return;
-    }
-    if (isFirstRunClaim && passphrase !== confirmPassphrase) {
-      setError('Passphrases do not match.');
+    if (passphrase.trim().length < 4) {
+      setError('Enter your 4-digit Vault PIN.');
       return;
     }
 
     setBusy(true);
     try {
-      await unlockOrClaimVault(passphrase.trim());
+      await unlockOrClaimVault(passphrase.trim(), 'unlock');
       setPassphrase('');
-      setConfirmPassphrase('');
       onVaultUnlocked();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Unable to unlock vault.');
+      setError(formatSafeError(err, 'Unable to unlock vault.'));
     } finally {
       setBusy(false);
     }
@@ -90,7 +84,7 @@ export const VaultLockGate: React.FC<VaultLockGateProps> = ({
         <div className="grid grid-cols-2 gap-3 text-xs font-mono">
           <div className={`p-3 border ${vaultUnlocked ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-300' : 'border-white/[0.09] bg-[#09090B] text-zinc-300'}`}>
             <div className="flex items-center justify-between gap-2">
-              <span>Step 1 · Vault Passphrase</span>
+              <span>Step 1 · Vault PIN</span>
               <span>{vaultUnlocked ? 'UNLOCKED' : 'LOCKED'}</span>
             </div>
           </div>
@@ -112,45 +106,24 @@ export const VaultLockGate: React.FC<VaultLockGateProps> = ({
           <form onSubmit={handlePassphraseSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-zinc-300">
-                {isFirstRunClaim
-                  ? 'Claim First-Run Admin Vault Passphrase'
-                  : authStatus.configuredViaEnv
-                    ? 'Enter Server Vault Passcode'
-                    : 'Enter Admin Vault Passphrase'}
+                Enter Vault PIN
               </label>
               <p className="text-xs text-zinc-500">
-                {isFirstRunClaim
-                  ? 'No VAULT_PASSCODE environment secret is set on this preview instance. Claim a passphrase (hashed via scrypt on the server) to lock the Vault.'
-                  : 'Verified strictly on the server before issuing an in-memory Bearer session.'}
+                Verified inside the Media Vault panel without requesting or storing your Gmail password.
               </p>
               <div className="relative pt-1">
                 <KeyRound className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 mt-0.5" />
                 <input
                   type="password"
+                  inputMode="numeric"
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
-                  placeholder="Minimum 6 characters"
-                  autoComplete="current-password"
+                  placeholder="Enter Vault PIN"
+                  autoComplete="off"
                   className="w-full h-11 pl-10 pr-3 bg-[#09090B] border border-white/[0.12] text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-rose-500"
                 />
               </div>
             </div>
-
-            {isFirstRunClaim && (
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-zinc-300">
-                  Confirm Vault Passphrase
-                </label>
-                <input
-                  type="password"
-                  value={confirmPassphrase}
-                  onChange={(e) => setConfirmPassphrase(e.target.value)}
-                  placeholder="Re-enter passphrase"
-                  autoComplete="new-password"
-                  className="w-full h-11 px-3 bg-[#09090B] border border-white/[0.12] text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-rose-500"
-                />
-              </div>
-            )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               {onReturnAdmin ? (
@@ -170,7 +143,7 @@ export const VaultLockGate: React.FC<VaultLockGateProps> = ({
                 className="px-5 py-2.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-2"
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>{busy ? 'Verifying…' : isFirstRunClaim ? 'Claim & Unlock Vault' : 'Unlock Vault'}</span>
+                <span>{busy ? 'Verifying…' : 'Unlock Vault'}</span>
               </button>
             </div>
           </form>

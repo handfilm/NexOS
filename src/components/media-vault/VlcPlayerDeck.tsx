@@ -138,6 +138,7 @@ export const VlcPlayerDeck: React.FC<VlcPlayerDeckProps> = ({
 
   const [candidateIdx, setCandidateIdx] = useState(0);
   const [mediaError, setMediaError] = useState(false);
+  const [playbackSurface, setPlaybackSurface] = useState<'video' | 'drive_preview'>('video');
 
   // Clip markers & Monetize tags
   const startSec = clipMeta?.startSec ?? 0;
@@ -160,12 +161,32 @@ export const VlcPlayerDeck: React.FC<VlcPlayerDeckProps> = ({
   const hasPrev = currentIdx > 0;
   const hasNext = currentIdx >= 0 && currentIdx < playlist.length - 1;
 
+  const isDriveItem = Boolean(
+    item.id &&
+      !item.id.startsWith('gas_') &&
+      !item.id.startsWith('local_') &&
+      item.adapterMode !== 'local'
+  );
+  const drivePreviewUrl =
+    isDriveItem && !item.isImage
+      ? `https://drive.google.com/file/d/${encodeURIComponent(item.id)}/preview`
+      : null;
+  const driveViewUrl =
+    item.webViewLink ||
+    (isDriveItem ? `https://drive.google.com/file/d/${encodeURIComponent(item.id)}/view` : null);
+
+  const r2CandidateIdx = candidates.findIndex(
+    (c) => c.host === 'xvideos-r2.handsandhead.com' || c.label.includes('xvideos-r2')
+  );
+  const r2Candidate = r2CandidateIdx >= 0 ? candidates[r2CandidateIdx] : null;
+
   const activeCandidate = candidates[candidateIdx] || candidates[0];
   const resolvedSrc = activeCandidate?.url || streamUrl;
 
   useEffect(() => {
     setCandidateIdx(0);
     setMediaError(false);
+    setPlaybackSurface('video');
     setCurrentTime(0);
     const ms = Number(item.videoMediaMetadata?.durationMillis || 0);
     setDurationSec(ms > 0 ? ms / 1000 : 0);
@@ -438,6 +459,9 @@ export const VlcPlayerDeck: React.FC<VlcPlayerDeckProps> = ({
       return;
     }
     setMediaError(true);
+    if (drivePreviewUrl) {
+      setPlaybackSurface('drive_preview');
+    }
   };
 
   const progressPct =
@@ -475,7 +499,7 @@ export const VlcPlayerDeck: React.FC<VlcPlayerDeckProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           {/* Source Engine Failover Selector */}
           {candidates.length > 1 && (
             <select
@@ -484,6 +508,7 @@ export const VlcPlayerDeck: React.FC<VlcPlayerDeckProps> = ({
               onChange={(e) => {
                 setCandidateIdx(Number(e.target.value));
                 setMediaError(false);
+                setPlaybackSurface('video');
               }}
               className="h-7 px-2 bg-[#09090B] border border-white/[0.12] text-[11px] font-mono text-zinc-300 focus:outline-none focus:border-rose-500 cursor-pointer"
             >
@@ -493,6 +518,27 @@ export const VlcPlayerDeck: React.FC<VlcPlayerDeckProps> = ({
                 </option>
               ))}
             </select>
+          )}
+
+          {drivePreviewUrl && (
+            <button
+              type="button"
+              onClick={() => {
+                if (playbackSurface === 'drive_preview') {
+                  setPlaybackSurface('video');
+                  setMediaError(false);
+                } else {
+                  setPlaybackSurface('drive_preview');
+                }
+              }}
+              className={`h-7 px-2 border text-[11px] font-mono cursor-pointer whitespace-nowrap shrink-0 ${
+                playbackSurface === 'drive_preview'
+                  ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
+                  : 'bg-[#09090B] border-white/[0.12] text-zinc-300 hover:text-white'
+              }`}
+            >
+              {playbackSurface === 'drive_preview' ? 'Direct Video' : 'Drive Preview'}
+            </button>
           )}
 
           <button
@@ -510,16 +556,17 @@ export const VlcPlayerDeck: React.FC<VlcPlayerDeckProps> = ({
             <span className="tabular-nums">{playlist.length}</span>
           </button>
 
-          {item.webViewLink && (
+          {driveViewUrl && (
             <a
-              href={item.webViewLink}
+              href={driveViewUrl}
               target="_blank"
               rel="noopener noreferrer"
               title={t.openInDrive}
               aria-label={t.openInDrive}
-              className="h-7 w-7 border border-white/[0.12] bg-[#09090B] text-zinc-300 hover:text-white inline-flex items-center justify-center shrink-0"
+              className="h-7 px-2 border border-white/[0.12] bg-[#09090B] text-[11px] font-mono text-zinc-300 hover:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0"
             >
-              <ExternalLink className="w-3.5 h-3.5" />
+              <span>{t.openInDrive}</span>
+              <ExternalLink className="w-3 h-3" />
             </a>
           )}
 
@@ -537,7 +584,7 @@ export const VlcPlayerDeck: React.FC<VlcPlayerDeckProps> = ({
 
       {/* Single Active Stage Viewport + Optional Playlist Drawer */}
       <div className="flex flex-col lg:flex-row bg-[#07070b] min-h-0">
-        <div className="relative flex-1 aspect-video max-h-[60vh] w-full bg-[#07070b] flex items-center justify-center overflow-hidden">
+        <div className="relative flex-1 aspect-video max-h-[60vh] w-full bg-[#07070b] flex flex-col items-center justify-center overflow-hidden">
           {item.isImage ? (
             <img
               src={resolvedSrc}
@@ -547,6 +594,61 @@ export const VlcPlayerDeck: React.FC<VlcPlayerDeckProps> = ({
                 fitMode === 'cover' ? 'object-cover' : 'object-contain'
               } bg-[#07070b]`}
             />
+          ) : playbackSurface === 'drive_preview' && drivePreviewUrl ? (
+            <div className="w-full h-full flex flex-col bg-[#07070b]">
+              <div className="px-3 py-1.5 border-b border-white/[0.08] bg-[#111115] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+                <span className="text-amber-200">
+                  {mediaError
+                    ? 'Direct browser playback was blocked for this Drive file — showing embedded Drive preview'
+                    : 'Embedded Google Drive Preview'}
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {r2Candidate && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCandidateIdx(r2CandidateIdx);
+                        setMediaError(false);
+                        setPlaybackSurface('video');
+                      }}
+                      className="h-6 px-2 bg-[#09090B] border border-emerald-500/40 text-emerald-300 hover:text-white cursor-pointer"
+                    >
+                      Use R2 Stream
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCandidateIdx(0);
+                      setMediaError(false);
+                      setPlaybackSurface('video');
+                    }}
+                    className="h-6 px-2 bg-[#09090B] border border-white/[0.14] text-zinc-200 hover:text-white cursor-pointer"
+                  >
+                    Retry Direct
+                  </button>
+                  {driveViewUrl && (
+                    <a
+                      href={driveViewUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-6 px-2 bg-rose-600 hover:bg-rose-500 text-white font-semibold inline-flex items-center gap-1"
+                    >
+                      <span>{t.openInDrive}</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              </div>
+              <iframe
+                key={`preview-${item.id}`}
+                src={drivePreviewUrl}
+                title={item.name}
+                allow="autoplay; fullscreen"
+                allowFullScreen
+                className="flex-1 w-full h-full border-0 bg-[#07070b]"
+              />
+            </div>
           ) : (
             <video
               ref={videoRef}
@@ -595,11 +697,32 @@ export const VlcPlayerDeck: React.FC<VlcPlayerDeckProps> = ({
             />
           )}
 
-          {mediaError && (
+          {mediaError && playbackSurface === 'video' && (
             <div className="absolute inset-0 bg-black/85 flex items-center justify-center p-4">
               <div className="max-w-md border border-amber-500/40 bg-[#111115] p-4 text-center space-y-3">
                 <p className="text-xs text-amber-200 leading-relaxed">{t.videoPlaybackWarn}</p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
+                  {drivePreviewUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setPlaybackSurface('drive_preview')}
+                      className="h-8 px-3 bg-amber-500/20 border border-amber-500/50 text-amber-200 text-xs font-mono hover:text-white cursor-pointer"
+                    >
+                      Embedded Drive Preview
+                    </button>
+                  )}
+                  {r2Candidate && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCandidateIdx(r2CandidateIdx);
+                        setMediaError(false);
+                      }}
+                      className="h-8 px-3 bg-[#09090B] border border-emerald-500/40 text-xs font-mono text-emerald-300 hover:text-white cursor-pointer"
+                    >
+                      Use R2 Stream
+                    </button>
+                  )}
                   {candidates.length > 1 && (
                     <button
                       type="button"
@@ -612,9 +735,9 @@ export const VlcPlayerDeck: React.FC<VlcPlayerDeckProps> = ({
                       Retry Stream
                     </button>
                   )}
-                  {item.webViewLink && (
+                  {driveViewUrl && (
                     <a
-                      href={item.webViewLink}
+                      href={driveViewUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="h-8 px-3 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold inline-flex items-center gap-1.5"

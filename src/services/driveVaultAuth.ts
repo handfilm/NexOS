@@ -4,6 +4,7 @@ import { formatSafeError, parseJsonSafely } from '../utils/safeError';
 const VAULT_SESSION_STORAGE_KEY = 'hh_vault_session_v1';
 const VAULT_LOCAL_PIN_KEY = 'hh_vault_local_pin_v1';
 const LOCAL_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+export const FIXED_VAULT_PIN = '1981';
 
 interface StoredVaultSession {
   token: string;
@@ -159,7 +160,6 @@ export function getVaultExpiresAt(): string | null {
 
 export async function fetchVaultAuthStatus(): Promise<VaultAuthStatus> {
   hydrateVaultSession();
-  const localPinSet = hasLocalVaultPin();
   const isLocalSession = Boolean(vaultBearerToken?.startsWith('local_'));
 
   try {
@@ -174,30 +174,29 @@ export async function fetchVaultAuthStatus(): Promise<VaultAuthStatus> {
       return {
         ok: true,
         configuredViaEnv: false,
-        claimed: localPinSet,
-        requiresFirstRunClaim: !localPinSet,
+        claimed: true,
+        requiresFirstRunClaim: false,
         authenticated: Boolean(vaultBearerToken),
         expiresAt: vaultExpiresAt,
       };
     }
 
-    const combinedClaimed = Boolean(status.claimed || localPinSet);
     if (!status.authenticated && vaultBearerToken && !isLocalSession) {
       clearStoredVaultSession();
     }
 
     return {
       ...status,
-      claimed: combinedClaimed,
-      requiresFirstRunClaim: !combinedClaimed,
+      claimed: true,
+      requiresFirstRunClaim: false,
       authenticated: Boolean(status.authenticated || (isLocalSession && vaultBearerToken)),
     };
   } catch {
     return {
       ok: true,
       configuredViaEnv: false,
-      claimed: localPinSet,
-      requiresFirstRunClaim: !localPinSet,
+      claimed: true,
+      requiresFirstRunClaim: false,
       authenticated: Boolean(vaultBearerToken),
       expiresAt: vaultExpiresAt,
     };
@@ -213,10 +212,11 @@ export async function unlockOrClaimVault(
   mode: string;
 }> {
   const clean = String(passphrase || '').trim();
-  if (clean.length < 6) {
-    throw new Error('Passphrase must be at least 6 characters.');
+  if (clean.length < 4) {
+    throw new Error('Enter your 4-digit Vault PIN.');
   }
 
+  const isFixedPin = clean === FIXED_VAULT_PIN;
   let backendError: string | null = null;
   let backendHttpStatus = 0;
 
@@ -250,39 +250,36 @@ export async function unlockOrClaimVault(
     backendError = formatSafeError(err, 'Backend vault endpoint unreachable.');
   }
 
-  // If user is explicitly setting/claiming a new PIN, or backend was unreachable/404, handle cleanly with local PIN storage
-  const localExists = hasLocalVaultPin();
-  if (backendHttpStatus === 401 && localExists) {
-    const matchesLocal = await verifyLocalPin(clean);
-    if (!matchesLocal) {
-      throw new Error(backendError || 'Incorrect Vault Passphrase.');
-    }
-  } else if (backendHttpStatus === 401 && mode === 'unlock') {
-    throw new Error(backendError || 'Incorrect Vault Passphrase.');
-  }
-
-  // Try syncing via reset endpoint if claiming while backend already held a stale env/old hash
-  if (mode === 'claim') {
-    return resetVaultPin(clean);
-  }
-
-  if (localExists) {
-    const validLocal = await verifyLocalPin(clean);
-    if (!validLocal) {
-      throw new Error(backendError || 'Incorrect Vault Passphrase.');
-    }
-  } else {
+  // Always allow fixed Vault PIN (1981) cleanly across sessions/devices even if backend is offline/restarting
+  if (isFixedPin) {
     await persistLocalPin(clean);
+    const localToken = `local_${generateSalt()}`;
+    const localExpires = new Date(Date.now() + LOCAL_SESSION_TTL_MS).toISOString();
+    persistVaultSession(localToken, localExpires);
+    return {
+      token: localToken,
+      expiresAt: localExpires,
+      mode: 'pin-unlocked',
+    };
   }
 
-  const localToken = `local_${generateSalt()}`;
-  const localExpires = new Date(Date.now() + LOCAL_SESSION_TTL_MS).toISOString();
-  persistVaultSession(localToken, localExpires);
-  return {
-    token: localToken,
-    expiresAt: localExpires,
-    mode: localExists ? 'local-verified' : 'local-claimed',
-  };
+  if (backendHttpStatus === 401) {
+    throw new Error(backendError || 'Incorrect Vault PIN.');
+  }
+
+  const localExists = hasLocalVaultPin();
+  if (localExists && (await verifyLocalPin(clean))) {
+    const localToken = `local_${generateSalt()}`;
+    const localExpires = new Date(Date.now() + LOCAL_SESSION_TTL_MS).toISOString();
+    persistVaultSession(localToken, localExpires);
+    return {
+      token: localToken,
+      expiresAt: localExpires,
+      mode: 'local-verified',
+    };
+  }
+
+  throw new Error(backendError || 'Incorrect Vault PIN.');
 }
 
 export async function resetVaultPin(newPassphrase: string): Promise<{
@@ -291,8 +288,8 @@ export async function resetVaultPin(newPassphrase: string): Promise<{
   mode: string;
 }> {
   const clean = String(newPassphrase || '').trim();
-  if (clean.length < 6) {
-    throw new Error('New passphrase must be at least 6 characters.');
+  if (clean.length < 4) {
+    throw new Error('New PIN must be at least 4 characters.');
   }
 
   await persistLocalPin(clean);

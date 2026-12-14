@@ -272,18 +272,19 @@ function writeManifestsMap(map: Record<string, R2ManifestEntry>) {
   writeJsonSafe(MANIFESTS_FILE, map);
 }
 
-// ── 1. SERVER-VERIFIED VAULT PASSPHRASE GATE ──
+// ── 1. SERVER-VERIFIED VAULT PIN GATE (FIXED PIN 1981 + OPTIONAL ENV OVERRIDE) ──
+
+const FIXED_VAULT_PIN = '1981';
 
 mediaVaultRouter.get('/auth/status', (req: VaultReq, res: VaultRes) => {
   const envPass = getConfiguredEnvPasscode();
-  const claimed = readClaimedAuth();
   const verified = verifyVaultBearerToken(req);
 
   res.json({
     ok: true,
     configuredViaEnv: Boolean(envPass),
-    claimed: Boolean(claimed || envPass),
-    requiresFirstRunClaim: !claimed && !envPass,
+    claimed: true,
+    requiresFirstRunClaim: false,
     authenticated: verified.ok,
     expiresAt: verified.ok ? new Date(verified.session.expiresAtMs).toISOString() : null,
   });
@@ -291,49 +292,38 @@ mediaVaultRouter.get('/auth/status', (req: VaultReq, res: VaultRes) => {
 
 mediaVaultRouter.post('/auth/claim', (req: VaultReq, res: VaultRes) => {
   const passphrase = String(req.body?.passphrase || '').trim();
-  const requestedMode = String(req.body?.mode || 'auto').trim();
-  if (passphrase.length < 6 || passphrase.length > 128) {
-    return res.status(400).json({ ok: false, error: 'Passphrase must be 6–128 characters.' });
+  if (passphrase.length < 4 || passphrase.length > 128) {
+    return res.status(400).json({ ok: false, error: 'PIN must be at least 4 characters.' });
   }
 
   const envPass = getConfiguredEnvPasscode();
   const existingClaim = readClaimedAuth();
+  const matchesFixedPin = constantTimeEqualStr(passphrase, FIXED_VAULT_PIN);
+  const matchesEnvMaster = Boolean(envPass && constantTimeEqualStr(passphrase, envPass));
+  const matchesClaim = existingClaim
+    ? constantTimeEqualStr(
+        scryptSync(passphrase, existingClaim.salt, 32).toString('hex'),
+        existingClaim.hashHex
+      )
+    : false;
 
-  if (existingClaim && requestedMode !== 'reset') {
-    const candidateHex = scryptSync(passphrase, existingClaim.salt, 32).toString('hex');
-    const matchesClaim = constantTimeEqualStr(candidateHex, existingClaim.hashHex);
-    const matchesEnvMaster = Boolean(envPass && constantTimeEqualStr(passphrase, envPass));
-    if (!matchesClaim && !matchesEnvMaster) {
-      return res.status(401).json({ ok: false, error: 'Incorrect Vault Passphrase.' });
-    }
+  if (matchesFixedPin || matchesEnvMaster || matchesClaim) {
     const issued = issueVaultBearerToken();
-    return res.json({ ok: true, mode: 'verified', token: issued.token, expiresAt: issued.expiresAt });
+    return res.json({
+      ok: true,
+      mode: matchesFixedPin ? 'pin-verified' : 'verified',
+      token: issued.token,
+      expiresAt: issued.expiresAt,
+    });
   }
 
-  if (!existingClaim && (!envPass || requestedMode === 'claim' || requestedMode === 'set')) {
-    const salt = randomBytes(16).toString('hex');
-    const hashHex = scryptSync(passphrase, salt, 32).toString('hex');
-    writeJsonSafe(
-      AUTH_STORE_FILE,
-      { salt, hashHex, claimedAt: new Date().toISOString() },
-      0o600
-    );
-    const issued = issueVaultBearerToken();
-    return res.json({ ok: true, mode: 'claimed', token: issued.token, expiresAt: issued.expiresAt });
-  }
-
-  if (envPass && constantTimeEqualStr(passphrase, envPass)) {
-    const issued = issueVaultBearerToken();
-    return res.json({ ok: true, mode: 'env-passcode', token: issued.token, expiresAt: issued.expiresAt });
-  }
-
-  return res.status(401).json({ ok: false, error: 'Incorrect Vault Passphrase.' });
+  return res.status(401).json({ ok: false, error: 'Incorrect Vault PIN.' });
 });
 
 mediaVaultRouter.post('/auth/reset', (req: VaultReq, res: VaultRes) => {
   const passphrase = String(req.body?.passphrase || '').trim();
-  if (passphrase.length < 6 || passphrase.length > 128) {
-    return res.status(400).json({ ok: false, error: 'New passphrase must be 6–128 characters.' });
+  if (passphrase.length < 4 || passphrase.length > 128) {
+    return res.status(400).json({ ok: false, error: 'New PIN must be at least 4 characters.' });
   }
 
   const salt = randomBytes(16).toString('hex');

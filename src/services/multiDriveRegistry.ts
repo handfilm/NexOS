@@ -482,7 +482,7 @@ export async function resolvePlaybackSources(opts: {
     };
     if (isOnline) {
       onlineSubdomainCandidates.push(candidate);
-    } else if (host === preferredEngineHost) {
+    } else if (host === preferredEngineHost || host === 'xvideos-r2.handsandhead.com') {
       offlineSubdomainCandidates.push(candidate);
     }
   }
