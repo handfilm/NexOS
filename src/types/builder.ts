@@ -45,6 +45,7 @@ export type PrimaryNavId =
   | 'Online Store'
   | 'POS'
   | 'Agentic'
+  | 'POD Outreach'
   | 'SaaS Sales'
   | 'Settings';
 

@@ -282,8 +282,8 @@ mediaVaultRouter.get('/auth/status', (req: VaultReq, res: VaultRes) => {
   res.json({
     ok: true,
     configuredViaEnv: Boolean(envPass),
-    claimed: Boolean(envPass || claimed),
-    requiresFirstRunClaim: !envPass && !claimed,
+    claimed: Boolean(claimed || envPass),
+    requiresFirstRunClaim: !claimed && !envPass,
     authenticated: verified.ok,
     expiresAt: verified.ok ? new Date(verified.session.expiresAtMs).toISOString() : null,
   });
@@ -291,21 +291,26 @@ mediaVaultRouter.get('/auth/status', (req: VaultReq, res: VaultRes) => {
 
 mediaVaultRouter.post('/auth/claim', (req: VaultReq, res: VaultRes) => {
   const passphrase = String(req.body?.passphrase || '').trim();
+  const requestedMode = String(req.body?.mode || 'auto').trim();
   if (passphrase.length < 6 || passphrase.length > 128) {
     return res.status(400).json({ ok: false, error: 'Passphrase must be 6–128 characters.' });
   }
 
   const envPass = getConfiguredEnvPasscode();
-  if (envPass) {
-    if (!constantTimeEqualStr(passphrase, envPass)) {
-      return res.status(401).json({ ok: false, error: 'Invalid Vault Passcode.' });
+  const existingClaim = readClaimedAuth();
+
+  if (existingClaim && requestedMode !== 'reset') {
+    const candidateHex = scryptSync(passphrase, existingClaim.salt, 32).toString('hex');
+    const matchesClaim = constantTimeEqualStr(candidateHex, existingClaim.hashHex);
+    const matchesEnvMaster = Boolean(envPass && constantTimeEqualStr(passphrase, envPass));
+    if (!matchesClaim && !matchesEnvMaster) {
+      return res.status(401).json({ ok: false, error: 'Incorrect Vault Passphrase.' });
     }
     const issued = issueVaultBearerToken();
-    return res.json({ ok: true, mode: 'env-passcode', token: issued.token, expiresAt: issued.expiresAt });
+    return res.json({ ok: true, mode: 'verified', token: issued.token, expiresAt: issued.expiresAt });
   }
 
-  const existingClaim = readClaimedAuth();
-  if (!existingClaim) {
+  if (!existingClaim && (!envPass || requestedMode === 'claim' || requestedMode === 'set')) {
     const salt = randomBytes(16).toString('hex');
     const hashHex = scryptSync(passphrase, salt, 32).toString('hex');
     writeJsonSafe(
@@ -317,13 +322,29 @@ mediaVaultRouter.post('/auth/claim', (req: VaultReq, res: VaultRes) => {
     return res.json({ ok: true, mode: 'claimed', token: issued.token, expiresAt: issued.expiresAt });
   }
 
-  const candidateHex = scryptSync(passphrase, existingClaim.salt, 32).toString('hex');
-  if (!constantTimeEqualStr(candidateHex, existingClaim.hashHex)) {
-    return res.status(401).json({ ok: false, error: 'Incorrect Vault Passphrase.' });
+  if (envPass && constantTimeEqualStr(passphrase, envPass)) {
+    const issued = issueVaultBearerToken();
+    return res.json({ ok: true, mode: 'env-passcode', token: issued.token, expiresAt: issued.expiresAt });
   }
 
+  return res.status(401).json({ ok: false, error: 'Incorrect Vault Passphrase.' });
+});
+
+mediaVaultRouter.post('/auth/reset', (req: VaultReq, res: VaultRes) => {
+  const passphrase = String(req.body?.passphrase || '').trim();
+  if (passphrase.length < 6 || passphrase.length > 128) {
+    return res.status(400).json({ ok: false, error: 'New passphrase must be 6–128 characters.' });
+  }
+
+  const salt = randomBytes(16).toString('hex');
+  const hashHex = scryptSync(passphrase, salt, 32).toString('hex');
+  writeJsonSafe(
+    AUTH_STORE_FILE,
+    { salt, hashHex, claimedAt: new Date().toISOString() },
+    0o600
+  );
   const issued = issueVaultBearerToken();
-  return res.json({ ok: true, mode: 'verified', token: issued.token, expiresAt: issued.expiresAt });
+  return res.json({ ok: true, mode: 'reset', token: issued.token, expiresAt: issued.expiresAt });
 });
 
 mediaVaultRouter.post('/auth/logout', (req: VaultReq, res: VaultRes) => {

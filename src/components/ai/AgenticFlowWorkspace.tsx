@@ -2,10 +2,13 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Check,
+  CheckCircle2,
+  Copy,
   Database,
   ExternalLink,
   Factory,
   Layers,
+  MessageSquare,
   Package,
   Play,
   RefreshCw,
@@ -24,8 +27,11 @@ import {
 } from '../../engine/realDataVault';
 import { useBuilderStore } from '../../store/builderStore';
 import { ScaleCustomer, ScaleOrder, ScaleProduct, ScaleSupplier } from '../../types/scaleEnterprise';
+import { formatSafeError, parseJsonSafely } from '../../utils/safeError';
 
-export type FlowAgentId = 'order' | 'supplier' | 'catalog_crm' | 'rawx_stage';
+export type FlowAgentId = 'order' | 'supplier' | 'catalog_crm' | 'rawx_stage' | 'outreach';
+
+const SWARM_OUTREACH_WEBHOOK_KEY = 'hh_swarm_outreach_webhook_v1';
 
 type FlowStepPhase = 'idle' | 'command' | 'agent' | 'result';
 
@@ -108,6 +114,48 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
 
   // Catalog & CRM filter controls
   const [crmFocus, setCrmFocus] = useState<'all' | 'skus' | 'customers'>('all');
+
+  // Customer Outreach step state
+  const [outreachQuery, setOutreachQuery] = useState('');
+  const [outreachSegment, setOutreachSegment] = useState<string>('All');
+  const [selectedCustomerIds, setSelectedCustomerIds] = useState<string[]>([]);
+  const [outreachTemplate, setOutreachTemplate] = useState<string>(
+    'Hi {{name}}, HANDS & HEAD has fresh restocks & priority allocation ready for {{segment}} buyers in {{city}}. Reply to reserve or view shop.handsandhead.com.'
+  );
+  const [outreachWebhookUrl, setOutreachWebhookUrl] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return window.localStorage.getItem(SWARM_OUTREACH_WEBHOOK_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [outreachConfirmed, setOutreachConfirmed] = useState(false);
+  const [outreachBusy, setOutreachBusy] = useState(false);
+  const [outreachStatusMsg, setOutreachStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const outreachMatches = useMemo(() => {
+    return queryVaultCustomers({
+      query: outreachQuery.trim(),
+      segment: outreachSegment as 'All' | ScaleCustomer['segment'],
+      branch: 'ALL',
+      sortBy: 'ltv_desc',
+      page: 1,
+      pageSize: 20,
+    });
+  }, [outreachQuery, outreachSegment]);
+
+  const selectedCustomers = useMemo(() => {
+    const idSet = new Set(selectedCustomerIds);
+    return outreachMatches.pageItems.filter((c) => idSet.has(c.id));
+  }, [outreachMatches.pageItems, selectedCustomerIds]);
+
+  const interpolateOutreachPreview = (cust: ScaleCustomer) =>
+    outreachTemplate
+      .replace(/\{\{\s*name\s*\}\}/gi, cust.name || cust.company || 'Partner')
+      .replace(/\{\{\s*company\s*\}\}/gi, cust.company || cust.name || 'Partner')
+      .replace(/\{\{\s*city\s*\}\}/gi, cust.city || cust.country || 'Dhaka')
+      .replace(/\{\{\s*segment\s*\}\}/gi, cust.segment || 'VIP');
 
   const supplierRegions = useMemo(() => {
     const counts = new Map<string, number>();
@@ -192,6 +240,14 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
         accentHex: '#facc15',
         icon: <Layers className="w-4 h-4" />,
       },
+      {
+        id: 'outreach' as FlowAgentId,
+        title: bn ? 'কাস্টমার আউটরিচ' : 'Customer Outreach',
+        metric: `${selectedCustomerIds.length} Selected`,
+        sub: 'Local Match · Preview · Confirm Send',
+        accentHex: '#a855f7',
+        icon: <MessageSquare className="w-4 h-4" />,
+      },
     ],
     [
       bn,
@@ -201,6 +257,7 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
       vault.stats.productsCount,
       vault.stats.suppliersCount,
       vault.stats.totalGmvBdt,
+      selectedCustomerIds.length,
     ]
   );
 
@@ -403,6 +460,40 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
       return;
     }
 
+    if (agentId === 'outreach') {
+      const searchStr =
+        cmd && !/outreach|message|whatsapp|campaign|customer/i.test(cmd) ? cmd : outreachQuery;
+      if (searchStr !== outreachQuery) setOutreachQuery(searchStr);
+      const res = queryVaultCustomers({
+        query: searchStr.trim(),
+        segment: outreachSegment as 'All' | ScaleCustomer['segment'],
+        branch: 'ALL',
+        sortBy: 'ltv_desc',
+        page: 1,
+        pageSize: 20,
+      });
+      setOutreachConfirmed(false);
+      finishWithResult({
+        agentId: 'outreach',
+        commandText: cmd || 'Customer Outreach Match & Preview',
+        headline: `${res.totalMatched.toLocaleString()} Matching Customers (${res.queryMs}ms)`,
+        summaryMetrics: [
+          { label: 'Matched', value: `${res.totalMatched.toLocaleString()}` },
+          { label: 'Queued', value: `${selectedCustomerIds.length}` },
+          { label: 'Send Guard', value: outreachConfirmed ? 'Confirmed' : 'Review First' },
+        ],
+        customers: res.pageItems.slice(0, 4),
+        activityPayload: {
+          type: 'SECTION_UPDATED',
+          title: `Outreach Step Prepared for ${res.totalMatched.toLocaleString()} Customers`,
+          detail: 'Local customer match complete — awaiting explicit message review & confirmation.',
+          routeOrSku: 'OUTREACH // REVIEW',
+          actor: 'Customer Outreach Agent',
+        },
+      });
+      return;
+    }
+
     // RAWx Stage Agent: Shuffle, Section Update, or Live Domain Preview (RAWx / Arutemika / Storyboard)
     const mode = overrides?.stageMode ?? (/arutemika|storyboard|rawx/i.test(cmd) ? 'preview' : 'shuffle');
     const domainId =
@@ -535,6 +626,10 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
       executeSwarmDirective('custom', raw);
       return;
     }
+    if (/outreach|whatsapp|notify|blast|follow[- ]?up|restock alert/.test(q)) {
+      runAgent('outreach', commandInput);
+      return;
+    }
     if (/supplier|factory|moq|gazipur|savar|dhaka|chattogram|lwg|capacity/.test(q)) {
       runAgent('supplier', commandInput);
       return;
@@ -552,6 +647,82 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
       return;
     }
     runAgent(selectedAgent, commandInput);
+  };
+
+  const handleConfirmOutreachDispatch = async () => {
+    setOutreachStatusMsg(null);
+    if (!outreachConfirmed) {
+      setOutreachStatusMsg({
+        ok: false,
+        text: bn
+          ? 'পাঠানোর আগে রিভিউ ও কনফার্ম চেকবক্স টিক দিন।'
+          : 'Check the review confirmation box before dispatching.',
+      });
+      return;
+    }
+    if (selectedCustomers.length === 0) {
+      setOutreachStatusMsg({
+        ok: false,
+        text: bn ? 'অন্তত ১ জন কাস্টমার নির্বাচন করুন।' : 'Select at least one matched customer.',
+      });
+      return;
+    }
+    const hook = outreachWebhookUrl.trim();
+    if (!/^https:\/\/.+/i.test(hook)) {
+      setOutreachStatusMsg({
+        ok: false,
+        text: bn
+          ? 'বৈধ https:// Webhook বা Apps Script URL দিন।'
+          : 'Enter a valid public https:// Webhook or Apps Script URL.',
+      });
+      return;
+    }
+    try {
+      window.localStorage.setItem(SWARM_OUTREACH_WEBHOOK_KEY, hook);
+    } catch {}
+
+    setOutreachBusy(true);
+    try {
+      const payloadMessages = selectedCustomers.map((c) => ({
+        customerId: c.id,
+        name: c.name,
+        company: c.company || '',
+        email: c.email || '',
+        phone: c.phone || '',
+        segment: c.segment,
+        message: interpolateOutreachPreview(c),
+      }));
+
+      const res = await fetch('/api/outreach/dispatch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          webhookUrl: hook,
+          channel: 'swarm_customer_outreach',
+          confirmed: true,
+          messages: payloadMessages,
+        }),
+      });
+      const raw = await res.text();
+      const parsed = parseJsonSafely<Record<string, unknown>>(raw);
+      if (!res.ok || !parsed?.ok) {
+        throw new Error(formatSafeError(parsed?.error ?? parsed?.message ?? raw, `HTTP ${res.status}`));
+      }
+      setOutreachStatusMsg({
+        ok: true,
+        text: bn
+          ? `${selectedCustomers.length} জন কাস্টমারকে কনফার্মড ডিসপ্যাচ সম্পন্ন (HTTP ${String(parsed.httpStatus || 200)})।`
+          : `Dispatched ${selectedCustomers.length} confirmed message(s) (HTTP ${String(parsed.httpStatus || 200)}).`,
+      });
+      setOutreachConfirmed(false);
+    } catch (err: unknown) {
+      setOutreachStatusMsg({
+        ok: false,
+        text: formatSafeError(err, 'Outreach dispatch failed.'),
+      });
+    } finally {
+      setOutreachBusy(false);
+    }
   };
 
   const handleApplyAndLogToFeed = () => {
@@ -662,13 +833,20 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
           >
             Shuffle RAWx Reels
           </button>
+          <button
+            type="button"
+            onClick={() => runAgent('outreach', 'Customer Outreach')}
+            className="px-2.5 py-1 rounded-md bg-[#101019] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-mono text-zinc-300 hover:text-white cursor-pointer"
+          >
+            Customer Outreach
+          </button>
         </div>
       </form>
 
-      {/* 2. 4 Specialized Agents Grid */}
+      {/* 2. Specialized Agents Grid */}
       <div
         className={`grid gap-3 ${
-          compact ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+          compact ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5'
         }`}
       >
         {agentCards.map((ag) => {
@@ -929,6 +1107,186 @@ export const AgenticFlowWorkspace: React.FC<AgenticFlowWorkspaceProps> = ({ comp
                 <span>{dom.label}</span>
               </button>
             ))}
+          </div>
+        )}
+
+        {selectedAgent === 'outreach' && (
+          <div className="space-y-3 rounded-lg bg-[#050507] border border-white/[0.1] p-3">
+            {/* Step 1: Fast Local Customer Search */}
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={outreachQuery}
+                onChange={(e) => {
+                  setOutreachQuery(e.target.value);
+                  setOutreachConfirmed(false);
+                }}
+                placeholder={bn ? 'কাস্টমার খুঁজুন (নাম, শহর, ইমেইল)...' : 'Local customer search (name, city, tag)...'}
+                className="flex-1 min-w-[200px] h-8 px-2.5 bg-[#0d0d12] border border-white/[0.12] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#a855f7]"
+              />
+              {(['All', 'VIP D2C', 'B2B Key Account', 'EU Distributor', 'JP Concept Store'] as const).map((seg) => (
+                <button
+                  key={seg}
+                  type="button"
+                  onClick={() => {
+                    setOutreachSegment(seg);
+                    setOutreachConfirmed(false);
+                  }}
+                  className={`h-8 px-2.5 text-[11px] font-mono border cursor-pointer ${
+                    outreachSegment === seg
+                      ? 'bg-[#a855f7] border-[#a855f7] text-white font-semibold'
+                      : 'bg-[#0d0d12] border-white/[0.1] text-zinc-300 hover:text-white'
+                  }`}
+                >
+                  {seg}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  const ids = outreachMatches.pageItems.map((c) => c.id);
+                  setSelectedCustomerIds(selectedCustomerIds.length === ids.length ? [] : ids);
+                  setOutreachConfirmed(false);
+                }}
+                className="h-8 px-2.5 bg-[#101019] border border-white/[0.12] text-[11px] font-mono text-zinc-200 hover:text-white cursor-pointer"
+              >
+                {selectedCustomerIds.length > 0 ? 'Clear Selection' : `Select (${outreachMatches.pageItems.length})`}
+              </button>
+            </div>
+
+            {/* Matching Customers List */}
+            <div className="max-h-44 overflow-y-auto divide-y divide-white/[0.06] border border-white/[0.08] bg-[#09090B]">
+              {outreachMatches.pageItems.length === 0 ? (
+                <div className="p-3 text-xs text-zinc-500">No matching local customers found.</div>
+              ) : (
+                outreachMatches.pageItems.map((c) => {
+                  const checked = selectedCustomerIds.includes(c.id);
+                  return (
+                    <label
+                      key={c.id}
+                      className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs hover:bg-white/[0.03] cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            setSelectedCustomerIds((prev) =>
+                              prev.includes(c.id) ? prev.filter((x) => x !== c.id) : [...prev, c.id]
+                            );
+                            setOutreachConfirmed(false);
+                          }}
+                          className="accent-[#a855f7]"
+                        />
+                        <span className="font-medium text-zinc-100 truncate">
+                          {c.company ? `${c.company} (${c.name})` : c.name}
+                        </span>
+                        <span className="text-[11px] font-mono text-zinc-500 truncate">
+                          {c.email || c.phone || c.city || '—'}
+                        </span>
+                      </span>
+                      <span className="text-[11px] font-mono text-zinc-400 shrink-0 tabular-nums">
+                        {c.segment} · ৳{c.lifetimeSpendBdt.toLocaleString()}
+                      </span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Step 2: Message Draft + Preview */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-mono text-zinc-400">
+                  {bn ? 'মেসেজ টেমপ্লেট ({{name}}, {{company}}, {{city}}, {{segment}})' : 'Message Template ({{name}}, {{company}}, {{city}}, {{segment}})'}
+                </div>
+                <textarea
+                  rows={3}
+                  value={outreachTemplate}
+                  onChange={(e) => {
+                    setOutreachTemplate(e.target.value);
+                    setOutreachConfirmed(false);
+                  }}
+                  className="w-full p-2.5 bg-[#0d0d12] border border-white/[0.12] text-xs text-zinc-100 focus:outline-none focus:border-[#a855f7]"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400">
+                  <span>{bn ? 'লাইভ প্রিভিউ (১ম প্রাপক)' : 'Live Preview (First Selected)'}</span>
+                  {selectedCustomers[0] && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(interpolateOutreachPreview(selectedCustomers[0])).catch(() => {});
+                      }}
+                      className="text-zinc-300 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" />
+                      <span>Copy</span>
+                    </button>
+                  )}
+                </div>
+                <div className="p-2.5 min-h-[76px] bg-[#09090B] border border-white/[0.08] text-xs text-zinc-200 whitespace-pre-wrap">
+                  {selectedCustomers[0]
+                    ? interpolateOutreachPreview(selectedCustomers[0])
+                    : outreachMatches.pageItems[0]
+                      ? interpolateOutreachPreview(outreachMatches.pageItems[0])
+                      : 'Select a customer above to preview exact message.'}
+                </div>
+              </div>
+            </div>
+
+            {/* Step 3: Webhook / Apps Script URL + Explicit Confirmation Guard */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <input
+                type="url"
+                value={outreachWebhookUrl}
+                onChange={(e) => {
+                  setOutreachWebhookUrl(e.target.value);
+                  try {
+                    window.localStorage.setItem(SWARM_OUTREACH_WEBHOOK_KEY, e.target.value);
+                  } catch {}
+                }}
+                placeholder="https://script.google.com/macros/s/.../exec (Outreach Webhook)"
+                className="flex-1 min-w-[260px] h-9 px-2.5 bg-[#0d0d12] border border-white/[0.12] text-xs font-mono text-white placeholder:text-zinc-600 focus:outline-none focus:border-[#a855f7]"
+              />
+              <label className="inline-flex items-center gap-2 text-xs text-zinc-200 cursor-pointer px-2 py-1 border border-white/[0.1] bg-[#0d0d12]">
+                <input
+                  type="checkbox"
+                  checked={outreachConfirmed}
+                  onChange={(e) => setOutreachConfirmed(e.target.checked)}
+                  className="accent-[#10b981]"
+                />
+                <span>{bn ? 'প্রিভিউ যাচাই ও পাঠাতে সম্মত' : 'Confirm preview & approve send'}</span>
+              </label>
+              <button
+                type="button"
+                disabled={outreachBusy || !outreachConfirmed || selectedCustomers.length === 0}
+                onClick={handleConfirmOutreachDispatch}
+                className="h-9 px-3.5 bg-[#10b981] hover:bg-[#059669] disabled:opacity-40 text-[#050507] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>
+                  {outreachBusy
+                    ? 'Dispatching...'
+                    : bn
+                      ? `পাঠান (${selectedCustomers.length})`
+                      : `Dispatch Confirmed (${selectedCustomers.length})`}
+                </span>
+              </button>
+            </div>
+
+            {outreachStatusMsg && (
+              <div
+                className={`px-3 py-2 text-xs font-mono border ${
+                  outreachStatusMsg.ok
+                    ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200'
+                    : 'bg-rose-950/30 border-rose-500/40 text-rose-200'
+                }`}
+              >
+                {outreachStatusMsg.text}
+              </div>
+            )}
           </div>
         )}
 

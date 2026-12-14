@@ -118,6 +118,7 @@ import {
   WorkspaceToolExecutionResult,
 } from '../engine/hybridSwarmEngine';
 import { queryVaultBrain } from '../engine/realDataVault';
+import { formatSafeError, parseJsonSafely } from '../utils/safeError';
 import {
   SWARM_DIRECTIVE_PRESETS,
   auditTemplateQa,
@@ -2704,6 +2705,114 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const elapsedNow = () =>
       Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - tStart));
 
+    const triggerLocalBrainFallback = (reasonRaw: unknown) => {
+      const reason = formatSafeError(reasonRaw, 'Gemini stream unavailable');
+      const cur = stateRef.current;
+      const currentList = cur.templates[cur.activeTemplateKey] || [];
+      const localRes = runLocalBrainSynthesis({
+        prompt: effectivePrompt,
+        sections: currentList,
+        mediaPool: cur.mediaPool,
+        products: cur.products,
+        markets: cur.markets,
+        metaobjects: cur.metaobjects,
+        visualMemories: cur.visualMemories,
+        activeBranch: cur.activeBranch,
+        iteration: cur.shuffleIteration + cur.swarm.config.distantStrideSeed,
+      });
+
+      const localDiffs: SwarmDiffEntry[] = [];
+      if (localRes.selectedSectionId) {
+        const createdSec = localRes.nextSections.find((sec) => sec.id === localRes.selectedSectionId);
+        if (createdSec) {
+          localDiffs.push({
+            id: `diff-fb-sec-${createdSec.id}`,
+            entityType: 'section',
+            entityId: createdSec.id,
+            label: `${cur.activeTemplateKey} · ${createdSec.name}`,
+            action: 'patched',
+            fields: [
+              { field: 'heading', before: '—', after: createdSec.props.heading },
+              {
+                field: 'sections',
+                before: String(currentList.length),
+                after: String(localRes.nextSections.length),
+              },
+            ],
+          });
+        }
+      }
+      if (localRes.newMetaobject) {
+        localDiffs.push({
+          id: `diff-fb-meta-${localRes.newMetaobject.id}`,
+          entityType: 'metaobject',
+          entityId: localRes.newMetaobject.id,
+          label: localRes.newMetaobject.handle,
+          action: 'created',
+          fields: [{ field: 'title', before: '—', after: localRes.newMetaobject.title }],
+        });
+      }
+      if (localRes.newProducts && localRes.newProducts.length > 0) {
+        localRes.newProducts.forEach((np) => {
+          localDiffs.push({
+            id: `diff-fb-prd-${np.id}`,
+            entityType: 'product',
+            entityId: np.id,
+            label: `${np.sku} · ${np.title}`,
+            action: 'created',
+            fields: [{ field: 'priceBdt', before: '—', after: `৳${np.priceBdt.toLocaleString()}` }],
+          });
+        });
+      }
+
+      dispatch({
+        type: 'SWARM_LOCAL_INSTANT_RUN',
+        payload: {
+          directiveId,
+          promptText: effectivePrompt,
+          nextSections: localRes.nextSections,
+          newMetaobject: localRes.newMetaobject,
+          newProducts: localRes.newProducts,
+          selectedSectionId: localRes.selectedSectionId,
+          nextIterationDelta: localRes.nextIterationDelta,
+          executionMs: localRes.executionMs,
+          summaryEn: localRes.summaryEn,
+          summaryBn: localRes.summaryBn,
+          tags: localRes.tags,
+        },
+      });
+
+      const baseNarrative = detectedLang === 'bn' ? localRes.summaryBn : localRes.summaryEn;
+      const fallbackNote =
+        detectedLang === 'bn'
+          ? `লোকাল ব্রেন ফ্যালব্যাক সক্রিয় হয়েছে (${reason})`
+          : `Local Brain fallback active (${reason})`;
+
+      dispatch({
+        type: 'SWARM_SET_STREAM_RUN',
+        payload: {
+          runId,
+          prompt: effectivePrompt,
+          detectedLang,
+          brainUsed: 'local',
+          status: 'completed',
+          activeAgent: 'QA-SENTINEL',
+          phaseLabelEn: `Local Brain Fallback · ${localRes.executionMs}ms (${reason})`,
+          phaseLabelBn: `লোকাল ব্রেন ফ্যালব্যাক · ${localRes.executionMs}ms (${reason})`,
+          narrativeText: `${baseNarrative}\n\n[${fallbackNote}]`,
+          localLatencyMs: localRes.executionMs,
+          totalElapsedMs: elapsedNow(),
+          hasVisionAttachment: hasVision,
+          hasVoiceInput: hasVoice,
+          toolCalls: [],
+          diffs: localDiffs,
+          snapshotId: runId,
+          errorMessage: null,
+          canEscalateToGemini: true,
+        },
+      });
+    };
+
     void (async () => {
       try {
         let nextEndpoint = '/api/gemini/swarm/stream';
@@ -2732,21 +2841,13 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
           });
 
           if (!res.ok) {
-            const errJson = await res.json().catch(() => ({}));
-            const msg = String(errJson?.error || `HTTP ${res.status} from Hybrid Swarm`);
-            dispatch({
-              type: 'SWARM_PATCH_STREAM_RUN',
-              payload: {
-                runId,
-                patch: {
-                  status: 'error',
-                  errorMessage: msg,
-                  totalElapsedMs: elapsedNow(),
-                  phaseLabelEn: 'Gemini stream unavailable',
-                  phaseLabelBn: 'জেমিনি স্ট্রিম পাওয়া যায়নি',
-                },
-              },
-            });
+            const rawText = await res.text().catch(() => '');
+            const parsedJson = parseJsonSafely<Record<string, unknown>>(rawText);
+            const msg = formatSafeError(
+              parsedJson?.error ?? parsedJson?.message ?? (rawText && !rawText.trim().startsWith('<') ? rawText : null),
+              `HTTP ${res.status}`
+            );
+            triggerLocalBrainFallback(msg);
             return;
           }
 
@@ -2754,6 +2855,7 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
             sessionId: string;
             clientTools: Array<{ id: string; name: string; args: Record<string, unknown> }>;
           } | null = null;
+          let fallbackTriggeredFromSse = false;
 
           await consumeSseResponse(res, (eventName, data) => {
             if (eventName === 'phase') {
@@ -2766,18 +2868,25 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
                   patch: {
                     status: 'streaming',
                     activeAgent: agentId,
-                    phaseLabelEn: String(data['labelEn'] || 'Streaming...'),
-                    phaseLabelBn: String(data['labelBn'] || 'স্ট্রিম চলছে...'),
+                    phaseLabelEn: formatSafeError(data['labelEn'], 'Streaming...'),
+                    phaseLabelBn: formatSafeError(data['labelBn'], 'স্ট্রিম চলছে...'),
                     totalElapsedMs: elapsedNow(),
                   },
                 },
               });
             } else if (eventName === 'narrative_delta') {
+              const rawDelta = data['delta'];
+              const deltaText =
+                typeof rawDelta === 'string'
+                  ? rawDelta
+                  : rawDelta && typeof rawDelta === 'object'
+                    ? formatSafeError(rawDelta, '')
+                    : '';
               dispatch({
                 type: 'SWARM_PATCH_STREAM_RUN',
                 payload: {
                   runId,
-                  narrativeDelta: String(data['delta'] || ''),
+                  narrativeDelta: deltaText,
                   patch: { totalElapsedMs: elapsedNow() },
                 },
               });
@@ -2859,19 +2968,9 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
               };
             } else if (eventName === 'error') {
               finished = true;
-              dispatch({
-                type: 'SWARM_PATCH_STREAM_RUN',
-                payload: {
-                  runId,
-                  patch: {
-                    status: 'error',
-                    errorMessage: String(data['error'] || 'Gemini SSE error'),
-                    totalElapsedMs: elapsedNow(),
-                    phaseLabelEn: 'Error during Gemini stream',
-                    phaseLabelBn: 'জেমিনি স্ট্রিমে ত্রুটি হয়েছে',
-                  },
-                },
-              });
+              fallbackTriggeredFromSse = true;
+              const sseErr = formatSafeError(data['error'] ?? data['message'], 'Gemini stream unavailable');
+              triggerLocalBrainFallback(sseErr);
             } else if (eventName === 'done') {
               finished = true;
               const finalElapsed = elapsedNow();
@@ -2916,9 +3015,18 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
             }
           });
 
+          if (fallbackTriggeredFromSse) {
+            return;
+          }
+
           if (finished || !pendingContinuation) {
             if (!finished) {
               const finalElapsed = elapsedNow();
+              const curStream = stateRef.current.swarm.streamRun;
+              if (!curStream?.narrativeText && (curStream?.toolCalls?.length || 0) === 0) {
+                triggerLocalBrainFallback('Empty stream response');
+                return;
+              }
               dispatch({
                 type: 'SWARM_PATCH_STREAM_RUN',
                 payload: {
@@ -3030,20 +3138,8 @@ export const BuilderStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
         }
       } catch (err: unknown) {
         if ((err as { name?: string })?.name === 'AbortError') return;
-        const message = err instanceof Error ? err.message : 'Hybrid Swarm connection failed';
-        dispatch({
-          type: 'SWARM_PATCH_STREAM_RUN',
-          payload: {
-            runId,
-            patch: {
-              status: 'error',
-              errorMessage: message,
-              totalElapsedMs: elapsedNow(),
-              phaseLabelEn: 'Connection error',
-              phaseLabelBn: 'কানেকশন ত্রুটি',
-            },
-          },
-        });
+        const message = formatSafeError(err, 'Hybrid Swarm stream unavailable');
+        triggerLocalBrainFallback(message);
       } finally {
         if (streamAbortRef.current === controller) {
           streamAbortRef.current = null;

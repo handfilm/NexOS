@@ -1536,6 +1536,258 @@ app.post('/api/vault/fetch-url', async (req, res) => {
   }
 });
 
+/* ── 4F-2. SAFE CONFIRMED OUTREACH WEBHOOK / APPS SCRIPT DISPATCH ── */
+app.post('/api/outreach/dispatch', async (req, res) => {
+  try {
+    const {
+      webhookUrl = '',
+      channel = 'customer_outreach',
+      confirmed = false,
+      messages = [],
+      product = null,
+    } = req.body || {};
+
+    if (confirmed !== true) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Outreach dispatch requires explicit confirmation before sending.',
+      });
+    }
+
+    const cleanUrl = String(webhookUrl || '').trim();
+    if (!isSafeExternalHttpsWebhook(cleanUrl)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Webhook / Apps Script URL must be a valid public https:// URL.',
+      });
+    }
+
+    const items = Array.isArray(messages) ? messages : [];
+    if (items.length === 0) {
+      return res.status(400).json({
+        ok: false,
+        error: 'No approved messages queued for dispatch.',
+      });
+    }
+
+    const upstream = await fetch(cleanUrl, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'HandsAndHead-OutreachDispatcher/1.0',
+      },
+      body: JSON.stringify({
+        source: 'admin.handsandhead.com',
+        channel: String(channel || 'customer_outreach'),
+        dispatchedAt: new Date().toISOString(),
+        product: product || undefined,
+        count: items.length,
+        messages: items.slice(0, 200),
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+
+    if (upstream.url && !isSafeExternalHttpsWebhook(upstream.url)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Webhook redirect targeted a restricted host.',
+      });
+    }
+
+    const responseText = await upstream.text().catch(() => '');
+    if (!upstream.ok) {
+      return res.status(502).json({
+        ok: false,
+        httpStatus: upstream.status,
+        error: `Webhook endpoint returned HTTP ${upstream.status}${responseText ? `: ${responseText.slice(0, 180)}` : ''}`,
+      });
+    }
+
+    return res.json({
+      ok: true,
+      httpStatus: upstream.status,
+      dispatchedCount: items.length,
+      dispatchedAt: new Date().toISOString(),
+      responsePreview: responseText.slice(0, 240),
+    });
+  } catch (err) {
+    return res.status(500).json({
+      ok: false,
+      error: err?.message || 'Outreach webhook dispatch failed.',
+    });
+  }
+});
+
+/* ── 4F-3. SHOP.HANDSANDHEAD.COM LIVE POD STOREFRONT SYNC (ZERO MOCK FALLBACK) ── */
+function normalizePodCategory(rawType, rawTags, rawTitle) {
+  const hay = `${rawType || ''} ${Array.isArray(rawTags) ? rawTags.join(' ') : rawTags || ''} ${rawTitle || ''}`.toLowerCase();
+  if (/hoodie|pullover|zip-up|fleece/.test(hay)) return 'Hoodie';
+  if (/sweatshirt|crewneck|crew-neck/.test(hay)) return 'Sweatshirt';
+  if (/trouser|pant|cargo|jogger|chino|denim/.test(hay)) return 'Trouser';
+  if (/t-shirt|tee|tshirt|jersey/.test(hay)) return 'T-Shirt';
+  return String(rawType || '').trim() || 'Apparel';
+}
+
+function stripHtmlTags(raw) {
+  return String(raw || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+app.post('/api/admin/pod/sync-shop', async (req, res) => {
+  try {
+    const customFeedUrl = String(req.body?.feedUrl || '').trim();
+    const candidates = [];
+
+    if (customFeedUrl) {
+      if (!isSafeExternalHttpsWebhook(customFeedUrl)) {
+        return res.status(400).json({
+          ok: false,
+          products: [],
+          error: 'Storefront feed URL must be a valid public https:// URL.',
+        });
+      }
+      candidates.push(customFeedUrl);
+    } else {
+      candidates.push(
+        'https://shop.handsandhead.com/products.json?limit=250',
+        'https://shop.handsandhead.com/collections/all/products.json?limit=250'
+      );
+    }
+
+    let fetchedPayload = null;
+    let usedUrl = '';
+    let lastErr = '';
+
+    for (const url of candidates) {
+      try {
+        const up = await fetch(url, {
+          method: 'GET',
+          redirect: 'follow',
+          headers: {
+            Accept: 'application/json, text/plain, */*',
+            'User-Agent': 'HandsAndHead-AdminPodSync/1.0',
+          },
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!up.ok) {
+          lastErr = `${url} returned HTTP ${up.status}`;
+          continue;
+        }
+        const text = await up.text();
+        if (/^\s*<!doctype|^\s*<html/i.test(text)) {
+          lastErr = `${url} returned HTML instead of product JSON`;
+          continue;
+        }
+        const parsed = JSON.parse(text);
+        const list = Array.isArray(parsed)
+          ? parsed
+          : Array.isArray(parsed?.products)
+            ? parsed.products
+            : Array.isArray(parsed?.items)
+              ? parsed.items
+              : null;
+        if (list) {
+          fetchedPayload = list;
+          usedUrl = up.url || url;
+          break;
+        }
+        lastErr = `${url} did not return a products array`;
+      } catch (e) {
+        lastErr = e?.message || `Failed fetching ${url}`;
+      }
+    }
+
+    if (!fetchedPayload) {
+      return res.status(502).json({
+        ok: false,
+        products: [],
+        error: lastErr || 'Unable to sync catalog from shop.handsandhead.com.',
+      });
+    }
+
+    const normalized = fetchedPayload
+      .map((item) => {
+        const title = String(item?.title || item?.name || '').trim();
+        const handle = String(item?.handle || '').trim();
+        if (!title) return null;
+
+        const rawVariants = Array.isArray(item?.variants) ? item.variants : [];
+        const variants = rawVariants.map((v) => ({
+          id: String(v?.id || ''),
+          title: String(v?.title || v?.option1 || 'Default'),
+          sku: String(v?.sku || ''),
+          price: String(v?.price || item?.price || ''),
+          available: v?.available !== false && (v?.inventory_quantity === undefined || Number(v.inventory_quantity) > 0),
+          inventoryQuantity:
+            typeof v?.inventory_quantity === 'number' ? v.inventory_quantity : undefined,
+        }));
+
+        const sizes = Array.from(
+          new Set(
+            variants
+              .map((v) => v.title)
+              .filter((t) => t && t.toLowerCase() !== 'default title')
+          )
+        );
+
+        const anyAvailable =
+          variants.length > 0
+            ? variants.some((v) => v.available)
+            : item?.available !== false;
+
+        const firstPrice =
+          variants.find((v) => v.price)?.price ||
+          (item?.price !== undefined ? String(item.price) : '');
+
+        const imageUrl =
+          (Array.isArray(item?.images) && item.images[0]?.src) ||
+          (typeof item?.image === 'string' ? item.image : item?.image?.src) ||
+          undefined;
+
+        const productUrl =
+          typeof item?.productUrl === 'string' && /^https:\/\//i.test(item.productUrl)
+            ? item.productUrl
+            : handle
+              ? `https://shop.handsandhead.com/products/${encodeURIComponent(handle)}`
+              : 'https://shop.handsandhead.com';
+
+        return {
+          id: String(item?.id || handle || title),
+          handle: handle || title.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          title,
+          category: normalizePodCategory(item?.product_type || item?.category, item?.tags, title),
+          price: firstPrice,
+          currency: String(item?.currency || 'BDT'),
+          sizes: sizes.length > 0 ? sizes : Array.isArray(item?.sizes) ? item.sizes.map(String) : [],
+          variants,
+          available: anyAvailable,
+          stockLabel: anyAvailable ? 'In Stock' : 'Out of Stock',
+          imageUrl,
+          productUrl,
+          description: stripHtmlTags(item?.body_html || item?.description || '').slice(0, 220),
+          updatedAt: String(item?.updated_at || item?.updatedAt || new Date().toISOString()),
+        };
+      })
+      .filter(Boolean);
+
+    return res.json({
+      ok: true,
+      sourceUrl: usedUrl,
+      syncedAt: new Date().toISOString(),
+      products: normalized,
+    });
+  } catch (err) {
+    return res.status(500).json({
+      ok: false,
+      products: [],
+      error: err?.message || 'shop.handsandhead.com sync failed',
+    });
+  }
+});
+
 /* ── 4G. SHOPIFY ADMIN GRAPHQL CURSOR-BASED PULL BRIDGE ── */
 async function runShopifyGraphql(graphqlUrl, token, query, variables = {}) {
   const res = await fetch(graphqlUrl, {

@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBuilderStore } from '../../store/builderStore';
+import { formatSafeError } from '../../utils/safeError';
 
 interface SwarmLiveStreamPanelProps {
   compact?: boolean;
@@ -156,7 +157,7 @@ export const SwarmLiveStreamPanel: React.FC<SwarmLiveStreamPanelProps> = ({
         {/* Error & Deterministic Local Brain Recovery */}
         {run.errorMessage && (
           <div className="rounded-lg bg-[#130b10] border border-[#e11d48]/40 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-zinc-200">{run.errorMessage}</span>
+            <span className="text-zinc-200">{formatSafeError(run.errorMessage, 'Gemini stream unavailable')}</span>
             <button
               type="button"
               onClick={() =>

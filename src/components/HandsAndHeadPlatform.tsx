@@ -19,6 +19,7 @@ import { DiscountsPanel } from './panels/DiscountsPanel';
 import { GrowthPanel } from './panels/GrowthPanel';
 import { MarketsPanel } from './panels/MarketsPanel';
 import { OrdersPanel } from './panels/OrdersPanel';
+import { PodOutreachPanel } from './panels/PodOutreachPanel';
 import { ProductsPanel } from './panels/ProductsPanel';
 import { SettingsPanel } from './panels/SettingsPanel';
 import { AndroidMobileStage } from './mobile/AndroidMobileStage';
@@ -127,6 +128,8 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({
         return <RetailPosTerminalPanel />;
       case 'Agentic':
         return <AgenticSwarmDeck variant="panel" />;
+      case 'POD Outreach':
+        return <PodOutreachPanel />;
       case 'SaaS Sales':
         return <SaasSalesLandingPage />;
       case 'Discounts':

@@ -13,6 +13,7 @@ import {
   Package,
   Percent,
   Plus,
+  Send,
   Settings,
   ShoppingBag,
   Store,
@@ -49,6 +50,7 @@ const PRIMARY_ITEMS: { id: PrimaryNavId; icon: React.ReactNode }[] = [
   { id: 'Online Store', icon: <Store className="w-4 h-4" /> },
   { id: 'POS', icon: <CreditCard className="w-4 h-4" /> },
   { id: 'Agentic', icon: <Cpu className="w-4 h-4" /> },
+  { id: 'POD Outreach', icon: <Send className="w-4 h-4" /> },
   { id: 'SaaS Sales', icon: <Webhook className="w-4 h-4" /> },
 ];
 

@@ -55,9 +55,12 @@ import {
 import {
   fetchVaultAuthStatus,
   getVaultBearerToken,
+  hasLocalVaultPin,
   lockMediaVault,
+  resetVaultPin,
   unlockOrClaimVault,
 } from '../../services/driveVaultAuth';
+import { formatSafeError } from '../../utils/safeError';
 import { clearDriveFolderCache } from '../../services/mediaVaultApi';
 import {
   AppsScriptDiagnosticError,
@@ -157,14 +160,18 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
   };
 
   // ── 1. In-Panel Vault Lock / Claim State ──
-  const [authStatus, setAuthStatus] = useState<VaultAuthStatus>({
-    ok: true,
-    configuredViaEnv: false,
-    claimed: false,
-    requiresFirstRunClaim: true,
-    authenticated: Boolean(getVaultBearerToken()),
+  const [authStatus, setAuthStatus] = useState<VaultAuthStatus>(() => {
+    const localSet = hasLocalVaultPin();
+    return {
+      ok: true,
+      configuredViaEnv: false,
+      claimed: localSet,
+      requiresFirstRunClaim: !localSet,
+      authenticated: Boolean(getVaultBearerToken()),
+    };
   });
   const [vaultUnlocked, setVaultUnlocked] = useState<boolean>(() => Boolean(getVaultBearerToken()));
+  const [resetPinMode, setResetPinMode] = useState(false);
   const [passphrase, setPassphrase] = useState('');
   const [confirmPassphrase, setConfirmPassphrase] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
@@ -484,7 +491,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
           setItems(filterByMime(unified.files));
           setNextPageToken(null);
         } catch (err: unknown) {
-          setDriveError(err instanceof Error ? err.message : 'Unified account sync failed.');
+          setDriveError(formatSafeError(err, 'Unified account sync failed.'));
         } finally {
           setLoadingFiles(false);
         }
@@ -528,7 +535,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
         }));
       } catch (err: unknown) {
         const authRequired = err instanceof AppsScriptDiagnosticError && err.authRequired;
-        const msg = err instanceof Error ? err.message : 'Unable to load Drive files.';
+        const msg = formatSafeError(err, 'Unable to load Drive files.');
         setAccountStatuses((prev) => ({
           ...prev,
           [activeAccount.id]: {
@@ -720,7 +727,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
         loadFolder();
       }
     } catch (err: unknown) {
-      setDriveError(err instanceof Error ? err.message : 'Google OAuth consent failed.');
+      setDriveError(formatSafeError(err, 'Google OAuth consent failed.'));
     } finally {
       setOauthBusyId(null);
     }
@@ -844,24 +851,40 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    if (passphrase.trim().length < 6) {
+    const clean = passphrase.trim();
+    if (clean.length < 6) {
       setAuthError(t.minCharsError);
       return;
     }
-    if (authStatus.requiresFirstRunClaim && passphrase !== confirmPassphrase) {
+    const isSettingPin = authStatus.requiresFirstRunClaim || resetPinMode;
+    if (isSettingPin && passphrase !== confirmPassphrase) {
       setAuthError(t.mismatchError);
       return;
     }
     setAuthBusy(true);
     try {
-      await unlockOrClaimVault(passphrase.trim());
+      if (resetPinMode) {
+        await resetVaultPin(clean);
+      } else {
+        await unlockOrClaimVault(clean, authStatus.requiresFirstRunClaim ? 'claim' : 'unlock');
+      }
       setPassphrase('');
       setConfirmPassphrase('');
+      setResetPinMode(false);
       setVaultUnlocked(true);
       const nextStatus = await fetchVaultAuthStatus().catch(() => null);
-      if (nextStatus) setAuthStatus(nextStatus);
+      if (nextStatus) {
+        setAuthStatus(nextStatus);
+      } else {
+        setAuthStatus((prev) => ({
+          ...prev,
+          claimed: true,
+          requiresFirstRunClaim: false,
+          authenticated: true,
+        }));
+      }
     } catch (err: unknown) {
-      setAuthError(err instanceof Error ? err.message : 'Invalid vault password.');
+      setAuthError(formatSafeError(err, 'Invalid vault password.'));
     } finally {
       setAuthBusy(false);
     }
@@ -1001,9 +1024,10 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
     setTagPopoverFileId(null);
   };
 
-  // ── 1. IN-PANEL VAULT LOCK / CLAIM GATE (NEVER HIDES ADMIN DASHBOARD) ──
+  // ── 1. IN-PANEL VAULT LOCK / CLAIM / RESET GATE (NEVER HIDES ADMIN DASHBOARD) ──
   if (!vaultUnlocked) {
-    const isFirstRun = authStatus.requiresFirstRunClaim;
+    const hasExistingPin = !authStatus.requiresFirstRunClaim;
+    const isSettingPin = !hasExistingPin || resetPinMode;
     return (
       <div
         className={
@@ -1017,7 +1041,11 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
             <div className="space-y-1">
               <div className="text-xs font-mono text-rose-400">{PRIMARY_DRIVE_ACCOUNT}</div>
               <h1 className="font-display text-2xl font-bold tracking-tight text-white">
-                {isFirstRun ? t.setPasswordTitle : t.unlockTitle}
+                {resetPinMode
+                  ? t.resetPinTitle
+                  : isSettingPin
+                    ? t.setPasswordTitle
+                    : t.unlockTitle}
               </h1>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -1045,8 +1073,11 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
           </div>
 
           {authError && (
-            <div className="p-2.5 border border-rose-500/50 bg-rose-950/30 text-xs font-mono text-rose-200">
-              {authError}
+            <div
+              role="alert"
+              className="p-2.5 border border-rose-500/50 bg-rose-950/30 text-xs font-mono text-rose-200 break-words"
+            >
+              {formatSafeError(authError, 'Unable to unlock Vault.')}
             </div>
           )}
 
@@ -1057,14 +1088,14 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
                 type="password"
                 value={passphrase}
                 onChange={(e) => setPassphrase(e.target.value)}
-                placeholder={isFirstRun ? t.createPasswordPlaceholder : t.passwordPlaceholder}
-                autoComplete="current-password"
+                placeholder={isSettingPin ? t.createPasswordPlaceholder : t.passwordPlaceholder}
+                autoComplete={isSettingPin ? 'new-password' : 'current-password'}
                 autoFocus
                 className="w-full h-11 pl-10 pr-3 bg-[#09090B] border border-white/[0.14] text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-rose-500"
               />
             </div>
 
-            {isFirstRun && (
+            {isSettingPin && (
               <input
                 type="password"
                 value={confirmPassphrase}
@@ -1080,9 +1111,26 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
               disabled={authBusy}
               className="w-full h-11 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
             >
-              {authBusy ? t.verifying : isFirstRun ? t.setAndUnlockAction : t.unlockAction}
+              {authBusy ? t.verifying : isSettingPin ? t.setAndUnlockAction : t.unlockAction}
             </button>
           </form>
+
+          {hasExistingPin && (
+            <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setResetPinMode((v) => !v);
+                  setAuthError(null);
+                  setPassphrase('');
+                  setConfirmPassphrase('');
+                }}
+                className="text-xs font-mono text-zinc-400 hover:text-white underline-offset-4 hover:underline cursor-pointer"
+              >
+                {resetPinMode ? t.switchToUnlockAction : t.resetPinAction}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     );

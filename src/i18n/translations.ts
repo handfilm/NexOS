@@ -550,6 +550,7 @@ const NAV_BN: Record<PrimaryNavId, string> = {
   'Online Store': 'অনলাইন স্টোর',
   POS: 'POS ও কুরিয়ার',
   Agentic: 'এজেন্টিক',
+  'POD Outreach': 'POD আউটরিচ',
   'SaaS Sales': 'SaaS প্রাইসিং',
   Settings: 'সেটিংস',
 };

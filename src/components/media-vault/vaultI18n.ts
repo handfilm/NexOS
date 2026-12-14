@@ -13,6 +13,9 @@ export interface VaultStrings {
   confirmPasswordPlaceholder: string;
   unlockAction: string;
   setAndUnlockAction: string;
+  resetPinTitle: string;
+  resetPinAction: string;
+  switchToUnlockAction: string;
   verifying: string;
   minCharsError: string;
   mismatchError: string;
@@ -104,6 +107,9 @@ export const VAULT_I18N: Record<VaultLang, VaultStrings> = {
     confirmPasswordPlaceholder: 'আবার পাসওয়ার্ড দিন',
     unlockAction: 'খুলুন',
     setAndUnlockAction: 'সেট করে খুলুন',
+    resetPinTitle: 'ভল্ট পিন রিসেট করুন',
+    resetPinAction: 'রিসেট ভল্ট পিন',
+    switchToUnlockAction: 'আগের পাসওয়ার্ডে খুলুন',
     verifying: 'যাচাই হচ্ছে…',
     minCharsError: 'কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন।',
     mismatchError: 'পাসওয়ার্ড দুইটি মেলেনি।',
@@ -195,6 +201,9 @@ export const VAULT_I18N: Record<VaultLang, VaultStrings> = {
     confirmPasswordPlaceholder: 'Confirm vault password',
     unlockAction: 'Unlock',
     setAndUnlockAction: 'Set Password & Unlock',
+    resetPinTitle: 'Reset Vault PIN',
+    resetPinAction: 'Reset Vault PIN',
+    switchToUnlockAction: 'Back to Unlock',
     verifying: 'Verifying…',
     minCharsError: 'Minimum 6 characters required.',
     mismatchError: 'Passwords do not match.',

@@ -59,6 +59,42 @@ function writeSseEvent(res: express.Response, event: string, data: unknown) {
   res.write(`data: ${JSON.stringify(data)}\n\n`);
 }
 
+function extractReadableSwarmError(err: unknown, fallback: string): string {
+  if (err === null || err === undefined) return fallback;
+  if (typeof err === 'string') {
+    const trimmed = err.trim();
+    if (!trimmed || trimmed === '[object Object]') return fallback;
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+        return extractReadableSwarmError(parsed, fallback);
+      } catch {
+        return trimmed;
+      }
+    }
+    return trimmed;
+  }
+  if (err instanceof Error) {
+    return extractReadableSwarmError(err.message, fallback);
+  }
+  if (typeof err === 'object') {
+    const rec = err as Record<string, unknown>;
+    for (const key of ['message', 'error', 'detail', 'details', 'statusText']) {
+      if (rec[key] !== undefined && rec[key] !== null) {
+        const inner = extractReadableSwarmError(rec[key], '');
+        if (inner) return inner;
+      }
+    }
+    try {
+      const s = JSON.stringify(err);
+      if (s && s !== '{}') return s.slice(0, 240);
+    } catch {
+      return fallback;
+    }
+  }
+  return fallback;
+}
+
 function mapToolToAgent(toolName: string): string {
   switch (toolName) {
     case 'search_vault_catalog':
@@ -605,7 +641,7 @@ hybridSwarmRouter.post('/stream', async (req, res) => {
     await runGeminiStreamTurn({ ai, res, session, signal: controller.signal });
     if (!res.writableEnded) res.end();
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Gemini SSE stream failed';
+    const message = extractReadableSwarmError(err, 'Gemini SSE stream failed');
     writeSseEvent(res, 'error', { code: 'GEMINI_UPSTREAM_ERROR', error: message });
     if (!res.writableEnded) res.end();
   }
@@ -661,7 +697,7 @@ hybridSwarmRouter.post('/stream/continue', async (req, res) => {
     await runGeminiStreamTurn({ ai, res, session, signal: controller.signal });
     if (!res.writableEnded) res.end();
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Gemini continuation stream failed';
+    const message = extractReadableSwarmError(err, 'Gemini continuation stream failed');
     activeSessions.delete(session.id);
     writeSseEvent(res, 'error', { code: 'GEMINI_UPSTREAM_ERROR', error: message });
     if (!res.writableEnded) res.end();

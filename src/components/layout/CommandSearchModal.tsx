@@ -22,6 +22,7 @@ const NAV_COMMANDS: PrimaryNavId[] = [
   'Online Store',
   'POS',
   'Agentic',
+  'POD Outreach',
   'SaaS Sales',
   'Discounts',
   'Settings',
