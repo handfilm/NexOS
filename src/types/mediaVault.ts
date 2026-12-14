@@ -261,3 +261,35 @@ export interface DopamineHandfilmPayload {
   };
 }
 
+export type DriveAccountConnectionMode = 'apps_script' | 'oauth_client';
+
+export interface DriveAccountEntry {
+  id: string;
+  email: string;
+  label: string;
+  mode: DriveAccountConnectionMode;
+  endpointUrl?: string;
+  rootFolderId: string;
+  oauthClientId?: string;
+  isPrimary?: boolean;
+  createdAt: string;
+}
+
+export interface DriveAccountRuntimeStatus {
+  status: 'idle' | 'syncing' | 'connected' | 'auth_needed' | 'error';
+  itemCount?: number;
+  latencyMs?: number;
+  lastSyncAt?: string;
+  error?: string;
+}
+
+export interface VaultClipMetaDelta {
+  fileId: string;
+  startSec: number;
+  endSec: number;
+  tags: MonetizeTag[];
+  targetOfferOrProject?: string;
+  clipLabel?: string;
+  updatedAt: string;
+}
+

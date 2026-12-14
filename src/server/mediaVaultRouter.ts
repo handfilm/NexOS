@@ -27,9 +27,26 @@ const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const TICKET_TTL_MS = 15 * 60 * 1000;
 const MAX_R2_MIRROR_PROMOTE_BYTES = 120 * 1024 * 1024; // 120 MB direct edge mirror cap per single-request promotion
 
-// Ephemeral session signing key in memory if VAULT_SESSION_SECRET is not provided
-const SESSION_SIGNING_SECRET =
-  (process.env['VAULT_SESSION_SECRET'] || '').trim() || randomBytes(32).toString('hex');
+const SESSION_SECRET_FILE = path.resolve(DATA_ROOT, 'session-secret.key');
+
+function loadOrCreateSessionSigningSecret(): string {
+  const fromEnv = (process.env['VAULT_SESSION_SECRET'] || '').trim();
+  if (fromEnv) return fromEnv;
+  try {
+    fs.mkdirSync(DATA_ROOT, { recursive: true });
+    if (fs.existsSync(SESSION_SECRET_FILE)) {
+      const existing = fs.readFileSync(SESSION_SECRET_FILE, 'utf8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    const generated = randomBytes(32).toString('hex');
+    fs.writeFileSync(SESSION_SECRET_FILE, generated, { encoding: 'utf8', mode: 0o600 });
+    return generated;
+  } catch {
+    return randomBytes(32).toString('hex');
+  }
+}
+
+const SESSION_SIGNING_SECRET = loadOrCreateSessionSigningSecret();
 
 interface ClaimedAuthRecord {
   salt: string;
@@ -1397,7 +1414,7 @@ async function probeAllowlistedEngines(requestedModes?: string[], customHosts?: 
       : [...STATIC_ENGINE_ALLOWLIST];
 
   if (Array.isArray(customHosts)) {
-    for (const rawHost of customHosts.slice(0, 4)) {
+    for (const rawHost of customHosts.slice(0, 12)) {
       const clean = String(rawHost || '').trim().toLowerCase();
       if (HANDS_AND_HEAD_HOST_RE.test(clean) && !targets.some((t) => t.host === clean)) {
         targets.push({ mode: clean, host: clean, probeUrl: `https://${clean}/` });
@@ -1453,10 +1470,10 @@ mediaVaultRouter.get('/engines/ping', async (_req: VaultReq, res: VaultRes) => {
 
 mediaVaultRouter.post('/engines/ping', async (req: VaultReq, res: VaultRes) => {
   const modesRaw = Array.isArray(req.body?.modes)
-    ? req.body.modes.map((m: unknown) => String(m || '').trim()).slice(0, 8)
+    ? req.body.modes.map((m: unknown) => String(m || '').trim()).slice(0, 12)
     : undefined;
   const hostsRaw = Array.isArray(req.body?.hosts)
-    ? req.body.hosts.map((h: unknown) => String(h || '').trim()).slice(0, 4)
+    ? req.body.hosts.map((h: unknown) => String(h || '').trim()).slice(0, 12)
     : undefined;
   const results = await probeAllowlistedEngines(modesRaw, hostsRaw);
   res.json({ ok: true, engines: results });
