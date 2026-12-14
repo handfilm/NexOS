@@ -52,6 +52,8 @@ const EXACT_ALLOWED_CORS_ORIGINS = new Set([
   'https://vault.xvideos.handsandhead.com',
   'https://stream.xvideos.handsandhead.com',
   'https://bridge.xvideos.handsandhead.com',
+  'https://deeper.handsandhead.com',
+  'https://lab.handsandhead.com',
   'https://arutemika.com',
 ]);
 

@@ -7,6 +7,7 @@ import {
   SyncLogEntry,
 } from '../types/mediaVault';
 import { getVaultBearerToken } from './driveVaultAuth';
+import { formatSafeError } from '../utils/safeError';
 
 export const MAX_ACTIVE_SYNC_LOGS = 150;
 
@@ -153,16 +154,34 @@ export async function syncLinkedDriveViaAdapter(drive: LinkedDriveAccount): Prom
     u.searchParams.set('driveAccount', drive.driveAccount);
 
     const res = await fetch(u.toString(), { method: 'GET' });
-    if (!res.ok) {
-      throw new Error(`Apps Script adapter returned HTTP ${res.status}`);
+    const rawText = await res.text().catch(() => '');
+    let payload: Record<string, unknown> | unknown[] | null = null;
+    try {
+      payload = rawText.trim() ? JSON.parse(rawText) : null;
+    } catch {
+      payload = null;
     }
-    const payload = await res.json();
+    const obj =
+      payload && typeof payload === 'object' && !Array.isArray(payload)
+        ? (payload as Record<string, unknown>)
+        : null;
+    if (!res.ok) {
+      throw new Error(
+        formatSafeError(obj?.error ?? obj?.message ?? rawText, `Apps Script adapter returned HTTP ${res.status}`)
+      );
+    }
+    if (obj && obj.ok === false) {
+      throw new Error(formatSafeError(obj.error ?? obj.message ?? obj, 'Apps Script returned ok: false'));
+    }
+    const rawFolders: unknown[] = obj && Array.isArray(obj.folders) ? obj.folders : [];
     const rawFiles: unknown[] = Array.isArray(payload)
       ? payload
-      : Array.isArray(payload?.files)
-        ? payload.files
-        : [];
-    const assets: DopamineVaultAsset[] = rawFiles
+      : [
+          ...(obj && Array.isArray(obj.items) ? obj.items : []),
+          ...(obj && Array.isArray(obj.files) ? obj.files : []),
+        ];
+    const seenIds = new Set<string>();
+    const assets: DopamineVaultAsset[] = [...rawFolders, ...rawFiles]
       .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
       .map((raw, idx) => {
         const fileId = String(raw.fileId || raw.id || `gas_${drive.driveId}_${idx}`);
@@ -187,10 +206,12 @@ export async function syncLinkedDriveViaAdapter(drive: LinkedDriveAccount): Prom
           fallbackDriveUrl: String(
             raw.fallbackDriveUrl ||
               raw.webViewLink ||
+              raw.url ||
+              raw.viewUrl ||
               `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`
           ),
-          modifiedAt: String(raw.modifiedAt || raw.modifiedTime || new Date().toISOString()),
-          stage: 'Raw in 5TB Drive',
+          modifiedAt: String(raw.modifiedAt || raw.modifiedTime || raw.updatedAt || new Date().toISOString()),
+          stage: 'Raw in 5TB Drive' as const,
           tags: [],
           targetOfferOrProject: '',
           revenueNote: '',
@@ -198,6 +219,11 @@ export async function syncLinkedDriveViaAdapter(drive: LinkedDriveAccount): Prom
           endSec: Math.min(30, durationSec || 30),
           clipLabel: 'Apps Script Ingest Cut',
         };
+      })
+      .filter((asset) => {
+        if (seenIds.has(asset.fileId)) return false;
+        seenIds.add(asset.fileId);
+        return true;
       });
     return {
       assets,
@@ -257,6 +283,8 @@ export const SUBDOMAIN_ENGINE_HOSTS: ReadonlyArray<{
   { mode: 'vault', host: 'vault.xvideos.handsandhead.com', shortLabel: 'vault' },
   { mode: 'bridge', host: 'bridge.xvideos.handsandhead.com', shortLabel: 'bridge' },
   { mode: 'admin', host: 'admin.handsandhead.com', shortLabel: 'admin' },
+  { mode: 'deeper', host: 'deeper.handsandhead.com', shortLabel: 'deeper' },
+  { mode: 'lab', host: 'lab.handsandhead.com', shortLabel: 'lab' },
 ];
 
 export interface PlaybackCandidate {
@@ -396,10 +424,14 @@ function mapRawAppsScriptEntry(
     forceFolder ||
     Boolean(raw.isFolder) ||
     raw.type === 'folder' ||
+    raw.kind === 'folder' ||
     mimeType === 'application/vnd.google-apps.folder';
-  const isVideo = !isFolder && (Boolean(raw.isVideo) || mimeType.startsWith('video/'));
-  const isImage = !isFolder && (Boolean(raw.isImage) || mimeType.startsWith('image/'));
-  const isAudio = !isFolder && (Boolean(raw.isAudio) || mimeType.startsWith('audio/'));
+  const isVideo =
+    !isFolder && (Boolean(raw.isVideo) || raw.kind === 'video' || mimeType.startsWith('video/'));
+  const isImage =
+    !isFolder && (Boolean(raw.isImage) || raw.kind === 'image' || mimeType.startsWith('image/'));
+  const isAudio =
+    !isFolder && (Boolean(raw.isAudio) || raw.kind === 'audio' || mimeType.startsWith('audio/'));
 
   const explicitThumb =
     typeof raw.thumbnailLink === 'string' && raw.thumbnailLink
@@ -435,9 +467,11 @@ function mapRawAppsScriptEntry(
         ? raw.fallbackDriveUrl
         : typeof raw.url === 'string' && raw.url
           ? raw.url
-          : !isFolder && id && !id.startsWith('gas_')
-            ? `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`
-            : undefined;
+          : typeof raw.viewUrl === 'string' && raw.viewUrl
+            ? raw.viewUrl
+            : !isFolder && id && !id.startsWith('gas_')
+              ? `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`
+              : undefined;
 
   const durationMillis =
     raw.durationMillis !== undefined
@@ -503,6 +537,17 @@ export class AppsScriptDiagnosticError extends Error {
   }
 }
 
+function collectArrayFields(obj: Record<string, unknown> | null, keys: string[]): unknown[] {
+  if (!obj) return [];
+  const out: unknown[] = [];
+  for (const key of keys) {
+    if (Array.isArray(obj[key])) {
+      out.push(...(obj[key] as unknown[]));
+    }
+  }
+  return out;
+}
+
 export async function fetchAppsScriptDriveFiles(opts: {
   endpointUrl: string;
   folderId?: string;
@@ -515,35 +560,61 @@ export async function fetchAppsScriptDriveFiles(opts: {
     throw new AppsScriptDiagnosticError('Apps Script URL must be a valid public https:// URL.');
   }
 
-  // Prefer server proxy fetch when Vault session is active (handles 302 redirects & login diagnostics)
-  if (getVaultBearerToken()) {
-    const { vaultFetch } = await import('./driveVaultAuth');
-    const proxyRes = await vaultFetch('/api/media-vault/apps-script/files', {
-      method: 'POST',
-      body: JSON.stringify({
-        endpointUrl: endpoint,
-        folderId: opts.folderId || 'root',
-        key: opts.key?.trim() || undefined,
-        pageToken: opts.pageToken || undefined,
-        q: opts.q?.trim() || undefined,
-      }),
-    });
-    const data = await proxyRes.json().catch(() => null);
-    if (!proxyRes.ok || !data?.ok) {
-      throw new AppsScriptDiagnosticError(
-        data?.error || `Apps Script proxy returned HTTP ${proxyRes.status}.`,
-        {
-          authRequired: Boolean(data?.authRequired),
-          diagnostics: data?.diagnostics,
-        }
-      );
+  // Prefer server proxy fetch when a real server Vault session is active (handles 302 redirects & login diagnostics).
+  // Skip proxy if running on a local-only session token, and fall back to direct browser fetch if proxy is unavailable.
+  const vaultToken = getVaultBearerToken();
+  if (vaultToken && !vaultToken.startsWith('local_')) {
+    try {
+      const { vaultFetch } = await import('./driveVaultAuth');
+      const proxyRes = await vaultFetch('/api/media-vault/apps-script/files', {
+        method: 'POST',
+        body: JSON.stringify({
+          endpointUrl: endpoint,
+          folderId: opts.folderId || 'root',
+          key: opts.key?.trim() || undefined,
+          pageToken: opts.pageToken || undefined,
+          q: opts.q?.trim() || undefined,
+        }),
+      });
+      const data = await proxyRes.json().catch(() => null);
+      if (proxyRes.ok && data?.ok) {
+        const proxyItems = Array.isArray(data.files)
+          ? data.files
+          : Array.isArray(data.items)
+            ? data.items
+            : [];
+        return {
+          folderId: String(data.folderId || opts.folderId || 'root'),
+          nextPageToken: typeof data.nextPageToken === 'string' ? data.nextPageToken : null,
+          files: proxyItems,
+          diagnostics: data.diagnostics,
+        };
+      }
+      if (data?.authRequired) {
+        throw new AppsScriptDiagnosticError(
+          formatSafeError(
+            data?.error ?? data?.message,
+            'Apps Script requires Web App access ("Anyone") or ?key= parameter.'
+          ),
+          {
+            authRequired: true,
+            diagnostics: data?.diagnostics,
+          }
+        );
+      }
+      if (proxyRes.status === 400 && data && data.ok === false) {
+        throw new AppsScriptDiagnosticError(
+          formatSafeError(data?.error ?? data?.message ?? data, `Apps Script returned HTTP ${proxyRes.status}.`),
+          { diagnostics: data?.diagnostics }
+        );
+      }
+      // For 401/404/502 proxy issues, fall through to direct CORS-enabled Apps Script fetch below
+    } catch (proxyErr: unknown) {
+      if (proxyErr instanceof AppsScriptDiagnosticError) {
+        throw proxyErr;
+      }
+      // Fall through cleanly to direct browser fetch
     }
-    return {
-      folderId: String(data.folderId || opts.folderId || 'root'),
-      nextPageToken: typeof data.nextPageToken === 'string' ? data.nextPageToken : null,
-      files: Array.isArray(data.files) ? data.files : [],
-      diagnostics: data.diagnostics,
-    };
   }
 
   const u = new URL(endpoint);
@@ -560,13 +631,32 @@ export async function fetchAppsScriptDriveFiles(opts: {
     u.searchParams.set('q', opts.q);
   }
 
-  const res = await fetch(u.toString(), { method: 'GET' });
-  if (!res.ok) {
-    throw new AppsScriptDiagnosticError(`Apps Script endpoint returned HTTP ${res.status}`);
+  let res: Response;
+  try {
+    res = await fetch(u.toString(), { method: 'GET' });
+  } catch (err: unknown) {
+    throw new AppsScriptDiagnosticError(
+      formatSafeError(err, 'Unable to reach Apps Script endpoint.')
+    );
   }
 
-  const rawText = await res.text();
+  const rawText = await res.text().catch(() => '');
   const trimmed = rawText.trim();
+
+  if (!res.ok) {
+    let parsedErr: unknown = null;
+    if (trimmed && !trimmed.startsWith('<')) {
+      try {
+        parsedErr = JSON.parse(trimmed);
+      } catch {
+        parsedErr = trimmed;
+      }
+    }
+    throw new AppsScriptDiagnosticError(
+      formatSafeError(parsedErr, `Apps Script endpoint returned HTTP ${res.status}`)
+    );
+  }
+
   if (!trimmed) {
     return { folderId: opts.folderId || 'root', nextPageToken: null, files: [] };
   }
@@ -584,28 +674,43 @@ export async function fetchAppsScriptDriveFiles(opts: {
     throw new AppsScriptDiagnosticError('Apps Script response is not valid JSON.');
   }
 
-  const obj = payload && typeof payload === 'object' && !Array.isArray(payload)
-    ? (payload as Record<string, unknown>)
-    : null;
+  const obj =
+    payload && typeof payload === 'object' && !Array.isArray(payload)
+      ? (payload as Record<string, unknown>)
+      : null;
 
-  if (obj && obj.ok === false && typeof obj.error === 'string') {
-    throw new AppsScriptDiagnosticError(obj.error);
+  if (
+    obj &&
+    (obj.ok === false ||
+      (obj.error !== undefined &&
+        obj.error !== null &&
+        !Array.isArray(obj.items) &&
+        !Array.isArray(obj.files)))
+  ) {
+    throw new AppsScriptDiagnosticError(
+      formatSafeError(obj.error ?? obj.message ?? obj, 'Apps Script returned an error.')
+    );
   }
 
-  const rawFolders: unknown[] = obj && Array.isArray(obj.folders) ? obj.folders : [];
+  const nested =
+    obj && obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data)
+      ? (obj.data as Record<string, unknown>)
+      : obj && obj.result && typeof obj.result === 'object' && !Array.isArray(obj.result)
+        ? (obj.result as Record<string, unknown>)
+        : null;
+
+  const rawFolders: unknown[] = [
+    ...collectArrayFields(obj, ['folders', 'directories', 'subfolders']),
+    ...collectArrayFields(nested, ['folders', 'directories', 'subfolders']),
+  ];
   const rawFiles: unknown[] = Array.isArray(payload)
     ? payload
-    : obj && Array.isArray(obj.files)
-      ? obj.files
-      : obj && Array.isArray(obj.items)
-        ? obj.items
-        : obj && Array.isArray(obj.data)
-          ? obj.data
-          : obj && Array.isArray(obj.result)
-            ? obj.result
-            : obj && Array.isArray(obj.entries)
-              ? obj.entries
-              : [];
+    : [
+        ...collectArrayFields(obj, ['items', 'files', 'entries', 'children', 'records', 'rows']),
+        ...collectArrayFields(nested, ['items', 'files', 'entries', 'children', 'records', 'rows']),
+        ...(obj && Array.isArray(obj.data) ? obj.data : []),
+        ...(obj && Array.isArray(obj.result) ? obj.result : []),
+      ];
 
   const mappedFolders = rawFolders
     .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
@@ -631,7 +736,12 @@ export async function fetchAppsScriptDriveFiles(opts: {
 
   return {
     folderId: opts.folderId || 'root',
-    nextPageToken: obj && typeof obj.nextPageToken === 'string' ? obj.nextPageToken : null,
+    nextPageToken:
+      obj && typeof obj.nextPageToken === 'string'
+        ? obj.nextPageToken
+        : nested && typeof nested.nextPageToken === 'string'
+          ? nested.nextPageToken
+          : null,
     files: searched,
   };
 }

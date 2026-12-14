@@ -16,6 +16,7 @@ import {
   isValidAdapterHttpsUrl,
 } from './dopamineDriveAdapter';
 import { getVaultBearerToken, vaultFetch } from './driveVaultAuth';
+import { formatSafeError } from '../utils/safeError';
 
 export const PRIMARY_ACCOUNT_ID = 'acct_handfilm_primary';
 const ACCOUNTS_STORAGE_KEY = 'hh_vault_accounts_v2';
@@ -84,7 +85,11 @@ export function loadDriveAccounts(): DriveAccountEntry[] {
             ...a,
             id: PRIMARY_ACCOUNT_ID,
             email: a.email || PRIMARY_DRIVE_ACCOUNT,
-            endpointUrl: a.endpointUrl || DEFAULT_APPS_SCRIPT_URL,
+            mode: 'apps_script' as const,
+            endpointUrl:
+              a.endpointUrl && isValidAdapterHttpsUrl(a.endpointUrl)
+                ? a.endpointUrl
+                : DEFAULT_APPS_SCRIPT_URL,
             isPrimary: true,
           }
         : a
@@ -356,7 +361,7 @@ export async function fetchAllAccountsUnifiedFiles(opts: {
         const authRequired = err instanceof AppsScriptDiagnosticError && err.authRequired;
         statuses[account.id] = {
           status: authRequired ? 'auth_needed' : 'error',
-          error: err instanceof Error ? err.message : 'Sync failed',
+          error: formatSafeError(err, 'Sync failed'),
           lastSyncAt: new Date().toISOString(),
         };
         return [] as MultiVaultItem[];
@@ -527,6 +532,8 @@ export function getDefaultEngineHosts(): Array<{ mode: SubdomainMode; host: stri
     { mode: 'stream', host: 'stream.xvideos.handsandhead.com', shortLabel: 'stream' },
     { mode: 'vault', host: 'vault.xvideos.handsandhead.com', shortLabel: 'vault' },
     { mode: 'bridge', host: 'bridge.xvideos.handsandhead.com', shortLabel: 'bridge' },
+    { mode: 'deeper', host: 'deeper.handsandhead.com', shortLabel: 'deeper' },
+    { mode: 'lab', host: 'lab.handsandhead.com', shortLabel: 'lab' },
   ];
 }
 

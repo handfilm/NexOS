@@ -4,7 +4,9 @@ export type SubdomainMode =
   | 'vault'
   | 'stream'
   | 'r2'
-  | 'bridge';
+  | 'bridge'
+  | 'deeper'
+  | 'lab';
 
 export type HandfilmTargetModule = 'Storyboard' | 'Cue' | 'gapcut' | 'gapshot';
 

@@ -677,10 +677,13 @@ const appsScriptProxySchema = z.object({
 });
 
 function pickArrayProp(obj: Record<string, unknown>, keys: string[]): unknown[] {
+  const collected: unknown[] = [];
   for (const k of keys) {
-    if (Array.isArray(obj[k])) return obj[k] as unknown[];
+    if (Array.isArray(obj[k])) {
+      collected.push(...(obj[k] as unknown[]));
+    }
   }
-  return [];
+  return collected;
 }
 
 function inferMimeFromName(name: string): string {
@@ -708,10 +711,14 @@ function normalizeAppsScriptEntry(
     forceFolder ||
     Boolean(raw.isFolder) ||
     raw.type === 'folder' ||
+    raw.kind === 'folder' ||
     mimeType === 'application/vnd.google-apps.folder';
-  const isVideo = !isFolder && (Boolean(raw.isVideo) || mimeType.startsWith('video/'));
-  const isImage = !isFolder && (Boolean(raw.isImage) || mimeType.startsWith('image/'));
-  const isAudio = !isFolder && (Boolean(raw.isAudio) || mimeType.startsWith('audio/'));
+  const isVideo =
+    !isFolder && (Boolean(raw.isVideo) || raw.kind === 'video' || mimeType.startsWith('video/'));
+  const isImage =
+    !isFolder && (Boolean(raw.isImage) || raw.kind === 'image' || mimeType.startsWith('image/'));
+  const isAudio =
+    !isFolder && (Boolean(raw.isAudio) || raw.kind === 'audio' || mimeType.startsWith('audio/'));
 
   const explicitThumb =
     typeof raw.thumbnailLink === 'string' && raw.thumbnailLink
@@ -747,9 +754,11 @@ function normalizeAppsScriptEntry(
         ? raw.fallbackDriveUrl
         : typeof raw.url === 'string' && raw.url
           ? raw.url
-          : !isFolder && id && !id.startsWith('gas_')
-            ? `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`
-            : undefined;
+          : typeof raw.viewUrl === 'string' && raw.viewUrl
+            ? raw.viewUrl
+            : !isFolder && id && !id.startsWith('gas_')
+              ? `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`
+              : undefined;
 
   const durationMillis =
     raw.durationMillis !== undefined
@@ -905,10 +914,28 @@ mediaVaultRouter.post(
           ? (payload as Record<string, unknown>)
           : null;
 
-      if (obj && obj.ok === false && typeof obj.error === 'string') {
+      if (
+        obj &&
+        (obj.ok === false ||
+          (obj.error !== undefined &&
+            obj.error !== null &&
+            !Array.isArray(obj.items) &&
+            !Array.isArray(obj.files)))
+      ) {
+        const rawErr = obj.error ?? obj.message;
+        const errMessage =
+          typeof rawErr === 'string' && rawErr.trim()
+            ? rawErr.trim()
+            : rawErr && typeof rawErr === 'object'
+              ? String(
+                  (rawErr as Record<string, unknown>).message ||
+                    (rawErr as Record<string, unknown>).error ||
+                    JSON.stringify(rawErr)
+                )
+              : 'Apps Script returned an error.';
         return res.status(400).json({
           ok: false,
-          error: obj.error,
+          error: errMessage,
           diagnostics: { httpStatus: upstream.status, finalHost, rawKeys: Object.keys(obj) },
         });
       }
@@ -972,6 +999,7 @@ mediaVaultRouter.post(
         folderId: folderId || 'root',
         nextPageToken,
         files: filtered,
+        items: filtered,
         diagnostics: {
           httpStatus: upstream.status,
           finalHost,
@@ -980,7 +1008,12 @@ mediaVaultRouter.post(
         },
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Apps Script proxy request failed.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : err && typeof err === 'object'
+            ? String((err as Record<string, unknown>).message || JSON.stringify(err))
+            : String(err || 'Apps Script proxy request failed.');
       return res.status(502).json({ ok: false, error: msg });
     }
   }
@@ -1414,6 +1447,8 @@ const STATIC_ENGINE_ALLOWLIST: ReadonlyArray<{ mode: string; host: string; probe
   { mode: 'vault', host: 'vault.xvideos.handsandhead.com', probeUrl: 'https://vault.xvideos.handsandhead.com/' },
   { mode: 'bridge', host: 'bridge.xvideos.handsandhead.com', probeUrl: 'https://bridge.xvideos.handsandhead.com/' },
   { mode: 'admin', host: 'admin.handsandhead.com', probeUrl: 'https://admin.handsandhead.com/' },
+  { mode: 'deeper', host: 'deeper.handsandhead.com', probeUrl: 'https://deeper.handsandhead.com/' },
+  { mode: 'lab', host: 'lab.handsandhead.com', probeUrl: 'https://lab.handsandhead.com/' },
 ];
 
 function isFrameBlockedByHeaders(headers: Headers): boolean {

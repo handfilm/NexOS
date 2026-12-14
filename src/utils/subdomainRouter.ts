@@ -49,6 +49,22 @@ export const SUBDOMAIN_ROUTES: Record<SubdomainMode, SubdomainRouteMeta> = {
     description: 'Structured clip and marker handoff into Storyboard, Cue, gapcut, and gapshot via Bridge, postMessage, and deep-links.',
     accessPolicy: 'Allowlisted *.handsandhead.com Origins',
   },
+  deeper: {
+    mode: 'deeper',
+    host: 'deeper.handsandhead.com',
+    label: 'Deeper Engine',
+    sectionTitle: 'Deeper Media Engine',
+    description: 'Dedicated deeper.handsandhead.com video engine and archive routing node.',
+    accessPolicy: 'Vault Passphrase + Apps Script Drive Sync',
+  },
+  lab: {
+    mode: 'lab',
+    host: 'lab.handsandhead.com',
+    label: 'Lab Engine',
+    sectionTitle: 'Hands & Head Media Lab',
+    description: 'Experimental lab.handsandhead.com playback, clipping, and pipeline sandbox.',
+    accessPolicy: 'Vault Passphrase + Apps Script Drive Sync',
+  },
 };
 
 export function detectSubdomainMode(explicitHost?: string): SubdomainMode {
@@ -64,6 +80,8 @@ export function detectSubdomainMode(explicitHost?: string): SubdomainMode {
         if (override === 'stream' || override.startsWith('stream.xvideos')) return 'stream';
         if (override === 'r2' || override.startsWith('xvideos-r2')) return 'r2';
         if (override === 'bridge' || override.startsWith('bridge.xvideos')) return 'bridge';
+        if (override === 'deeper' || override.startsWith('deeper.handsandhead')) return 'deeper';
+        if (override === 'lab' || override.startsWith('lab.handsandhead')) return 'lab';
         if (override === 'admin') return 'admin';
       }
       if (params.has('handfilm_import')) return 'bridge';
@@ -76,6 +94,8 @@ export function detectSubdomainMode(explicitHost?: string): SubdomainMode {
     if (host.startsWith('bridge.xvideos.')) return 'bridge';
     if (host.startsWith('xvideos-r2.')) return 'r2';
     if (host.startsWith('xvideos.')) return 'xvideos';
+    if (host.startsWith('deeper.')) return 'deeper';
+    if (host.startsWith('lab.')) return 'lab';
     return 'admin';
   } catch {
     return 'admin';

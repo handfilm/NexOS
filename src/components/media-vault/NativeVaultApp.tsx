@@ -35,6 +35,7 @@ import {
   Send,
   Server,
   ShieldCheck,
+  SlidersHorizontal,
   Tag,
   Trash2,
   Users,
@@ -1314,6 +1315,16 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
 
           <button
             type="button"
+            onClick={() => openAccountEditor(activeAccount || accounts[0])}
+            title="Configure Account (/exec URL & optional ?key=)"
+            className="h-8 px-2.5 border border-white/[0.12] bg-[#111115] text-xs font-mono text-zinc-300 hover:text-white cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-rose-400" />
+            <span>Configure Account</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => openAccountEditor()}
             title="Register Google Drive Account (Apps Script or OAuth Client ID)"
             className="h-8 px-2.5 border border-white/[0.12] bg-[#111115] text-xs font-mono text-zinc-300 hover:text-white cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
@@ -1970,7 +1981,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
             <main className="flex-1 min-w-0 p-4 space-y-4 overflow-y-auto">
               {driveError && (
                 <div className="p-3 border border-rose-500/50 bg-rose-950/30 text-xs font-mono text-rose-200 flex flex-wrap items-center justify-between gap-2">
-                  <span>{driveError}</span>
+                  <span>{formatSafeError(driveError, 'Unable to load Drive files.')}</span>
                   <div className="flex items-center gap-2 shrink-0">
                     {activeAccount && (
                       <button
@@ -2209,13 +2220,28 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
                             }
                             openChildFolder({ id: folder.id, name: folder.name });
                           }}
-                          className={`px-3.5 py-2.5 border bg-[#111115] text-left cursor-pointer flex items-center gap-2.5 transition-colors ${
+                          className={`px-3 py-2.5 border bg-[#111115] text-left cursor-pointer flex items-center gap-2.5 transition-colors ${
                             focusedItemId === folder.id
                               ? 'border-rose-500'
                               : 'border-white/[0.1] hover:border-white/[0.28]'
                           }`}
                         >
-                          <Folder className="w-4 h-4 text-amber-400 shrink-0" />
+                          <div className="w-10 h-10 bg-[#07070b] border border-white/[0.08] flex items-center justify-center overflow-hidden shrink-0">
+                            {folder.thumbnailLink && !brokenThumbs[folder.id] ? (
+                              <img
+                                src={folder.thumbnailLink}
+                                alt={folder.name}
+                                referrerPolicy="no-referrer"
+                                loading="lazy"
+                                onError={() =>
+                                  setBrokenThumbs((prev) => ({ ...prev, [folder.id]: true }))
+                                }
+                                className="w-full h-full object-contain bg-[#07070b]"
+                              />
+                            ) : (
+                              <Folder className="w-4 h-4 text-amber-400 shrink-0" />
+                            )}
+                          </div>
                           <div className="min-w-0 flex-1">
                             <div className="text-xs font-medium text-zinc-100 truncate">
                               {folder.name}
@@ -2267,6 +2293,14 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
                                     setBrokenThumbs((prev) => ({ ...prev, [file.id]: true }))
                                   }
                                   className="w-full h-full object-contain bg-[#07070b]"
+                                />
+                              ) : file.isVideo && file.directStreamUrl ? (
+                                <video
+                                  src={file.directStreamUrl}
+                                  preload="metadata"
+                                  muted
+                                  playsInline
+                                  className="w-full h-full object-contain bg-[#07070b] pointer-events-none"
                                 />
                               ) : file.isImage ? (
                                 <ImageIcon className="w-8 h-8 text-zinc-700" />
