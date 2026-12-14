@@ -45,7 +45,12 @@ export interface R2Object {
   readonly httpMetadata?: R2HTTPMetadata;
 }
 
+export interface R2GetOptions {
+  readonly range?: { offset?: number; length?: number; suffix?: number };
+}
+
 export interface R2ObjectBody extends R2Object {
+  readonly body: ReadableStream<Uint8Array>;
   text(): Promise<string>;
   json<T = unknown>(): Promise<T>;
   arrayBuffer(): Promise<ArrayBuffer>;
@@ -69,8 +74,8 @@ export interface R2ListOptions {
 }
 
 export interface R2Bucket {
-  get(key: string): Promise<R2ObjectBody | null>;
-  put(key: string, value: string | ArrayBuffer | Uint8Array, options?: R2PutOptions): Promise<R2Object>;
+  get(key: string, options?: R2GetOptions): Promise<R2ObjectBody | null>;
+  put(key: string, value: string | ArrayBuffer | Uint8Array | ReadableStream, options?: R2PutOptions): Promise<R2Object>;
   list(options?: R2ListOptions): Promise<R2Objects>;
   delete(keys: string | string[]): Promise<void>;
 }
@@ -223,6 +228,11 @@ const EXACT_ALLOWED_ORIGINS: ReadonlySet<string> = new Set<string>([
   'https://storyboard.handsandhead.com',
   'https://d2c.handsandhead.com',
   'https://b2b.handsandhead.com',
+  'https://xvideos.handsandhead.com',
+  'https://xvideos-r2.handsandhead.com',
+  'https://vault.xvideos.handsandhead.com',
+  'https://stream.xvideos.handsandhead.com',
+  'https://bridge.xvideos.handsandhead.com',
 ]);
 
 const ALLOWED_HTTPS_SUFFIXES: ReadonlyArray<string> = [
@@ -1121,6 +1131,65 @@ const worker = {
           restoredAt: new Date().toISOString(),
           restored,
         });
+      }
+
+      // ── xvideos-r2 EDGE BYTE-RANGE STREAMING (/r2/stream/:key & /clips/:key) ──
+      if (
+        (request.method === 'GET' || request.method === 'HEAD') &&
+        (pathname.startsWith('/r2/stream/') ||
+          (url.hostname.toLowerCase().startsWith('xvideos-r2.') && pathname.startsWith('/clips/')))
+      ) {
+        if (!env.R2_BUCKET) {
+          return jsonResponse(request, { ok: false, error: 'R2_BUCKET binding is not configured.' }, 503);
+        }
+        const rawKey = pathname.startsWith('/r2/stream/')
+          ? pathname.slice('/r2/stream/'.length)
+          : pathname.slice(1);
+        const key = decodeURIComponent(rawKey).replace(/^\/+/, '');
+        if (!key || key.includes('..') || !/^[a-zA-Z0-9._/-]{3,220}$/.test(key)) {
+          return jsonResponse(request, { ok: false, error: 'Invalid R2 object key.' }, 400);
+        }
+
+        const rangeHeader = request.headers.get('Range');
+        let rangeOption: { offset: number; length: number } | undefined;
+        let requestedStart = 0;
+        let requestedEnd: number | undefined;
+
+        if (rangeHeader) {
+          const match = rangeHeader.match(/^bytes=(\d+)-(\d*)$/);
+          if (!match) {
+            return new Response(null, { status: 416 });
+          }
+          requestedStart = Number(match[1]);
+          requestedEnd = match[2] ? Number(match[2]) : undefined;
+          if (requestedEnd !== undefined && requestedEnd >= requestedStart) {
+            rangeOption = { offset: requestedStart, length: requestedEnd - requestedStart + 1 };
+          } else {
+            rangeOption = { offset: requestedStart, length: 4 * 1024 * 1024 };
+          }
+        }
+
+        const obj = await env.R2_BUCKET.get(key, rangeOption ? { range: rangeOption } : undefined);
+        if (!obj) {
+          return jsonResponse(request, { ok: false, error: `R2 media object not found: ${key}` }, 404);
+        }
+
+        const headers = new Headers(corsHeadersFor(request));
+        headers.set('Accept-Ranges', 'bytes');
+        headers.set('Content-Type', obj.httpMetadata?.contentType || 'video/mp4');
+        headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+        headers.set('ETag', obj.etag);
+        headers.set('X-Vault-Origin', 'xvideos-r2-worker');
+
+        if (rangeOption) {
+          const actualEnd = Math.min(requestedStart + rangeOption.length - 1, obj.size - 1);
+          headers.set('Content-Range', `bytes ${requestedStart}-${actualEnd}/${obj.size}`);
+          headers.set('Content-Length', String(Math.max(0, actualEnd - requestedStart + 1)));
+          return new Response(request.method === 'HEAD' ? null : obj.body, { status: 206, headers });
+        }
+
+        headers.set('Content-Length', String(obj.size));
+        return new Response(request.method === 'HEAD' ? null : obj.body, { status: 200, headers });
       }
 
       // Pass through or serve static assets for non-API GET/HEAD requests (fixes 404 JSON on /js/* & /css/*)

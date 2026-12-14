@@ -33,12 +33,18 @@ import { SuppliersScaleView } from './suppliers/SuppliersScaleView';
 import { EyeOfAiStudio } from './vision/EyeOfAiStudio';
 import { QuickAddEntityKind, UniversalQuickAddModal } from './cms/UniversalQuickAddModal';
 import { RetailPosTerminalPanel } from './pos/RetailPosTerminalPanel';
+import { MediaVaultCommandCenter } from './media-vault/MediaVaultCommandCenter';
+import { SubdomainMode } from '../types/mediaVault';
 
 interface HandsAndHeadPlatformProps {
   onSwitchToClassic?: () => void;
+  onSwitchSubdomain?: (mode: SubdomainMode) => void;
 }
 
-const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic }) => {
+const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({
+  onSwitchToClassic,
+  onSwitchSubdomain,
+}) => {
   const { state, dispatch } = useBuilderStore();
   const vault = useRealDataVault();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -109,6 +115,14 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
         return <GrowthPanel />;
       case 'Content':
         return <ContentPanel />;
+      case 'Media Vault':
+        return (
+          <MediaVaultCommandCenter
+            mode="embedded"
+            initialSubdomain="xvideos"
+            onSwitchSubdomain={onSwitchSubdomain}
+          />
+        );
       case 'Markets':
         return <MarketsPanel />;
       case 'Analytics':
@@ -248,10 +262,14 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({ onSwitchToClassic
 
 export const HandsAndHeadPlatform: React.FC<HandsAndHeadPlatformProps> = ({
   onSwitchToClassic,
+  onSwitchSubdomain,
 }) => {
   return (
     <BuilderStoreProvider>
-      <ShellWorkspace onSwitchToClassic={onSwitchToClassic} />
+      <ShellWorkspace
+        onSwitchToClassic={onSwitchToClassic}
+        onSwitchSubdomain={onSwitchSubdomain}
+      />
     </BuilderStoreProvider>
   );
 };

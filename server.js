@@ -30,6 +30,7 @@ import { adminAuth } from './src/lib/firebase-admin.ts';
 import { commerceRouter } from './src/server/commerceRouter.ts';
 import { hybridSwarmRouter } from './src/server/hybridSwarmRouter.ts';
 import { creativeStudioRouter } from './src/server/creativeStudioRouter.ts';
+import { mediaVaultRouter } from './src/server/mediaVaultRouter.ts';
 import { attachRealtimeWebSocketGateway } from './src/server/realtimeWsGateway.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -46,6 +47,11 @@ const EXACT_ALLOWED_CORS_ORIGINS = new Set([
   'https://storyboard.handsandhead.com',
   'https://shop.handsandhead.com',
   'https://b2b.handsandhead.com',
+  'https://xvideos.handsandhead.com',
+  'https://xvideos-r2.handsandhead.com',
+  'https://vault.xvideos.handsandhead.com',
+  'https://stream.xvideos.handsandhead.com',
+  'https://bridge.xvideos.handsandhead.com',
   'https://arutemika.com',
 ]);
 
@@ -82,7 +88,8 @@ app.use((req, res, next) => {
   if (origin && isCorsOriginAllowed(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-NexOS-Source, X-NexOS-Mirror, X-Tenant-Id');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Range, X-Requested-With, X-NexOS-Source, X-NexOS-Mirror, X-Tenant-Id, X-Drive-Access-Token, X-Vault-Stream-Token');
+    res.setHeader('Access-Control-Expose-Headers', 'Accept-Ranges, Content-Range, Content-Length, X-Vault-Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Max-Age', '86400');
 
@@ -125,6 +132,9 @@ app.use('/api/gemini/swarm', hybridSwarmRouter);
 // AI Creative Studio & Generated Media Serving
 app.use('/api/creative', creativeStudioRouter);
 app.use('/generated-creative', express.static(path.join(__dirname, 'public', 'generated-creative')));
+
+// Zero-Trust 5 TB Media Vault, Range Proxy & HANDFILM Import Bridge
+app.use('/api/media-vault', mediaVaultRouter);
 
 // Explicit endpoint for service worker requests to guarantee 200 OK and prevent 404 update errors
 app.get(['/sw.js', '/service-worker.js'], (req, res) => {

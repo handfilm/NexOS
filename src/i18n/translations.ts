@@ -544,6 +544,7 @@ const NAV_BN: Record<PrimaryNavId, string> = {
   Growth: 'গ্রোথ',
   Discounts: 'ডিসকাউন্ট',
   Content: 'কনটেন্ট',
+  'Media Vault': 'মিডিয়া ভল্ট',
   Markets: 'মার্কেট',
   Analytics: 'অ্যানালিটিক্স',
   'Online Store': 'অনলাইন স্টোর',

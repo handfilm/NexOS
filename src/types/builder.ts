@@ -39,6 +39,7 @@ export type PrimaryNavId =
   | 'Growth'
   | 'Discounts'
   | 'Content'
+  | 'Media Vault'
   | 'Markets'
   | 'Analytics'
   | 'Online Store'

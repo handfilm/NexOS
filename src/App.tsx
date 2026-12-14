@@ -5,9 +5,12 @@ import { ProductAssistantChat } from './components/ai-product-assistant';
 import { SystemBackupVaultModal } from './components/modals/SystemBackupVaultModal';
 import { MultiSiteDriveStudio } from './components/seller-os/MultiSiteDriveStudio';
 import { HandsAndHeadPlatform } from './components/HandsAndHeadPlatform';
+import { MediaVaultCommandCenter } from './components/media-vault/MediaVaultCommandCenter';
 import SuppliersManagementDashboard from './components/SuppliersManagementDashboard';
 import { nexusSyncClient } from './services/api/nexusSyncClient';
 import { Product } from './services/nexusApi';
+import { SubdomainMode } from './types/mediaVault';
+import { detectSubdomainMode, isDedicatedVaultSubdomain } from './utils/subdomainRouter';
 import {
   ensureFirestoreSeeded, subscribeToCustomers, subscribeToProducts, subscribeToOrders,
   saveProduct, saveOrder, saveCustomer, ProductRecord, OrderRecord, CustomerRecord, isMockOrder,
@@ -90,6 +93,7 @@ function getInitialOverlay(initialRoute?: string): ClassicOverlay {
 
 export const App: React.FC<AppProps> = ({ className = '', initialRoute = 'DEFAULT' }) => {
   const [osVersion, setOsVersion] = useState<OsVersion>(() => getInitialOsVersion());
+  const [subdomainMode, setSubdomainMode] = useState<SubdomainMode>(() => detectSubdomainMode());
   const [classicOverlay, setClassicOverlay] = useState<ClassicOverlay>(() => getInitialOverlay(initialRoute));
   const [isTechPackOpen, setIsTechPackOpen] = useState(false);
   const [isVoiceIngestOpen, setIsVoiceIngestOpen] = useState(false);
@@ -173,21 +177,23 @@ export const App: React.FC<AppProps> = ({ className = '', initialRoute = 'DEFAUL
     } catch {}
   }, []);
 
+  const isVaultSubdomain = isDedicatedVaultSubdomain(subdomainMode);
+
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const rootEl = document.getElementById('react-app-root');
     const hasOverlay =
-      osVersion === 'cockpit' || classicOverlay !== 'NONE' ||
+      isVaultSubdomain || osVersion === 'cockpit' || classicOverlay !== 'NONE' ||
       isTechPackOpen || isVoiceIngestOpen || isAssistantOpen || isBackupVaultOpen;
-    document.documentElement.classList.toggle('cockpit-active', osVersion === 'cockpit');
-    document.body.classList.toggle('cockpit-active', osVersion === 'cockpit');
-    document.body.classList.toggle('has-react-overlay', hasOverlay && osVersion === 'classic');
+    document.documentElement.classList.toggle('cockpit-active', isVaultSubdomain || osVersion === 'cockpit');
+    document.body.classList.toggle('cockpit-active', isVaultSubdomain || osVersion === 'cockpit');
+    document.body.classList.toggle('has-react-overlay', hasOverlay && osVersion === 'classic' && !isVaultSubdomain);
     if (rootEl) rootEl.style.display = hasOverlay ? 'block' : 'none';
     const w = window as any;
     if (typeof w.syncOsVersionButtons === 'function') {
       w.syncOsVersionButtons(osVersion);
     }
-  }, [osVersion, classicOverlay, isTechPackOpen, isVoiceIngestOpen, isAssistantOpen, isBackupVaultOpen]);
+  }, [isVaultSubdomain, osVersion, classicOverlay, isTechPackOpen, isVoiceIngestOpen, isAssistantOpen, isBackupVaultOpen]);
 
   useEffect(() => {
     let active = true;
@@ -305,11 +311,21 @@ export const App: React.FC<AppProps> = ({ className = '', initialRoute = 'DEFAUL
 
   return (
     <div className={className}>
-      {osVersion === 'cockpit' && (
+      {isVaultSubdomain ? (
+        <MediaVaultCommandCenter
+          mode="subdomain"
+          initialSubdomain={subdomainMode}
+          onSwitchSubdomain={(next) => setSubdomainMode(next)}
+          onReturnToAdmin={() => setSubdomainMode('admin')}
+        />
+      ) : osVersion === 'cockpit' ? (
         <CockpitRenderBoundary onSwitchClassic={switchToClassic}>
-          <HandsAndHeadPlatform onSwitchToClassic={switchToClassic} />
+          <HandsAndHeadPlatform
+            onSwitchToClassic={switchToClassic}
+            onSwitchSubdomain={(next) => setSubdomainMode(next)}
+          />
         </CockpitRenderBoundary>
-      )}
+      ) : null}
 
       {osVersion === 'classic' && classicOverlay === 'DRIVE_STUDIO' && (
         <MultiSiteDriveStudio mode="overlay" onClose={() => setClassicOverlay('NONE')} />

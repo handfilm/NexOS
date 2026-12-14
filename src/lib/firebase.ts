@@ -12,8 +12,8 @@ export const firebaseConfig = firebaseAppletConfig;
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-// CRITICAL: The app must pass firestoreDatabaseId to target the provisioned database
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const configuredDbId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
+export const db = configuredDbId ? getFirestore(app, configuredDbId) : getFirestore(app);
 export const auth = getAuth(app);
 export const googleAuthProvider = new GoogleAuthProvider();
 

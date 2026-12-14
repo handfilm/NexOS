@@ -16,6 +16,7 @@ const NAV_COMMANDS: PrimaryNavId[] = [
   'Customers',
   'Suppliers',
   'Content',
+  'Media Vault',
   'Markets',
   'Analytics',
   'Online Store',

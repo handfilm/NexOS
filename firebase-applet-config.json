@@ -1,12 +1,11 @@
 {
-  "projectId": "grounded-trail-1dtd0",
-  "appId": "1:170252932635:web:7ca7fec34767fcb521cabe",
-  "apiKey": "AIzaSyAU9sICCVDeZB8Ht-IirF_3vXLYb6Nap8k",
-  "authDomain": "grounded-trail-1dtd0.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-nexos-1c2cf9c3-6e2f-4734-91f7-5d4353af2059",
-  "storageBucket": "grounded-trail-1dtd0.firebasestorage.app",
-  "messagingSenderId": "170252932635",
+  "projectId": "savvy-decker-6c62s",
+  "appId": "1:288921652402:web:8d8877d2759a5ad9584dab",
+  "apiKey": "AIzaSyAgnspw191h1QhBH0phvuCFNackKZZAvRg",
+  "authDomain": "savvy-decker-6c62s.firebaseapp.com",
+  "storageBucket": "savvy-decker-6c62s.firebasestorage.app",
+  "messagingSenderId": "288921652402",
   "measurementId": "",
-  "oAuthClientId": "170252932635-plenuemlpkfq6svh3pmua5rov1505kk3.apps.googleusercontent.com",
+  "oAuthClientId": "288921652402-uja8um9hborecm53541i6khg4l1r4pcn.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }
