@@ -124,3 +124,127 @@ export interface HandfilmImportPayload {
   deepLinkUrl?: string;
   issuedAt: string;
 }
+
+export const PRIMARY_DRIVE_ACCOUNT = 'handfilm.ai@gmail.com' as const;
+export const PRIMARY_DRIVE_ID = 'DRV_HANDFILM_AI_MAIN' as const;
+
+export type MonetizePipelineStage =
+  | 'Raw in 5TB Drive'
+  | 'Harvested Clip'
+  | 'In HANDFILM Edit'
+  | 'Monetize-Ready / Pitched / Published';
+
+export type MonetizeTag =
+  | 'B2B Showcase'
+  | 'Promo/Ad Clip'
+  | 'Client/Partner Asset'
+  | 'HANDFILM Edit'
+  | 'Paid/Exclusive Vault';
+
+export type DriveAdapterSource = 'sample' | 'drive_oauth' | 'apps_script';
+
+export interface LinkedDriveAccount {
+  driveId: string;
+  driveAccount: string;
+  label: string;
+  folderId: string;
+  quotaLabel: string;
+  isPrimary?: boolean;
+  adapterSource: DriveAdapterSource;
+  endpointUrl?: string;
+}
+
+export interface DopamineVaultAsset {
+  fileId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  durationSec: number;
+  width?: number;
+  height?: number;
+  driveId: string;
+  driveAccount: string;
+  folderPath: string;
+  streamUrl: string;
+  fallbackDriveUrl: string;
+  modifiedAt: string;
+  stage: MonetizePipelineStage;
+  tags: MonetizeTag[];
+  targetOfferOrProject: string;
+  revenueNote: string;
+  startSec: number;
+  endSec: number;
+  clipLabel: string;
+  harvestedAt?: string;
+  recoveredFromRetry?: boolean;
+}
+
+export type SyncLogStatus = 'OK' | 'ERROR' | 'RETRY';
+
+export interface SyncLogEntry {
+  id: string;
+  timestamp: string;
+  driveAccount: string;
+  driveId: string;
+  action: string;
+  status: SyncLogStatus;
+  fileName: string;
+  sizeMB: number;
+  durationMs: number;
+  note: string;
+  attempt?: number;
+  fileId?: string;
+}
+
+export interface FailedRetryQueueItem {
+  id: string;
+  fileId: string;
+  fileName: string;
+  driveId: string;
+  driveAccount: string;
+  sizeMB: number;
+  attempts: number;
+  maxAttempts: number;
+  nextRetryAtMs: number;
+  lastError: string;
+  status: 'WAITING_BACKOFF' | 'FAILED';
+}
+
+export interface DopamineSessionMetrics {
+  streakCount: number;
+  momentumXp: number;
+  harvestedCount: number;
+  taggedCount: number;
+  recoveredAssetsCount: number;
+  handoffsDispatchedCount: number;
+  lastActionLabel: string;
+}
+
+export interface DopamineHandfilmPayload {
+  handoffVersion: '1.0';
+  handoffId: string;
+  createdAt: string;
+  targetModule: HandfilmTargetModule;
+  source: {
+    driveAccount: string;
+    driveId: string;
+    fileId: string;
+    fileName: string;
+    streamUrl: string;
+    fallbackDriveUrl: string;
+    sizeBytes: number;
+  };
+  clip: {
+    startSec: number;
+    endSec: number;
+    durationSec: number;
+    label: string;
+  };
+  monetize: {
+    stage: MonetizePipelineStage;
+    tags: MonetizeTag[];
+    targetOfferOrProject: string;
+    revenueNote: string;
+  };
+}
+

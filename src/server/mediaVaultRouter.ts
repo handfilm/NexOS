@@ -889,7 +889,35 @@ const handfilmMarkerSchema = z.object({
   note: z.string().max(400).optional(),
 });
 
-const handfilmDispatchSchema = z.object({
+const dopamineHandfilmDispatchSchema = z.object({
+  handoffVersion: z.literal('1.0'),
+  handoffId: z.string().min(4).max(120),
+  createdAt: z.string().min(4).max(64),
+  targetModule: z.enum(['Storyboard', 'Cue', 'gapcut', 'gapshot']),
+  source: z.object({
+    driveAccount: z.string().min(3).max(200),
+    driveId: z.string().min(2).max(120),
+    fileId: z.string().min(4).max(128),
+    fileName: z.string().min(1).max(300),
+    streamUrl: z.string().min(1).max(1500),
+    fallbackDriveUrl: z.string().min(1).max(1500),
+    sizeBytes: z.number().nonnegative(),
+  }),
+  clip: z.object({
+    startSec: z.number().nonnegative(),
+    endSec: z.number().nonnegative(),
+    durationSec: z.number().nonnegative(),
+    label: z.string().min(1).max(240),
+  }),
+  monetize: z.object({
+    stage: z.string().min(1).max(120),
+    tags: z.array(z.string().min(1).max(80)).max(12),
+    targetOfferOrProject: z.string().max(240),
+    revenueNote: z.string().max(600),
+  }),
+});
+
+const legacyHandfilmDispatchSchema = z.object({
   protocol: z.literal('HANDFILM_IMPORT_V1'),
   handoffId: z.string().min(4).max(120),
   targetModule: z.enum(['Storyboard', 'Cue', 'gapcut', 'gapshot']),
@@ -917,6 +945,8 @@ const handfilmDispatchSchema = z.object({
   issuedAt: z.string().min(4).max(64),
 });
 
+const handfilmDispatchSchema = z.union([dopamineHandfilmDispatchSchema, legacyHandfilmDispatchSchema]);
+
 mediaVaultRouter.get('/handfilm/handoffs', requireVaultSession, (_req: VaultReq, res: VaultRes) => {
   const list = readJsonSafe<unknown[]>(HANDOFFS_FILE, []);
   res.json({ ok: true, items: Array.isArray(list) ? list.slice(0, 50) : [] });
@@ -935,7 +965,7 @@ mediaVaultRouter.get('/handfilm/handoffs/:handoffId', requireVaultSession, (req:
 mediaVaultRouter.post('/handfilm/dispatch', requireVaultSession, (req: VaultReq, res: VaultRes) => {
   const parsed = handfilmDispatchSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ ok: false, error: 'Invalid HANDFILM_IMPORT_V1 payload.' });
+    return res.status(400).json({ ok: false, error: 'Invalid HANDFILM payload.' });
   }
 
   const payload = parsed.data;

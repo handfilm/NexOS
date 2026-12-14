@@ -1,11 +1,12 @@
 import {
+  DopamineHandfilmPayload,
   DriveQuotaSummary,
   DriveVaultItem,
   HandfilmImportPayload,
   R2ManifestRecord,
   SharedDriveEntry,
 } from '../types/mediaVault';
-import { vaultFetch } from './driveVaultAuth';
+import { getVaultBearerToken, vaultFetch } from './driveVaultAuth';
 
 export interface DriveListingResponse {
   folderId: string;
@@ -189,16 +190,25 @@ export async function fetchHandfilmHandoffById(handoffId: string): Promise<Handf
   return data.item as HandfilmImportPayload;
 }
 
-export async function dispatchHandfilmImport(
-  payload: HandfilmImportPayload
-): Promise<{ handoff: HandfilmImportPayload; deepLinkUrl: string; postMessageDelivered: boolean }> {
-  const res = await vaultFetch('/api/media-vault/handfilm/dispatch', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json();
-  if (!res.ok || !data?.ok) {
-    throw new Error(data?.error || 'HANDFILM dispatch failed.');
+export async function dispatchHandfilmImport<
+  T extends HandfilmImportPayload | DopamineHandfilmPayload
+>(
+  payload: T
+): Promise<{ handoff: T; deepLinkUrl: string; postMessageDelivered: boolean }> {
+  let handoffRecord: T = payload;
+  let deepLinkUrl = `https://bridge.xvideos.handsandhead.com/?handfilm_import=${encodeURIComponent(payload.handoffId)}&target=${encodeURIComponent(payload.targetModule)}`;
+
+  if (getVaultBearerToken()) {
+    const res = await vaultFetch('/api/media-vault/handfilm/dispatch', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || 'HANDFILM dispatch failed.');
+    }
+    handoffRecord = data.handoff as T;
+    deepLinkUrl = String(data.deepLinkUrl || deepLinkUrl);
   }
 
   let postMessageDelivered = false;
@@ -224,13 +234,13 @@ export async function dispatchHandfilmImport(
         : window.location.origin;
 
     try {
-      window.dispatchEvent(new CustomEvent('handfilm:import', { detail: data.handoff }));
+      window.dispatchEvent(new CustomEvent('handfilm:import', { detail: handoffRecord }));
       if (window.opener && !window.opener.closed) {
-        window.opener.postMessage(data.handoff, openerOrigin);
+        window.opener.postMessage(handoffRecord, openerOrigin);
         postMessageDelivered = true;
       }
       if (window.parent && window.parent !== window) {
-        window.parent.postMessage(data.handoff, allowedTargetOrigin);
+        window.parent.postMessage(handoffRecord, allowedTargetOrigin);
         postMessageDelivered = true;
       }
     } catch {
@@ -239,8 +249,8 @@ export async function dispatchHandfilmImport(
   }
 
   return {
-    handoff: data.handoff as HandfilmImportPayload,
-    deepLinkUrl: String(data.deepLinkUrl || ''),
+    handoff: handoffRecord,
+    deepLinkUrl,
     postMessageDelivered,
   };
 }
