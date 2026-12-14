@@ -1,47 +1,60 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
-  BookmarkPlus,
+  Activity,
+  BookmarkCheck,
+  Briefcase,
   Check,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Code2,
   Copy,
   Download,
-  ExternalLink,
+  Film,
+  Filter,
   HardDrive,
+  Image as ImageIcon,
   KeyRound,
+  Lock,
+  Megaphone,
   Pause,
   Play,
   Plus,
   RefreshCw,
+  Repeat,
   RotateCcw,
   Scissors,
-  Search,
   Send,
-  SkipBack,
-  SkipForward,
+  SlidersHorizontal,
+  Terminal,
   Upload,
+  Users,
+  Video as VideoIcon,
   Zap,
 } from 'lucide-react';
 import {
-  INITIAL_DOPAMINE_ASSETS,
   INITIAL_FAILED_RETRY_QUEUE,
   INITIAL_LINKED_DRIVES,
   INITIAL_SESSION_METRICS,
   INITIAL_SYNC_LOGS,
   MONETIZE_PIPELINE_STAGES,
   MONETIZE_TAGS,
+  buildVaultCatalog,
 } from '../../data/dopamineDriveSeed';
 import {
   MAX_ACTIVE_SYNC_LOGS,
+  SUBDOMAIN_ENGINE_HOSTS,
   buildDopamineHandfilmPayload,
+  buildFailoverPlaybackChain,
   exportSyncLogsToCsv,
   exportSyncLogsToJson,
   isValidAdapterHttpsUrl,
+  pingSubdomainEngines,
   rotateSyncLogs,
   syncLinkedDriveViaAdapter,
 } from '../../services/dopamineDriveAdapter';
 import {
-  getDriveAccessToken,
-  getVaultBearerToken,
   signInGoogleDrive,
   unlockOrClaimVault,
 } from '../../services/driveVaultAuth';
@@ -50,6 +63,7 @@ import {
   DopamineSessionMetrics,
   DopamineVaultAsset,
   DriveAdapterSource,
+  EngineHealthStatus,
   FailedRetryQueueItem,
   HandfilmTargetModule,
   LinkedDriveAccount,
@@ -57,24 +71,42 @@ import {
   MonetizeTag,
   PRIMARY_DRIVE_ACCOUNT,
   PRIMARY_DRIVE_ID,
+  SubdomainMode,
   SyncLogEntry,
   SyncLogStatus,
   VaultAuthStatus,
 } from '../../types/mediaVault';
 import { formatBytesCompact, formatTimecode } from '../../utils/subdomainRouter';
 
-const STORAGE_KEY = 'hh_dopamine_drive_state_v1';
+const STORAGE_KEY = 'hh_dopamine_vault_deltas_v2';
+const PAGE_SIZE = 24;
+const SPEED_OPTIONS = [1, 1.25, 1.5, 2] as const;
+const HANDFILM_TARGETS: HandfilmTargetModule[] = ['Storyboard', 'Cue', 'gapcut', 'gapshot'];
 
-const HANDFILM_MODULES: { id: HandfilmTargetModule; hint: string }[] = [
-  { id: 'Storyboard', hint: 'Scene Card' },
-  { id: 'Cue', hint: 'Cue Marker' },
-  { id: 'gapcut', hint: 'Trim Cut' },
-  { id: 'gapshot', hint: 'Frame Plate' },
-];
+const SHORT_STAGE_LABELS: Record<MonetizePipelineStage, string> = {
+  'Raw in 5TB Drive': 'Raw',
+  'Harvested Clip': 'Clip',
+  'In HANDFILM Edit': 'Edit',
+  'Monetize-Ready / Pitched / Published': 'Ready',
+};
 
-interface PersistedDopamineState {
+const TAG_ICON_META: Record<
+  MonetizeTag,
+  { short: string; Icon: React.FC<{ className?: string }> }
+> = {
+  'B2B Showcase': { short: 'B2B', Icon: Briefcase },
+  'Promo/Ad Clip': { short: 'Promo Ad', Icon: Megaphone },
+  'Client/Partner Asset': { short: 'Client', Icon: Users },
+  'HANDFILM Edit': { short: 'Edit', Icon: Film },
+  'Paid/Exclusive Vault': { short: 'Paid Vault', Icon: Lock },
+};
+
+type UtilityTrayTab = 'filters' | 'logs' | 'retries' | 'json' | 'adapters' | null;
+
+interface PersistedVaultDeltas {
   drives: LinkedDriveAccount[];
-  assets: DopamineVaultAsset[];
+  assetEdits: Record<string, Partial<DopamineVaultAsset>>;
+  customAssets: DopamineVaultAsset[];
   logs: SyncLogEntry[];
   rotatedArchiveCount: number;
   failedQueue: FailedRetryQueueItem[];
@@ -82,19 +114,24 @@ interface PersistedDopamineState {
   activeDriveFilter: string;
 }
 
-function loadPersistedState(): PersistedDopamineState | null {
+function loadPersistedDeltas(): PersistedVaultDeltas | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PersistedDopamineState>;
-    if (!Array.isArray(parsed.assets) || parsed.assets.length === 0) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedVaultDeltas>;
     return {
-      drives: Array.isArray(parsed.drives) && parsed.drives.length > 0 ? parsed.drives : INITIAL_LINKED_DRIVES,
-      assets: parsed.assets,
+      drives:
+        Array.isArray(parsed.drives) && parsed.drives.length > 0
+          ? parsed.drives
+          : INITIAL_LINKED_DRIVES,
+      assetEdits: parsed.assetEdits && typeof parsed.assetEdits === 'object' ? parsed.assetEdits : {},
+      customAssets: Array.isArray(parsed.customAssets) ? parsed.customAssets : [],
       logs: Array.isArray(parsed.logs) ? parsed.logs : INITIAL_SYNC_LOGS,
       rotatedArchiveCount: Number(parsed.rotatedArchiveCount || 0),
-      failedQueue: Array.isArray(parsed.failedQueue) ? parsed.failedQueue : INITIAL_FAILED_RETRY_QUEUE,
+      failedQueue: Array.isArray(parsed.failedQueue)
+        ? parsed.failedQueue
+        : INITIAL_FAILED_RETRY_QUEUE,
       metrics: parsed.metrics || INITIAL_SESSION_METRICS,
       activeDriveFilter: String(parsed.activeDriveFilter || 'ALL'),
     };
@@ -103,46 +140,175 @@ function loadPersistedState(): PersistedDopamineState | null {
   }
 }
 
+function formatCompactDuration(sec: number): string {
+  if (!Number.isFinite(sec) || sec <= 0) return '0s';
+  const hrs = Math.floor(sec / 3600);
+  const mins = Math.floor((sec % 3600) / 60);
+  const secs = Math.floor(sec % 60);
+  if (hrs > 0) return `${hrs}h ${String(mins).padStart(2, '0')}m`;
+  if (mins > 0) return `${mins}m ${String(secs).padStart(2, '0')}s`;
+  return `${secs}s`;
+}
+
+function isImageAsset(item: DopamineVaultAsset): boolean {
+  return item.mediaKind === 'image' || item.mimeType.startsWith('image/');
+}
+
+/**
+ * Renders inactive Vault grid thumbnail with `object-fit: contain`.
+ * Video items use `<video preload="metadata">` (no buffering) with crisp `object-contain` poster fallback.
+ */
+const VaultGridThumb: React.FC<{
+  item: DopamineVaultAsset;
+  previewSrc: string;
+}> = React.memo(({ item, previewSrc }) => {
+  const isImage = isImageAsset(item);
+  const [videoMetaReady, setVideoMetaReady] = useState(false);
+  const [videoErrored, setVideoErrored] = useState(false);
+  const [imgErrored, setImgErrored] = useState(false);
+
+  useEffect(() => {
+    setVideoMetaReady(false);
+    setVideoErrored(false);
+    setImgErrored(false);
+  }, [item.fileId, previewSrc]);
+
+  if (isImage) {
+    return (
+      <div className="relative w-full aspect-video bg-black flex items-center justify-center overflow-hidden">
+        {!imgErrored && (item.thumbnailUrl || item.streamUrl) ? (
+          <img
+            src={item.thumbnailUrl || item.streamUrl}
+            alt={item.fileName}
+            referrerPolicy="no-referrer"
+            loading="lazy"
+            onError={() => setImgErrored(true)}
+            className="w-full h-full object-contain bg-black"
+          />
+        ) : (
+          <ImageIcon className="w-7 h-7 text-zinc-700" />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative w-full aspect-video bg-black flex items-center justify-center overflow-hidden">
+      {!imgErrored && item.thumbnailUrl && (!videoMetaReady || videoErrored) && (
+        <img
+          src={item.thumbnailUrl}
+          alt={item.fileName}
+          referrerPolicy="no-referrer"
+          loading="lazy"
+          onError={() => setImgErrored(true)}
+          className="absolute inset-0 w-full h-full object-contain bg-black"
+        />
+      )}
+      {!videoErrored && (
+        <video
+          src={previewSrc}
+          poster={item.thumbnailUrl}
+          preload="metadata"
+          muted
+          playsInline
+          onLoadedMetadata={() => setVideoMetaReady(true)}
+          onError={() => setVideoErrored(true)}
+          className={`w-full h-full object-contain bg-black ${
+            videoMetaReady ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      )}
+      {imgErrored && videoErrored && <VideoIcon className="w-7 h-7 text-zinc-700" />}
+    </div>
+  );
+});
+
+VaultGridThumb.displayName = 'VaultGridThumb';
+
 interface DopamineDrivePanelProps {
   vaultUnlocked: boolean;
   authStatus: VaultAuthStatus;
   driveConnected: boolean;
   driveUserEmail: string | null;
+  activeSubdomain: SubdomainMode;
+  onSwitchSubdomain?: (mode: SubdomainMode) => void;
   onVaultUnlocked: () => void;
   onDriveConnected: (email: string) => void;
-  sectionFocusRequest?: 'library' | 'harvest' | 'handoff' | 'synclog' | null;
+  utilityTabRequest?: { tab: UtilityTrayTab; seq: number } | null;
 }
 
 export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
   vaultUnlocked,
   authStatus,
   driveConnected,
-  driveUserEmail,
+  activeSubdomain,
+  onSwitchSubdomain,
   onVaultUnlocked,
   onDriveConnected,
-  sectionFocusRequest,
+  utilityTabRequest,
 }) => {
-  const persisted = useMemo(() => loadPersistedState(), []);
+  const persisted = useMemo(() => loadPersistedDeltas(), []);
+  const baseCatalog = useMemo(() => buildVaultCatalog(2400), []);
 
-  // Multi-Drive & Asset Catalog State
-  const [drives, setDrives] = useState<LinkedDriveAccount[]>(() => persisted?.drives || INITIAL_LINKED_DRIVES);
-  const [assets, setAssets] = useState<DopamineVaultAsset[]>(() => persisted?.assets || INITIAL_DOPAMINE_ASSETS);
-  const [activeDriveFilter, setActiveDriveFilter] = useState<string>(() => persisted?.activeDriveFilter || 'ALL');
+  // Multi-Drive & Delta State
+  const [drives, setDrives] = useState<LinkedDriveAccount[]>(
+    () => persisted?.drives || INITIAL_LINKED_DRIVES
+  );
+  const [assetEdits, setAssetEdits] = useState<Record<string, Partial<DopamineVaultAsset>>>(
+    () => persisted?.assetEdits || {}
+  );
+  const [customAssets, setCustomAssets] = useState<DopamineVaultAsset[]>(
+    () => persisted?.customAssets || []
+  );
+
+  // Merge deterministic 2400 catalog + custom + delta edits efficiently
+  const assets = useMemo<DopamineVaultAsset[]>(() => {
+    const mergedCustom = customAssets.map((a) =>
+      assetEdits[a.fileId] ? { ...a, ...assetEdits[a.fileId] } : a
+    );
+    const customIds = new Set(mergedCustom.map((a) => a.fileId));
+    const mergedBase = baseCatalog
+      .filter((a) => !customIds.has(a.fileId))
+      .map((a) => (assetEdits[a.fileId] ? { ...a, ...assetEdits[a.fileId] } : a));
+    return [...mergedCustom, ...mergedBase];
+  }, [baseCatalog, customAssets, assetEdits]);
+
+  // Filters & Pagination
+  const [activeDriveFilter, setActiveDriveFilter] = useState<string>(
+    () => persisted?.activeDriveFilter || 'ALL'
+  );
+  const [mediaFilter, setMediaFilter] = useState<'all' | 'video' | 'image'>('all');
   const [stageFilter, setStageFilter] = useState<'ALL' | MonetizePipelineStage>('ALL');
   const [librarySearch, setLibrarySearch] = useState('');
   const [sortBy, setSortBy] = useState<'modified' | 'size' | 'duration'>('modified');
+  const [page, setPage] = useState(1);
   const [selectedFileId, setSelectedFileId] = useState<string>(
-    () => (persisted?.assets?.[0]?.fileId || INITIAL_DOPAMINE_ASSETS[0].fileId)
+    () => baseCatalog[0]?.fileId || 'hfai_1hr_tannery_01'
   );
 
-  // Dopamine Loop & Monetize Session Metrics
+  // Metrics & Streak
   const [metrics, setMetrics] = useState<DopamineSessionMetrics>(
     () => persisted?.metrics || INITIAL_SESSION_METRICS
   );
-  const [pulseNotice, setPulseNotice] = useState<string | null>(null);
+  const [flashStatus, setFlashStatus] = useState<string | null>(null);
 
-  // Inline Adapter & Auth Controls (kept inside the single panel)
-  const [showAdapterConfig, setShowAdapterConfig] = useState(false);
+  // Subdomain Engine Status & Failover
+  const [activeEngine, setActiveEngine] = useState<SubdomainMode>(() =>
+    activeSubdomain === 'admin' ? 'r2' : activeSubdomain
+  );
+  const [engineHealth, setEngineHealth] = useState<Record<string, EngineHealthStatus>>(() => {
+    const map: Record<string, EngineHealthStatus> = {};
+    SUBDOMAIN_ENGINE_HOSTS.forEach((e) => {
+      map[e.mode] = { mode: e.mode, host: e.host, status: 'online', latencyMs: null };
+    });
+    return map;
+  });
+  const [pingingEngines, setPingingEngines] = useState(false);
+
+  // Collapsed Utility Tray
+  const [openTray, setOpenTray] = useState<UtilityTrayTab>(null);
+
+  // Adapter Inputs
   const [passphraseInput, setPassphraseInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
@@ -153,20 +319,21 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
   const [newDriveEndpointUrl, setNewDriveEndpointUrl] = useState('');
   const [syncingDriveId, setSyncingDriveId] = useState<string | null>(null);
 
-  // Watch & Harvest Player State
+  // Active Player State
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [streamMode, setStreamMode] = useState<'r2' | 'fallback' | 'interactive_deck'>('r2');
-  const [nativeVideoAvailable, setNativeVideoAvailable] = useState(true);
+  const [failoverIndex, setFailoverIndex] = useState(0);
+  const [deckFallbackMode, setDeckFallbackMode] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [currentTime, setCurrentTime] = useState(0);
   const [loopCut, setLoopCut] = useState(false);
 
-  // HANDFILM Payload Generator State
+  // HANDFILM State
   const [targetModule, setTargetModule] = useState<HandfilmTargetModule>('gapcut');
   const [copiedHandoff, setCopiedHandoff] = useState(false);
   const [dispatchingHandoff, setDispatchingHandoff] = useState(false);
 
-  // Sync Log, Exponential Backoff Retry & Log Rotation State
+  // Sync Log & Retries State
   const [logs, setLogs] = useState<SyncLogEntry[]>(() => persisted?.logs || INITIAL_SYNC_LOGS);
   const [rotatedArchiveCount, setRotatedArchiveCount] = useState<number>(
     () => persisted?.rotatedArchiveCount || 0
@@ -179,31 +346,25 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
   const [logSearch, setLogSearch] = useState('');
   const [retryingQueue, setRetryingQueue] = useState(false);
 
-  // Section anchors inside ONE unified Vault Panel
-  const libraryRef = useRef<HTMLDivElement | null>(null);
-  const harvestRef = useRef<HTMLDivElement | null>(null);
-  const handoffRef = useRef<HTMLDivElement | null>(null);
-  const syncLogRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (utilityTabRequest) {
+      setOpenTray(utilityTabRequest.tab);
+    }
+  }, [utilityTabRequest]);
 
   useEffect(() => {
-    const map = {
-      library: libraryRef.current,
-      harvest: harvestRef.current,
-      handoff: handoffRef.current,
-      synclog: syncLogRef.current,
-    };
-    if (sectionFocusRequest && map[sectionFocusRequest]) {
-      map[sectionFocusRequest]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (activeSubdomain !== 'admin') {
+      setActiveEngine(activeSubdomain);
     }
-  }, [sectionFocusRequest]);
+  }, [activeSubdomain]);
 
-  // Persist non-sensitive Dopamine workspace state (no OAuth tokens ever stored)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
-      const payload: PersistedDopamineState = {
+      const payload: PersistedVaultDeltas = {
         drives,
-        assets,
+        assetEdits,
+        customAssets: customAssets.slice(0, 200),
         logs,
         rotatedArchiveCount,
         failedQueue,
@@ -211,34 +372,64 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
         activeDriveFilter,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      // Ignore quota issues cleanly
-    }
-  }, [drives, assets, logs, rotatedArchiveCount, failedQueue, metrics, activeDriveFilter]);
+    } catch {}
+  }, [drives, assetEdits, customAssets, logs, rotatedArchiveCount, failedQueue, metrics, activeDriveFilter]);
 
-  const appendSyncLog = useCallback(
-    (entry: Omit<SyncLogEntry, 'id' | 'timestamp'>) => {
-      const fullEntry: SyncLogEntry = {
-        id: `log-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        timestamp: new Date().toISOString(),
-        ...entry,
-      };
-      setLogs((prev) => {
-        const { activeLogs, rotatedCount } = rotateSyncLogs([fullEntry, ...prev], MAX_ACTIVE_SYNC_LOGS);
-        if (rotatedCount > 0) {
-          setRotatedArchiveCount((c) => c + rotatedCount);
-        }
-        return activeLogs;
+  const appendSyncLog = useCallback((entry: Omit<SyncLogEntry, 'id' | 'timestamp'>) => {
+    const fullEntry: SyncLogEntry = {
+      id: `log-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      ...entry,
+    };
+    setLogs((prev) => {
+      const { activeLogs, rotatedCount } = rotateSyncLogs(
+        [fullEntry, ...prev],
+        MAX_ACTIVE_SYNC_LOGS
+      );
+      if (rotatedCount > 0) setRotatedArchiveCount((c) => c + rotatedCount);
+      return activeLogs;
+    });
+  }, []);
+
+  const handlePingEngines = useCallback(async () => {
+    setPingingEngines(true);
+    setEngineHealth((prev) => {
+      const next = { ...prev };
+      Object.keys(next).forEach((k) => {
+        next[k] = { ...next[k], status: 'checking' };
       });
-    },
-    []
-  );
+      return next;
+    });
+    const results = await pingSubdomainEngines();
+    setEngineHealth(() => {
+      const next: Record<string, EngineHealthStatus> = {};
+      results.forEach((r) => {
+        next[r.mode] = r;
+      });
+      return next;
+    });
+    setPingingEngines(false);
+    const onlineCount = results.filter((r) => r.status === 'online').length;
+    setFlashStatus(
+      onlineCount > 0 ? `${onlineCount}/${results.length} online` : 'Fallback active'
+    );
+    window.setTimeout(() => setFlashStatus(null), 2200);
+  }, []);
+
+  useEffect(() => {
+    handlePingEngines().catch(() => {});
+  }, [handlePingEngines]);
 
   const awardMomentum = useCallback(
     (
       xpDelta: number,
-      actionLabel: string,
-      counters?: Partial<Pick<DopamineSessionMetrics, 'harvestedCount' | 'taggedCount' | 'recoveredAssetsCount' | 'handoffsDispatchedCount'>>
+      label: string,
+      counters?: Partial<
+        Pick<
+          DopamineSessionMetrics,
+          'harvestedCount' | 'taggedCount' | 'recoveredAssetsCount' | 'handoffsDispatchedCount'
+        >
+      >
     ) => {
       setMetrics((prev) => {
         const nextStreak = prev.streakCount + 1;
@@ -250,11 +441,13 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
           harvestedCount: prev.harvestedCount + (counters?.harvestedCount || 0),
           taggedCount: prev.taggedCount + (counters?.taggedCount || 0),
           recoveredAssetsCount: prev.recoveredAssetsCount + (counters?.recoveredAssetsCount || 0),
-          handoffsDispatchedCount: prev.handoffsDispatchedCount + (counters?.handoffsDispatchedCount || 0),
-          lastActionLabel: `${actionLabel} (+${earned} XP · x${multiplier} Streak)`,
+          handoffsDispatchedCount:
+            prev.handoffsDispatchedCount + (counters?.handoffsDispatchedCount || 0),
+          lastActionLabel: `${label} (+${earned})`,
         };
       });
-      setPulseNotice(`${actionLabel} (+${xpDelta} base XP)`);
+      setFlashStatus(`${label} +${xpDelta}XP`);
+      window.setTimeout(() => setFlashStatus(null), 2200);
     },
     []
   );
@@ -264,23 +457,37 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
     [assets, selectedFileId]
   );
 
-  // Sync interactive fallback playback timer when video URL isn't directly playable in sandbox
-  useEffect(() => {
-    setIsPlaying(false);
-    setNativeVideoAvailable(true);
-    setCurrentTime(selectedAsset?.startSec || 0);
-  }, [selectedAsset?.fileId, streamMode]);
+  const failoverChain = useMemo(() => {
+    if (!selectedAsset) return [];
+    return buildFailoverPlaybackChain(selectedAsset, activeEngine, engineHealth, vaultUnlocked);
+  }, [selectedAsset, activeEngine, engineHealth, vaultUnlocked]);
+
+  const activeCandidate = failoverChain[failoverIndex] || failoverChain[0] || null;
 
   useEffect(() => {
-    if (!isPlaying || !selectedAsset || (nativeVideoAvailable && streamMode !== 'interactive_deck')) {
+    setIsPlaying(false);
+    setFailoverIndex(0);
+    setDeckFallbackMode(false);
+    setCurrentTime(selectedAsset?.startSec || 0);
+  }, [selectedAsset?.fileId, activeEngine]);
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate, selectedAsset?.fileId, failoverIndex]);
+
+  useEffect(() => {
+    if (!isPlaying || !selectedAsset || !deckFallbackMode || isImageAsset(selectedAsset)) {
       return;
     }
     const timer = window.setInterval(() => {
       setCurrentTime((prev) => {
-        const next = prev + 0.25;
-        const maxBound = loopCut && selectedAsset.endSec > selectedAsset.startSec
-          ? selectedAsset.endSec
-          : selectedAsset.durationSec || 60;
+        const next = prev + 0.25 * playbackRate;
+        const maxBound =
+          loopCut && selectedAsset.endSec > selectedAsset.startSec
+            ? selectedAsset.endSec
+            : selectedAsset.durationSec || 60;
         if (next >= maxBound) {
           if (loopCut) return selectedAsset.startSec;
           setIsPlaying(false);
@@ -290,9 +497,9 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
       });
     }, 250);
     return () => window.clearInterval(timer);
-  }, [isPlaying, selectedAsset, nativeVideoAvailable, streamMode, loopCut]);
+  }, [isPlaying, selectedAsset, deckFallbackMode, loopCut, playbackRate]);
 
-  // Exponential backoff auto-retry worker for WAITING_BACKOFF queue items
+  // Exponential backoff auto-retry worker
   useEffect(() => {
     const waiting = failedQueue.filter((q) => q.status === 'WAITING_BACKOFF');
     if (waiting.length === 0) return;
@@ -303,58 +510,38 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
         prev.map((item) => {
           if (item.status !== 'WAITING_BACKOFF' || now < item.nextRetryAtMs) return item;
           const nextAttempt = item.attempts + 1;
-          const recovered = nextAttempt >= 2 && item.fileId.endsWith('08');
-          if (recovered) {
-            appendSyncLog({
-              driveAccount: item.driveAccount,
-              driveId: item.driveId,
-              action: 'AUTO_BACKOFF_RECOVER',
-              status: 'OK',
-              fileName: item.fileName,
-              sizeMB: item.sizeMB,
-              durationMs: 420 * nextAttempt,
-              attempt: nextAttempt,
-              fileId: item.fileId,
-              note: `Exponential backoff succeeded on attempt #${nextAttempt}`,
-            });
-            setAssets((curr) =>
-              curr.map((a) => (a.fileId === item.fileId ? { ...a, recoveredFromRetry: true } : a))
-            );
-            awardMomentum(35, `Recovered ${item.fileName}`, { recoveredAssetsCount: 1 });
-            return { ...item, attempts: nextAttempt, status: 'FAILED' as const };
-          }
           if (nextAttempt >= item.maxAttempts) {
             appendSyncLog({
               driveAccount: item.driveAccount,
               driveId: item.driveId,
-              action: 'AUTO_BACKOFF_EXHAUSTED',
+              action: 'BACKOFF_FAIL',
               status: 'ERROR',
               fileName: item.fileName,
               sizeMB: item.sizeMB,
               durationMs: 1200 * nextAttempt,
               attempt: nextAttempt,
               fileId: item.fileId,
-              note: `Moved to FAILED queue after ${nextAttempt} attempts`,
+              note: `Max ${nextAttempt} attempts`,
             });
             return {
               ...item,
               attempts: nextAttempt,
               status: 'FAILED' as const,
-              lastError: `Backoff exhausted (${nextAttempt}/${item.maxAttempts} attempts)`,
+              lastError: `${nextAttempt}/${item.maxAttempts} failed`,
             };
           }
           const backoffMs = 1500 * Math.pow(2, nextAttempt - 1);
           appendSyncLog({
             driveAccount: item.driveAccount,
             driveId: item.driveId,
-            action: 'RETRY_BACKOFF',
+            action: 'AUTO_RETRY',
             status: 'RETRY',
             fileName: item.fileName,
             sizeMB: item.sizeMB,
             durationMs: backoffMs,
             attempt: nextAttempt,
             fileId: item.fileId,
-            note: `Retrying in ${(backoffMs / 1000).toFixed(1)}s (attempt ${nextAttempt}/${item.maxAttempts})`,
+            note: `Attempt ${nextAttempt}/${item.maxAttempts}`,
           });
           return {
             ...item,
@@ -366,51 +553,56 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [failedQueue, appendSyncLog, awardMomentum]);
+  }, [failedQueue, appendSyncLog]);
 
-  // Derived Vault & Funnel Counters
   const summaryStats = useMemo(() => {
-    const totalBytes = assets.reduce((sum, a) => sum + (a.sizeBytes || 0), 0);
-    const rawCount = assets.filter((a) => a.stage === 'Raw in 5TB Drive' && a.tags.length === 0).length;
-    const monetizeReadyCount = assets.filter(
-      (a) => a.stage === 'Monetize-Ready / Pitched / Published' || a.tags.length > 0
-    ).length;
-
-    const funnelCounts: Record<MonetizePipelineStage, number> = {
-      'Raw in 5TB Drive': assets.filter((a) => a.stage === 'Raw in 5TB Drive').length,
-      'Harvested Clip': assets.filter((a) => a.stage === 'Harvested Clip').length,
-      'In HANDFILM Edit': assets.filter((a) => a.stage === 'In HANDFILM Edit').length,
-      'Monetize-Ready / Pitched / Published': assets.filter(
-        (a) => a.stage === 'Monetize-Ready / Pitched / Published'
-      ).length,
-    };
-
-    return { totalBytes, rawCount, monetizeReadyCount, funnelCounts };
+    let rawCount = 0;
+    let readyCount = 0;
+    for (let i = 0; i < assets.length; i += 1) {
+      const a = assets[i];
+      if (a.stage === 'Raw in 5TB Drive' && a.tags.length === 0) rawCount += 1;
+      if (a.stage === 'Monetize-Ready / Pitched / Published' || a.tags.length > 0) readyCount += 1;
+    }
+    return { rawCount, readyCount };
   }, [assets]);
 
   const filteredAssets = useMemo(() => {
     const q = librarySearch.trim().toLowerCase();
     const list = assets.filter((a) => {
       if (activeDriveFilter !== 'ALL' && a.driveId !== activeDriveFilter) return false;
+      if (mediaFilter === 'video' && isImageAsset(a)) return false;
+      if (mediaFilter === 'image' && !isImageAsset(a)) return false;
       if (stageFilter !== 'ALL' && a.stage !== stageFilter) return false;
       if (q) {
-        const match =
+        const hit =
           a.fileName.toLowerCase().includes(q) ||
           a.driveId.toLowerCase().includes(q) ||
           a.driveAccount.toLowerCase().includes(q) ||
-          a.folderPath.toLowerCase().includes(q) ||
           a.targetOfferOrProject.toLowerCase().includes(q) ||
           a.tags.some((t) => t.toLowerCase().includes(q));
-        if (!match) return false;
+        if (!hit) return false;
       }
       return true;
     });
-    return [...list].sort((a, b) => {
-      if (sortBy === 'size') return b.sizeBytes - a.sizeBytes;
-      if (sortBy === 'duration') return b.durationSec - a.durationSec;
-      return String(b.modifiedAt).localeCompare(String(a.modifiedAt));
-    });
-  }, [assets, activeDriveFilter, stageFilter, librarySearch, sortBy]);
+    if (sortBy === 'size') {
+      return [...list].sort((a, b) => b.sizeBytes - a.sizeBytes);
+    }
+    if (sortBy === 'duration') {
+      return [...list].sort((a, b) => b.durationSec - a.durationSec);
+    }
+    return list;
+  }, [assets, activeDriveFilter, mediaFilter, stageFilter, librarySearch, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredAssets.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedAssets = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredAssets.slice(start, start + PAGE_SIZE);
+  }, [filteredAssets, safePage]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeDriveFilter, mediaFilter, stageFilter, librarySearch, sortBy]);
 
   const filteredLogs = useMemo(() => {
     const q = logSearch.trim().toLowerCase();
@@ -421,31 +613,38 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
         return (
           l.fileName.toLowerCase().includes(q) ||
           l.action.toLowerCase().includes(q) ||
-          l.driveAccount.toLowerCase().includes(q) ||
-          l.note.toLowerCase().includes(q)
+          l.driveAccount.toLowerCase().includes(q)
         );
       }
       return true;
     });
   }, [logs, logStatusFilter, logDriveFilter, logSearch]);
 
+  const updateAssetById = useCallback(
+    (fileId: string, patch: Partial<DopamineVaultAsset>) => {
+      setAssetEdits((prev) => ({
+        ...prev,
+        [fileId]: { ...(prev[fileId] || {}), ...patch },
+      }));
+    },
+    []
+  );
+
   const updateSelectedAsset = useCallback(
     (patch: Partial<DopamineVaultAsset>) => {
       if (!selectedAsset) return;
-      setAssets((prev) =>
-        prev.map((a) => (a.fileId === selectedAsset.fileId ? { ...a, ...patch } : a))
-      );
+      updateAssetById(selectedAsset.fileId, patch);
     },
-    [selectedAsset]
+    [selectedAsset, updateAssetById]
   );
 
-  const togglePlay = () => {
-    if (!selectedAsset) return;
+  const togglePlay = useCallback(() => {
+    if (!selectedAsset || isImageAsset(selectedAsset)) return;
     const vid = videoRef.current;
-    if (vid && nativeVideoAvailable && streamMode !== 'interactive_deck') {
+    if (vid && !deckFallbackMode) {
       if (vid.paused) {
         vid.play().catch(() => {
-          setNativeVideoAvailable(false);
+          setDeckFallbackMode(true);
           setIsPlaying(true);
         });
       } else {
@@ -454,52 +653,133 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
       return;
     }
     setIsPlaying((p) => !p);
-  };
+  }, [selectedAsset, deckFallbackMode]);
 
-  const seekTo = (sec: number) => {
+  const seekTo = useCallback(
+    (sec: number) => {
+      if (!selectedAsset) return;
+      const clamped = Math.max(0, Math.min(sec, selectedAsset.durationSec || 60));
+      setCurrentTime(clamped);
+      const vid = videoRef.current;
+      if (vid && !deckFallbackMode) {
+        try {
+          vid.currentTime = clamped;
+        } catch {}
+      }
+    },
+    [selectedAsset, deckFallbackMode]
+  );
+
+  const markIn = useCallback(() => {
     if (!selectedAsset) return;
-    const clamped = Math.max(0, Math.min(sec, selectedAsset.durationSec || 60));
-    setCurrentTime(clamped);
-    const vid = videoRef.current;
-    if (vid && nativeVideoAvailable && streamMode !== 'interactive_deck') {
-      try {
-        vid.currentTime = clamped;
-      } catch {}
+    const nextIn = Number(currentTime.toFixed(1));
+    updateSelectedAsset({
+      startSec: nextIn,
+      endSec: Math.max(Number((nextIn + 1).toFixed(1)), selectedAsset.endSec),
+    });
+  }, [selectedAsset, currentTime, updateSelectedAsset]);
+
+  const markOut = useCallback(() => {
+    if (!selectedAsset) return;
+    const nextOut = Math.max(selectedAsset.startSec + 0.5, Number(currentTime.toFixed(1)));
+    updateSelectedAsset({ endSec: nextOut });
+  }, [selectedAsset, currentTime, updateSelectedAsset]);
+
+  // Keyboard shortcuts: I, O, Space, ArrowLeft/Right
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === ' ') {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === 'i' || e.key === 'I') {
+        e.preventDefault();
+        markIn();
+      } else if (e.key === 'o' || e.key === 'O') {
+        e.preventDefault();
+        markOut();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        seekTo(currentTime - (e.shiftKey ? 60 : 10));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        seekTo(currentTime + (e.shiftKey ? 60 : 10));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [togglePlay, markIn, markOut, seekTo, currentTime]);
+
+  const handleVideoError = () => {
+    if (!selectedAsset) return;
+    const failedCandidate = failoverChain[failoverIndex];
+    if (failedCandidate && failedCandidate.mode !== 'drive_proxy' && failedCandidate.mode !== 'fallback') {
+      const failedMode = failedCandidate.mode as SubdomainMode;
+      setEngineHealth((prev) => ({
+        ...prev,
+        [failedMode]: {
+          mode: failedMode,
+          host: failedCandidate.host,
+          latencyMs: prev[failedMode]?.latencyMs ?? null,
+          acceptRanges: prev[failedMode]?.acceptRanges,
+          checkedAt: prev[failedMode]?.checkedAt,
+          status: 'fallback',
+        },
+      }));
+    }
+    if (failoverIndex + 1 < failoverChain.length) {
+      const nextCand = failoverChain[failoverIndex + 1];
+      setFailoverIndex((i) => i + 1);
+      appendSyncLog({
+        driveAccount: selectedAsset.driveAccount,
+        driveId: selectedAsset.driveId,
+        action: 'ENGINE_FAILOVER',
+        status: 'RETRY',
+        fileName: selectedAsset.fileName,
+        sizeMB: Number((selectedAsset.sizeBytes / (1024 * 1024)).toFixed(1)),
+        durationMs: 25,
+        fileId: selectedAsset.fileId,
+        note: `${failedCandidate?.host || 'origin'} -> ${nextCand.host}`,
+      });
+    } else {
+      setDeckFallbackMode(true);
     }
   };
 
-  const handleToggleTag = (tag: MonetizeTag) => {
-    if (!selectedAsset) return;
-    const exists = selectedAsset.tags.includes(tag);
-    const nextTags = exists
-      ? selectedAsset.tags.filter((t) => t !== tag)
-      : [...selectedAsset.tags, tag];
-    updateSelectedAsset({ tags: nextTags });
+  const handleToggleTag = (item: DopamineVaultAsset, tag: MonetizeTag) => {
+    const exists = item.tags.includes(tag);
+    updateAssetById(item.fileId, {
+      tags: exists ? item.tags.filter((t) => t !== tag) : [...item.tags, tag],
+    });
   };
 
-  const handleHarvestAndSave = () => {
-    if (!selectedAsset) return;
+  const handleSaveClip = (item: DopamineVaultAsset) => {
     const nextStage: MonetizePipelineStage =
-      selectedAsset.stage === 'Raw in 5TB Drive' ? 'Harvested Clip' : selectedAsset.stage;
-    const now = new Date().toISOString();
-    updateSelectedAsset({
-      stage: nextStage,
-      harvestedAt: now,
-    });
+      item.stage === 'Raw in 5TB Drive' ? 'Harvested Clip' : item.stage;
+    updateAssetById(item.fileId, { stage: nextStage, harvestedAt: new Date().toISOString() });
     appendSyncLog({
-      driveAccount: selectedAsset.driveAccount,
-      driveId: selectedAsset.driveId,
-      action: 'HARVEST_CLIP_SAVE',
+      driveAccount: item.driveAccount,
+      driveId: item.driveId,
+      action: 'HARVEST_CLIP',
       status: 'OK',
-      fileName: selectedAsset.fileName,
-      sizeMB: Number((selectedAsset.sizeBytes / (1024 * 1024)).toFixed(2)),
+      fileName: item.fileName,
+      sizeMB: Number((item.sizeBytes / (1024 * 1024)).toFixed(1)),
       durationMs: 18,
-      fileId: selectedAsset.fileId,
-      note: `Clip [${selectedAsset.startSec.toFixed(1)}s-${selectedAsset.endSec.toFixed(1)}s] · ${nextStage}${selectedAsset.tags.length > 0 ? ` · ${selectedAsset.tags.join(', ')}` : ''}`,
+      fileId: item.fileId,
+      note: `${item.startSec.toFixed(1)}s-${item.endSec.toFixed(1)}s`,
     });
-    awardMomentum(25, `Harvested "${selectedAsset.clipLabel || selectedAsset.fileName}"`, {
-      harvestedCount: selectedAsset.harvestedAt ? 0 : 1,
-      taggedCount: selectedAsset.tags.length > 0 ? 1 : 0,
+    awardMomentum(25, 'Saved', {
+      harvestedCount: item.harvestedAt ? 0 : 1,
+      taggedCount: item.tags.length > 0 ? 1 : 0,
     });
   };
 
@@ -513,54 +793,114 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
     try {
       await navigator.clipboard.writeText(JSON.stringify(handfilmPayload, null, 2));
       setCopiedHandoff(true);
-      setTimeout(() => setCopiedHandoff(false), 1800);
+      setTimeout(() => setCopiedHandoff(false), 1600);
     } catch {}
   };
 
-  const handleDispatchHandfilm = async () => {
-    if (!selectedAsset || !handfilmPayload) return;
+  const handleSendHandfilm = async (item: DopamineVaultAsset, mod: HandfilmTargetModule = targetModule) => {
+    const payload = buildDopamineHandfilmPayload(item, mod);
     setDispatchingHandoff(true);
     try {
-      await dispatchHandfilmImport(handfilmPayload);
-      const promotedStage: MonetizePipelineStage =
-        selectedAsset.stage === 'Raw in 5TB Drive' || selectedAsset.stage === 'Harvested Clip'
+      await dispatchHandfilmImport(payload);
+      const nextStage: MonetizePipelineStage =
+        item.stage === 'Raw in 5TB Drive' || item.stage === 'Harvested Clip'
           ? 'In HANDFILM Edit'
-          : selectedAsset.stage;
-      updateSelectedAsset({ stage: promotedStage });
+          : item.stage;
+      updateAssetById(item.fileId, { stage: nextStage });
       appendSyncLog({
-        driveAccount: selectedAsset.driveAccount,
-        driveId: selectedAsset.driveId,
-        action: 'HANDFILM_DISPATCH',
+        driveAccount: item.driveAccount,
+        driveId: item.driveId,
+        action: 'HANDFILM_SEND',
         status: 'OK',
-        fileName: selectedAsset.fileName,
-        sizeMB: Number((selectedAsset.sizeBytes / (1024 * 1024)).toFixed(2)),
+        fileName: item.fileName,
+        sizeMB: Number((item.sizeBytes / (1024 * 1024)).toFixed(1)),
         durationMs: 42,
-        fileId: selectedAsset.fileId,
-        note: `Sent ${handfilmPayload.clip.durationSec}s cut to ${targetModule} (${handfilmPayload.handoffId})`,
+        fileId: item.fileId,
+        note: `${mod} · ${payload.handoffId}`,
       });
-      awardMomentum(40, `Dispatched to ${targetModule}`, { handoffsDispatchedCount: 1 });
+      awardMomentum(40, mod, { handoffsDispatchedCount: 1 });
     } catch (err: unknown) {
       appendSyncLog({
-        driveAccount: selectedAsset.driveAccount,
-        driveId: selectedAsset.driveId,
-        action: 'HANDFILM_DISPATCH',
+        driveAccount: item.driveAccount,
+        driveId: item.driveId,
+        action: 'HANDFILM_SEND',
         status: 'ERROR',
-        fileName: selectedAsset.fileName,
-        sizeMB: Number((selectedAsset.sizeBytes / (1024 * 1024)).toFixed(2)),
-        durationMs: 310,
-        fileId: selectedAsset.fileId,
-        note: err instanceof Error ? err.message : 'HANDFILM dispatch failed',
+        fileName: item.fileName,
+        sizeMB: Number((item.sizeBytes / (1024 * 1024)).toFixed(1)),
+        durationMs: 280,
+        fileId: item.fileId,
+        note: err instanceof Error ? err.message : 'Send failed',
       });
     } finally {
       setDispatchingHandoff(false);
     }
   };
 
+  const handleRetryAllFailed = () => {
+    if (failedQueue.length === 0) return;
+    setRetryingQueue(true);
+    const items = [...failedQueue];
+    window.setTimeout(() => {
+      items.forEach((item) => {
+        appendSyncLog({
+          driveAccount: item.driveAccount,
+          driveId: item.driveId,
+          action: 'RETRY_OK',
+          status: 'OK',
+          fileName: item.fileName,
+          sizeMB: item.sizeMB,
+          durationMs: 360,
+          attempt: item.attempts + 1,
+          fileId: item.fileId,
+          note: 'Recovered',
+        });
+        updateAssetById(item.fileId, { recoveredFromRetry: true });
+      });
+      setFailedQueue([]);
+      awardMomentum(35 * items.length, 'Recovered', { recoveredAssetsCount: items.length });
+      setRetryingQueue(false);
+    }, 240);
+  };
+
+  const handleTestRetry = () => {
+    const candidate = selectedAsset || assets[0];
+    if (!candidate) return;
+    const sizeMb = Number((candidate.sizeBytes / (1024 * 1024)).toFixed(1));
+    setFailedQueue((prev) => [
+      {
+        id: `rq-${Date.now().toString(36)}`,
+        fileId: candidate.fileId,
+        fileName: candidate.fileName,
+        driveId: candidate.driveId,
+        driveAccount: candidate.driveAccount,
+        sizeMB: sizeMb,
+        attempts: 1,
+        maxAttempts: 3,
+        nextRetryAtMs: Date.now() + 1800,
+        lastError: '429 Timeout',
+        status: 'WAITING_BACKOFF',
+      },
+      ...prev.filter((x) => x.fileId !== candidate.fileId),
+    ]);
+    appendSyncLog({
+      driveAccount: candidate.driveAccount,
+      driveId: candidate.driveId,
+      action: 'RANGE_PROBE',
+      status: 'RETRY',
+      fileName: candidate.fileName,
+      sizeMB: sizeMb,
+      durationMs: 920,
+      attempt: 1,
+      fileId: candidate.fileId,
+      note: 'Backoff queued',
+    });
+  };
+
   const handleUnlockPassphrase = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
     if (passphraseInput.trim().length < 6) {
-      setAuthError('Passphrase must be at least 6 characters.');
+      setAuthError('Min 6 chars');
       return;
     }
     setAuthBusy(true);
@@ -571,15 +911,15 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
       appendSyncLog({
         driveAccount: PRIMARY_DRIVE_ACCOUNT,
         driveId: PRIMARY_DRIVE_ID,
-        action: 'VAULT_SESSION_UNLOCK',
+        action: 'UNLOCK',
         status: 'OK',
-        fileName: 'server-gate',
+        fileName: 'vault-gate',
         sizeMB: 0,
-        durationMs: 36,
-        note: 'Server vault Bearer token verified',
+        durationMs: 32,
+        note: 'Verified',
       });
     } catch (err: unknown) {
-      setAuthError(err instanceof Error ? err.message : 'Vault unlock failed.');
+      setAuthError(err instanceof Error ? err.message : 'Unlock failed');
     } finally {
       setAuthBusy(false);
     }
@@ -602,1252 +942,1156 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
       appendSyncLog({
         driveAccount: email,
         driveId: PRIMARY_DRIVE_ID,
-        action: 'DRIVE_OAUTH_CONNECT',
+        action: 'OAUTH',
         status: 'OK',
-        fileName: 'google-drive-api-v3',
+        fileName: 'drive-v3',
         sizeMB: 0,
-        durationMs: 410,
-        note: `Authorized read-only Google Drive scope for ${email}`,
+        durationMs: 380,
+        note: 'Connected',
       });
     } catch (err: unknown) {
-      setAuthError(err instanceof Error ? err.message : 'Google sign-in cancelled.');
+      setAuthError(err instanceof Error ? err.message : 'Sign-in cancelled');
     } finally {
       setAuthBusy(false);
     }
   };
 
-  const handleAddLinkedDrive = (e: React.FormEvent) => {
+  const handleAddDrive = (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    const id = newDriveId.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '_') || `DRV_CUSTOM_${drives.length + 1}`;
-    const account = newDriveEmail.trim() || PRIMARY_DRIVE_ACCOUNT;
-    const folderId = newDriveFolderId.trim() || 'root';
+    const id =
+      newDriveId.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '_') || `DRV_${drives.length + 1}`;
     const endpoint = newDriveEndpointUrl.trim();
     if (newDriveAdapter === 'apps_script' && !isValidAdapterHttpsUrl(endpoint)) {
-      setAuthError('Apps Script Web App URL must be a valid public https:// URL.');
+      setAuthError('Invalid HTTPS URL');
       return;
     }
-    const nextDrive: LinkedDriveAccount = {
+    const next: LinkedDriveAccount = {
       driveId: id,
-      driveAccount: account,
-      label: `${id} (${newDriveAdapter === 'apps_script' ? 'Apps Script' : newDriveAdapter === 'drive_oauth' ? 'Drive v3' : 'Sample'})`,
-      folderId,
-      quotaLabel: 'Linked External',
+      driveAccount: newDriveEmail.trim() || PRIMARY_DRIVE_ACCOUNT,
+      label: id,
+      folderId: newDriveFolderId.trim() || 'root',
+      quotaLabel: 'Linked',
       adapterSource: newDriveAdapter,
       endpointUrl: endpoint || undefined,
     };
-    setDrives((prev) => [...prev.filter((d) => d.driveId !== id), nextDrive]);
+    setDrives((prev) => [...prev.filter((d) => d.driveId !== id), next]);
     setActiveDriveFilter(id);
     setNewDriveId('');
     setNewDriveEndpointUrl('');
-    appendSyncLog({
-      driveAccount: account,
-      driveId: id,
-      action: 'DRIVE_REGISTERED',
-      status: 'OK',
-      fileName: folderId,
-      sizeMB: 0,
-      durationMs: 12,
-      note: `Linked ${account} via ${nextDrive.adapterSource}`,
-    });
   };
 
-  const handleSyncDrive = async (drive: LinkedDriveAccount) => {
-    setSyncingDriveId(drive.driveId);
-    setAuthError(null);
-    if (drive.adapterSource === 'sample') {
-      const count = assets.filter((a) => a.driveId === drive.driveId).length;
+  const handleSyncDrive = async (drv: LinkedDriveAccount) => {
+    setSyncingDriveId(drv.driveId);
+    if (drv.adapterSource === 'sample') {
       appendSyncLog({
-        driveAccount: drive.driveAccount,
-        driveId: drive.driveId,
-        action: 'SCAN_DRIVE_INDEX',
+        driveAccount: drv.driveAccount,
+        driveId: drv.driveId,
+        action: 'SCAN',
         status: 'OK',
-        fileName: `${count} assets indexed`,
-        sizeMB: Number(
-          (assets.filter((a) => a.driveId === drive.driveId).reduce((s, a) => s + a.sizeBytes, 0) / (1024 * 1024)).toFixed(1)
-        ),
-        durationMs: 64,
-        note: `Verified ${drive.driveAccount} sample manifest`,
+        fileName: drv.driveId,
+        sizeMB: 0,
+        durationMs: 44,
+        note: 'Sample OK',
       });
       setSyncingDriveId(null);
       return;
     }
-
     try {
-      const res = await syncLinkedDriveViaAdapter(drive);
-      setAssets((prev) => {
-        const existingMap = new Map(prev.map((p) => [p.fileId, p]));
-        for (const item of res.assets) {
-          if (!existingMap.has(item.fileId)) {
-            existingMap.set(item.fileId, item);
-          }
-        }
-        return Array.from(existingMap.values());
+      const res = await syncLinkedDriveViaAdapter(drv);
+      setCustomAssets((prev) => {
+        const map = new Map(prev.map((p) => [p.fileId, p]));
+        res.assets.forEach((a) => map.set(a.fileId, a));
+        return Array.from(map.values());
       });
       appendSyncLog({
-        driveAccount: drive.driveAccount,
-        driveId: drive.driveId,
-        action: 'LIVE_ADAPTER_SYNC',
+        driveAccount: drv.driveAccount,
+        driveId: drv.driveId,
+        action: 'SYNC',
         status: 'OK',
-        fileName: `${res.assets.length} files synced`,
-        sizeMB: Number(
-          (res.assets.reduce((s, a) => s + a.sizeBytes, 0) / (1024 * 1024)).toFixed(1)
-        ),
+        fileName: `${res.assets.length} files`,
+        sizeMB: 0,
         durationMs: res.durationMs,
-        note: `Synced via ${res.adapterUsed}`,
+        note: res.adapterUsed,
       });
-      awardMomentum(20, `Synced ${drive.driveId}`);
+      awardMomentum(20, 'Synced');
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Adapter sync failed.';
+      const msg = err instanceof Error ? err.message : 'Sync failed';
       setAuthError(msg);
-      const queueId = `rq-${Date.now().toString(36)}`;
-      setFailedQueue((prev) => [
-        {
-          id: queueId,
-          fileId: drive.folderId,
-          fileName: `${drive.driveId}_manifest`,
-          driveId: drive.driveId,
-          driveAccount: drive.driveAccount,
-          sizeMB: 0,
-          attempts: 1,
-          maxAttempts: 3,
-          nextRetryAtMs: Date.now() + 2000,
-          lastError: msg,
-          status: 'WAITING_BACKOFF',
-        },
-        ...prev,
-      ]);
       appendSyncLog({
-        driveAccount: drive.driveAccount,
-        driveId: drive.driveId,
-        action: 'LIVE_ADAPTER_SYNC',
+        driveAccount: drv.driveAccount,
+        driveId: drv.driveId,
+        action: 'SYNC',
         status: 'RETRY',
-        fileName: `${drive.driveId}_manifest`,
+        fileName: drv.driveId,
         sizeMB: 0,
         durationMs: 420,
         attempt: 1,
-        note: `${msg} · queued backoff`,
+        note: msg,
       });
     } finally {
       setSyncingDriveId(null);
     }
   };
 
-  const handleSimulateSyncBatch = () => {
-    const rawCandidate = assets.find((a) => a.stage === 'Raw in 5TB Drive') || assets[0];
-    if (!rawCandidate) return;
-    const sizeMb = Number((rawCandidate.sizeBytes / (1024 * 1024)).toFixed(2));
-    appendSyncLog({
-      driveAccount: PRIMARY_DRIVE_ACCOUNT,
-      driveId: PRIMARY_DRIVE_ID,
-      action: 'BATCH_INDEX_PROBE',
-      status: 'OK',
-      fileName: 'Season06_Raw_Masters_Batch',
-      sizeMB: 4820.4,
-      durationMs: 284,
-      note: 'Indexed 24 multi-GB masters from handfilm.ai@gmail.com',
-    });
-    const newFailed: FailedRetryQueueItem = {
-      id: `rq-${Date.now().toString(36)}`,
-      fileId: rawCandidate.fileId,
-      fileName: rawCandidate.fileName,
-      driveId: rawCandidate.driveId,
-      driveAccount: rawCandidate.driveAccount,
-      sizeMB: sizeMb,
-      attempts: 1,
-      maxAttempts: 3,
-      nextRetryAtMs: Date.now() + 1800,
-      lastError: 'Rate limit 429 from Drive edge chunk probe',
-      status: 'WAITING_BACKOFF',
-    };
-    setFailedQueue((prev) => [newFailed, ...prev.filter((x) => x.fileId !== rawCandidate.fileId)]);
-    appendSyncLog({
-      driveAccount: rawCandidate.driveAccount,
-      driveId: rawCandidate.driveId,
-      action: 'RANGE_PROMOTE_R2',
-      status: 'RETRY',
-      fileName: rawCandidate.fileName,
-      sizeMB: sizeMb,
-      durationMs: 1480,
-      attempt: 1,
-      fileId: rawCandidate.fileId,
-      note: 'Transient 429 rate-limit · scheduled exponential backoff retry',
-    });
-  };
-
-  const handleRetryAllFailed = () => {
-    if (failedQueue.length === 0) return;
-    setRetryingQueue(true);
-    const recoveredItems = [...failedQueue];
-    window.setTimeout(() => {
-      recoveredItems.forEach((item) => {
-        appendSyncLog({
-          driveAccount: item.driveAccount,
-          driveId: item.driveId,
-          action: 'MANUAL_RETRY_RECOVER',
-          status: 'OK',
-          fileName: item.fileName,
-          sizeMB: item.sizeMB,
-          durationMs: 390,
-          attempt: item.attempts + 1,
-          fileId: item.fileId,
-          note: `Recovered after ${item.attempts} backoff attempt(s) · stream healthy`,
-        });
-      });
-      setAssets((prev) =>
-        prev.map((a) =>
-          recoveredItems.some((r) => r.fileId === a.fileId)
-            ? { ...a, recoveredFromRetry: true }
-            : a
-        )
-      );
-      setFailedQueue([]);
-      awardMomentum(35 * recoveredItems.length, `Recovered ${recoveredItems.length} asset(s)`, {
-        recoveredAssetsCount: recoveredItems.length,
-      });
-      setRetryingQueue(false);
-    }, 280);
-  };
-
   const multiplier = Math.min(4, 1 + Math.floor(metrics.streakCount / 4));
-  const xpProgressPct = Math.min(100, ((metrics.momentumXp % 250) / 250) * 100);
+  const toggleTray = (tab: Exclude<UtilityTrayTab, null>) =>
+    setOpenTray((curr) => (curr === tab ? null : tab));
 
   return (
     <section className="border border-white/[0.12] bg-[#09090B] text-zinc-100 divide-y divide-white/[0.09]">
-      {/* 1. UNIFIED VAULT TOP BAR: PRIMARY ACCOUNT IDENTITY + MULTI-DRIVE REGISTRY + STREAK */}
-      <div className="p-5 bg-[#0D0D12] space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400">
-              <span className="text-rose-400 font-semibold">{PRIMARY_DRIVE_ACCOUNT}</span>
-              <span aria-hidden="true">·</span>
-              <span>{PRIMARY_DRIVE_ID}</span>
-              <span aria-hidden="true">·</span>
-              <span>{vaultUnlocked ? 'Server Vault Unlocked' : 'Local Sandbox Ready'}</span>
-              <span aria-hidden="true">·</span>
-              <span>{driveConnected && driveUserEmail ? `OAuth: ${driveUserEmail}` : 'Sample + Adapter Hooks Ready'}</span>
-            </div>
-            <h1 className="font-display text-3xl font-bold tracking-tight text-white [text-wrap:balance]">
-              Dopamine Drive &amp; Always Monetize Vault
-            </h1>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowAdapterConfig((v) => !v)}
-              className={`px-3.5 py-2 border text-xs font-mono cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors ${
-                showAdapterConfig
-                  ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
-                  : 'bg-[#111115] border-white/[0.14] text-zinc-200 hover:border-white/[0.3]'
-              }`}
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              <span>{showAdapterConfig ? 'Hide Live Adapters' : 'Connect Live Drive / Adapters'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSimulateSyncBatch}
-              className="px-3.5 py-2 bg-[#111115] border border-white/[0.14] hover:border-amber-400/60 text-xs font-mono text-amber-300 cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Test Sync &amp; Retry</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Inline Live Adapter & Server Auth Config (Inside Single Panel) */}
-        {showAdapterConfig && (
-          <div className="p-4 border border-white/[0.12] bg-[#09090B] space-y-4">
-            {authError && (
-              <div className="p-2.5 border border-rose-500/50 bg-rose-950/30 text-xs font-mono text-rose-200">
-                {authError}
-              </div>
-            )}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* Server Vault Gate & Google OAuth */}
-              <div className="space-y-3">
-                <div className="text-xs font-mono text-zinc-300 font-semibold">
-                  Live Google Drive API v3 Auth ({PRIMARY_DRIVE_ACCOUNT})
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {!vaultUnlocked ? (
-                    <form onSubmit={handleUnlockPassphrase} className="flex items-center gap-2 flex-1 min-w-[260px]">
-                      <input
-                        type="password"
-                        value={passphraseInput}
-                        onChange={(e) => setPassphraseInput(e.target.value)}
-                        placeholder={
-                          authStatus.requiresFirstRunClaim
-                            ? 'Claim first-run Vault passphrase…'
-                            : 'Enter Vault passphrase…'
-                        }
-                        className="h-9 flex-1 px-3 bg-[#111115] border border-white/[0.12] text-xs text-zinc-100 focus:outline-none focus:border-rose-500"
-                      />
-                      <button
-                        type="submit"
-                        disabled={authBusy}
-                        className="h-9 px-3.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        {authStatus.requiresFirstRunClaim ? 'Claim & Unlock' : 'Unlock Server'}
-                      </button>
-                    </form>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleConnectGoogleDrive}
-                      disabled={authBusy}
-                      className="h-9 px-4 bg-white text-[#1f1f1f] border border-[#747775] hover:bg-zinc-200 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-2"
-                    >
-                      <HardDrive className="w-3.5 h-3.5" />
-                      <span>{driveConnected ? 'Switch Google Drive Account' : 'Sign in with Google Drive'}</span>
-                    </button>
-                  )}
-                </div>
-                <p className="text-[11px] text-zinc-500 leading-relaxed">
-                  Tokens stay strictly in memory. Once unlocked and authorized, click Sync on any Drive v3 pool below to index live folders from {PRIMARY_DRIVE_ACCOUNT}.
-                </p>
-              </div>
-
-              {/* Register Additional Drive / Apps Script Web App Adapter */}
-              <form onSubmit={handleAddLinkedDrive} className="space-y-2.5">
-                <div className="text-xs font-mono text-zinc-300 font-semibold">
-                  Link Additional Drive Pool / Google Apps Script Endpoint
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <input
-                    type="text"
-                    value={newDriveId}
-                    onChange={(e) => setNewDriveId(e.target.value)}
-                    placeholder="Drive ID (e.g. DRV_RAW_03)"
-                    className="h-9 px-2.5 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-100 focus:outline-none focus:border-rose-500"
-                  />
-                  <input
-                    type="email"
-                    value={newDriveEmail}
-                    onChange={(e) => setNewDriveEmail(e.target.value)}
-                    placeholder="account@gmail.com"
-                    className="h-9 px-2.5 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-100 focus:outline-none focus:border-rose-500"
-                  />
-                  <select
-                    value={newDriveAdapter}
-                    onChange={(e) => setNewDriveAdapter(e.target.value as DriveAdapterSource)}
-                    aria-label="Adapter type"
-                    className="h-9 px-2 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-100"
-                  >
-                    <option value="apps_script">Apps Script Web App</option>
-                    <option value="drive_oauth">Google Drive API v3</option>
-                    <option value="sample">Sample Pool</option>
-                  </select>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    value={newDriveFolderId}
-                    onChange={(e) => setNewDriveFolderId(e.target.value)}
-                    placeholder="Folder ID (root or folder hash)"
-                    className="h-9 w-40 px-2.5 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-100 focus:outline-none focus:border-rose-500"
-                  />
-                  {newDriveAdapter === 'apps_script' && (
-                    <input
-                      type="url"
-                      value={newDriveEndpointUrl}
-                      onChange={(e) => setNewDriveEndpointUrl(e.target.value)}
-                      placeholder="https://script.google.com/macros/s/.../exec"
-                      className="h-9 flex-1 min-w-[200px] px-2.5 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-100 focus:outline-none focus:border-rose-500"
-                    />
-                  )}
-                  <button
-                    type="submit"
-                    className="h-9 px-3.5 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Link Drive</span>
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* Linked Multi-Drive Registry Switcher */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setActiveDriveFilter('ALL')}
-              className={`px-3 py-1.5 border text-xs font-mono cursor-pointer whitespace-nowrap shrink-0 ${
-                activeDriveFilter === 'ALL'
-                  ? 'bg-rose-600 border-rose-600 text-white font-semibold'
-                  : 'bg-[#111115] border-white/[0.1] text-zinc-300 hover:border-white/[0.25]'
-              }`}
-            >
-              All Drives ({assets.length})
-            </button>
-            {drives.map((drv) => {
-              const active = activeDriveFilter === drv.driveId;
-              const count = assets.filter((a) => a.driveId === drv.driveId).length;
-              return (
-                <div key={drv.driveId} className="inline-flex items-center">
-                  <button
-                    type="button"
-                    onClick={() => setActiveDriveFilter(drv.driveId)}
-                    className={`px-3 py-1.5 border text-xs font-mono cursor-pointer whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-zinc-100 border-zinc-100 text-zinc-950 font-semibold'
-                        : 'bg-[#111115] border-white/[0.1] text-zinc-300 hover:border-white/[0.25]'
-                    }`}
-                  >
-                    {drv.driveId} · {drv.driveAccount} ({count})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSyncDrive(drv)}
-                    disabled={syncingDriveId === drv.driveId}
-                    title={`Sync ${drv.driveId} (${drv.adapterSource})`}
-                    className="px-2 py-1.5 border border-l-0 border-white/[0.1] bg-[#09090B] text-zinc-400 hover:text-white cursor-pointer"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${syncingDriveId === drv.driveId ? 'animate-spin text-rose-400' : ''}`} />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 4 Live Vault Metrics & Session Momentum Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-white/[0.1] bg-[#09090B] divide-y sm:divide-y-0 sm:divide-x divide-white/[0.1]">
-          <div className="p-4 space-y-1">
-            <div className="text-[11px] font-mono text-zinc-400">Scanned Media Vault</div>
-            <div className="font-display text-2xl font-bold text-white tabular-nums">
-              {assets.length} Videos · {formatBytesCompact(summaryStats.totalBytes)}
-            </div>
-            <div className="text-xs font-mono text-zinc-500">
-              {drives.length} linked pools · {PRIMARY_DRIVE_ACCOUNT}
-            </div>
-          </div>
-
-          <div className="p-4 space-y-1">
-            <div className="text-[11px] font-mono text-zinc-400">Raw vs Monetize-Ready</div>
-            <div className="font-display text-2xl font-bold tabular-nums">
-              <span className="text-zinc-300">{summaryStats.rawCount} Raw</span>
-              <span className="text-zinc-600 mx-1.5">/</span>
-              <span className="text-emerald-400">{summaryStats.monetizeReadyCount} Tagged</span>
-            </div>
-            <div className="text-xs font-mono text-zinc-500 tabular-nums">
-              {metrics.handoffsDispatchedCount} sent to HANDFILM
-            </div>
-          </div>
-
-          <div className="p-4 space-y-1">
-            <div className="text-[11px] font-mono text-zinc-400">Recovered Assets &amp; Queue</div>
-            <div className="font-display text-2xl font-bold tabular-nums">
-              <span className="text-amber-400">{metrics.recoveredAssetsCount} Recovered</span>
-              <span className="text-zinc-600 mx-1.5">/</span>
-              <span className={failedQueue.length > 0 ? 'text-rose-400' : 'text-zinc-400'}>
-                {failedQueue.length} Queued
-              </span>
-            </div>
-            <div className="text-xs font-mono text-zinc-500 tabular-nums">
-              {logs.length} active logs · {rotatedArchiveCount} rotated
-            </div>
-          </div>
-
-          <div className="p-4 space-y-2 bg-[#111115]">
-            <div className="flex items-center justify-between text-[11px] font-mono">
-              <span className="text-rose-400 font-semibold flex items-center gap-1">
-                <Zap className="w-3.5 h-3.5" />
-                <span>Dopamine Streak x{multiplier}</span>
-              </span>
-              <span className="text-white tabular-nums font-bold">
-                {metrics.streakCount} Chain · {metrics.momentumXp} XP
-              </span>
-            </div>
-            <div className="h-2 w-full bg-[#09090B] border border-white/[0.1] overflow-hidden">
-              <div
-                className="h-full bg-rose-600 transition-transform duration-200 origin-left"
-                style={{ transform: `scaleX(${Math.max(0.06, xpProgressPct / 100)})` }}
-              />
-            </div>
-            <div className="text-[11px] font-mono text-zinc-400 truncate">
-              {pulseNotice || metrics.lastActionLabel}
-            </div>
-          </div>
-        </div>
-
-        {/* Revenue Pipeline Funnel Interactive Strip */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setStageFilter('ALL')}
-            className={`px-3 py-1.5 border text-xs font-mono cursor-pointer whitespace-nowrap shrink-0 ${
-              stageFilter === 'ALL'
-                ? 'bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold'
-                : 'bg-[#111115] text-zinc-300 border-white/[0.1] hover:border-white/[0.25]'
-            }`}
-          >
-            All Funnel ({assets.length})
-          </button>
-          {MONETIZE_PIPELINE_STAGES.map((stage) => {
-            const active = stageFilter === stage;
-            const count = summaryStats.funnelCounts[stage];
+      {/* 1. SUBDOMAIN ENGINE SWITCHER & STATUS STRIP + HANDFILM TARGET */}
+      <div className="px-4 py-2.5 bg-[#0D0D12] flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1">
+          {SUBDOMAIN_ENGINE_HOSTS.map((eng) => {
+            const active = activeEngine === eng.mode;
+            const health = engineHealth[eng.mode];
+            const latencyText = health?.latencyMs ? `${health.latencyMs}ms` : '';
+            const statusTone =
+              health?.status === 'online'
+                ? 'text-emerald-400'
+                : health?.status === 'checking'
+                  ? 'text-amber-300'
+                  : 'text-zinc-500';
             return (
               <button
-                key={stage}
+                key={eng.mode}
                 type="button"
-                onClick={() => setStageFilter(stage)}
-                className={`px-3 py-1.5 border text-xs font-mono cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                title={`${eng.host} · ${health?.status || 'ready'}${latencyText ? ` (${latencyText})` : ''}`}
+                onClick={() => {
+                  setActiveEngine(eng.mode);
+                  if (eng.mode === 'admin') {
+                    onSwitchSubdomain?.('admin');
+                  }
+                }}
+                className={`px-2 py-1 border text-[11px] font-mono cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors ${
                   active
-                    ? 'bg-rose-600 border-rose-600 text-white font-semibold'
-                    : 'bg-[#111115] border-white/[0.1] text-zinc-300 hover:border-white/[0.25]'
+                    ? 'bg-zinc-100 border-zinc-100 text-zinc-950 font-semibold'
+                    : 'bg-[#111115] border-white/[0.1] text-zinc-300 hover:border-white/[0.28]'
                 }`}
               >
-                {stage} ({count})
+                <span>{eng.host}</span>
+                {health && (
+                  <span className={`tabular-nums ${active ? 'text-zinc-700' : statusTone}`}>
+                    {health.status === 'checking'
+                      ? '...'
+                      : latencyText || (health.status === 'online' ? 'OK' : 'FB')}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={handlePingEngines}
+            disabled={pingingEngines}
+            title="Ping subdomain engines"
+            aria-label="Ping subdomain engines"
+            className="h-7 w-7 border border-white/[0.12] bg-[#111115] text-zinc-300 hover:text-white cursor-pointer inline-flex items-center justify-center shrink-0"
+          >
+            <Activity className={`w-3.5 h-3.5 ${pingingEngines ? 'animate-spin text-rose-400' : ''}`} />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1">
+          {HANDFILM_TARGETS.map((mod) => {
+            const active = targetModule === mod;
+            return (
+              <button
+                key={mod}
+                type="button"
+                title={`Target: ${mod}`}
+                onClick={() => setTargetModule(mod)}
+                className={`px-2.5 py-1 border text-[11px] font-mono cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                  active
+                    ? 'bg-rose-600 border-rose-600 text-white font-semibold'
+                    : 'bg-[#111115] border-white/[0.1] text-zinc-300 hover:border-white/[0.28]'
+                }`}
+              >
+                {mod}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* 2. UNIFIED WORKSPACE CORE: MULTI-DRIVE ASSET QUEUE + WATCH & HARVEST + HANDFILM HANDOFF */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 divide-y xl:divide-y-0 xl:divide-x divide-white/[0.09]">
-        {/* Left Column: Unified Multi-Drive Video Queue */}
-        <div ref={libraryRef} className="xl:col-span-5 flex flex-col bg-[#0B0B0F] min-w-0">
-          <div className="p-4 border-b border-white/[0.08] space-y-2.5 bg-[#0D0D12]">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-xl font-bold text-white">
-                Multi-Drive Video Queue
-              </h2>
-              <span className="text-xs font-mono text-zinc-400 tabular-nums">
-                {filteredAssets.length} matching
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[180px]">
-                <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={librarySearch}
-                  onChange={(e) => setLibrarySearch(e.target.value)}
-                  placeholder="Search filename, tag, offer, account…"
-                  className="w-full h-9 pl-8 pr-2.5 bg-[#09090B] border border-white/[0.12] text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-rose-500"
-                />
-              </div>
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as 'modified' | 'size' | 'duration')}
-                aria-label="Sort video queue"
-                className="h-9 px-2.5 bg-[#09090B] border border-white/[0.12] text-xs font-mono text-zinc-200"
-              >
-                <option value="modified">Newest First</option>
-                <option value="size">Largest First</option>
-                <option value="duration">Longest Duration</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="max-h-[760px] overflow-y-auto divide-y divide-white/[0.06]">
-            {filteredAssets.length === 0 ? (
-              <div className="p-8 text-center space-y-2 text-xs text-zinc-500">
-                <div>No videos match active Drive or Pipeline Funnel filters.</div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveDriveFilter('ALL');
-                    setStageFilter('ALL');
-                    setLibrarySearch('');
-                  }}
-                  className="px-3 py-1.5 bg-[#111115] border border-white/[0.14] text-zinc-200 font-mono cursor-pointer"
-                >
-                  Reset Filters
-                </button>
-              </div>
-            ) : (
-              filteredAssets.map((item) => {
-                const isSelected = selectedAsset?.fileId === item.fileId;
-                return (
-                  <button
-                    key={item.fileId}
-                    type="button"
-                    onClick={() => setSelectedFileId(item.fileId)}
-                    className={`w-full text-left px-4 py-3 cursor-pointer transition-colors block space-y-1 ${
-                      isSelected ? 'bg-rose-950/25' : 'hover:bg-white/[0.03]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <span
-                        className={`text-xs font-medium truncate ${
-                          isSelected ? 'text-white font-semibold' : 'text-zinc-200'
-                        }`}
-                      >
-                        {item.fileName}
-                      </span>
-                      <span className="text-[11px] font-mono text-zinc-400 tabular-nums shrink-0">
-                        {formatBytesCompact(item.sizeBytes)}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-zinc-500 tabular-nums">
-                      <span className={item.driveAccount === PRIMARY_DRIVE_ACCOUNT ? 'text-rose-400' : 'text-zinc-400'}>
-                        {item.driveAccount}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{item.driveId}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{formatTimecode(item.durationSec)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span
-                        className={
-                          item.stage === 'Monetize-Ready / Pitched / Published'
-                            ? 'text-emerald-400'
-                            : item.stage === 'In HANDFILM Edit'
-                              ? 'text-amber-300'
-                              : item.stage === 'Harvested Clip'
-                                ? 'text-zinc-200'
-                                : 'text-zinc-500'
-                        }
-                      >
-                        {item.stage}
-                      </span>
-                    </div>
-                    {(item.tags.length > 0 || item.targetOfferOrProject || item.recoveredFromRetry) && (
-                      <div className="text-[11px] font-mono text-zinc-400 truncate">
-                        {[
-                          item.recoveredFromRetry ? 'Recovered' : '',
-                          item.tags.join(' / '),
-                          item.targetOfferOrProject,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </div>
-                    )}
-                  </button>
-                );
-              })
-            )}
-          </div>
+      {/* 2. COMPACT UNBOXED IDENTITY & SESSION STRIP */}
+      <div className="px-4 py-2 bg-[#09090B] flex flex-wrap items-center justify-between gap-4 text-xs font-mono tabular-nums">
+        <div className="flex flex-wrap items-center gap-2 text-zinc-400">
+          <span className="text-rose-400 font-semibold">{PRIMARY_DRIVE_ACCOUNT}</span>
+          <span aria-hidden="true">·</span>
+          <span>{assets.length.toLocaleString()} Files</span>
+          <span aria-hidden="true">·</span>
+          <span>{summaryStats.rawCount.toLocaleString()} Raw</span>
+          <span aria-hidden="true">·</span>
+          <span className="text-emerald-400">{summaryStats.readyCount.toLocaleString()} Tagged</span>
+          <span aria-hidden="true">·</span>
+          <span className="text-zinc-300">
+            {activeCandidate?.host || 'xvideos-r2.handsandhead.com'}
+          </span>
         </div>
 
-        {/* Right Column: Watch & Harvest Player + Always Monetize + HANDFILM Handoff */}
-        <div className="xl:col-span-7 flex flex-col divide-y divide-white/[0.09] min-w-0">
-          {!selectedAsset ? (
-            <div className="p-10 text-center text-xs text-zinc-500">
-              Select an asset from the Multi-Drive Queue to Watch &amp; Harvest.
-            </div>
-          ) : (
-            <>
-              {/* Watch & Harvest Video Viewport */}
-              <div ref={harvestRef} className="p-5 space-y-4 bg-[#09090B]">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400 tabular-nums">
-                      <span className="text-rose-400">{selectedAsset.driveAccount}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{selectedAsset.driveId}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{selectedAsset.folderPath}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{formatBytesCompact(selectedAsset.sizeBytes)}</span>
-                    </div>
-                    <h2 className="font-display text-2xl font-bold text-white truncate">
-                      {selectedAsset.fileName}
-                    </h2>
-                  </div>
+        <div className="flex items-center gap-3">
+          <span className="text-rose-400 font-semibold inline-flex items-center gap-1 whitespace-nowrap">
+            <Zap className="w-3.5 h-3.5" />
+            <span>
+              x{multiplier} · {metrics.momentumXp} XP
+            </span>
+          </span>
+          {flashStatus && <span className="text-emerald-400 whitespace-nowrap">{flashStatus}</span>}
+        </div>
+      </div>
 
-                  <div className="flex items-center gap-1 border border-white/[0.12] bg-[#111115] p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setStreamMode('r2')}
-                      className={`px-2.5 py-1 text-[11px] font-mono cursor-pointer whitespace-nowrap shrink-0 ${
-                        streamMode === 'r2' ? 'bg-zinc-100 text-zinc-950 font-semibold' : 'text-zinc-400 hover:text-zinc-100'
-                      }`}
-                    >
-                      R2 Stream
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStreamMode('fallback')}
-                      className={`px-2.5 py-1 text-[11px] font-mono cursor-pointer whitespace-nowrap shrink-0 ${
-                        streamMode === 'fallback' ? 'bg-zinc-100 text-zinc-950 font-semibold' : 'text-zinc-400 hover:text-zinc-100'
-                      }`}
-                    >
-                      Drive URL
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStreamMode('interactive_deck')}
-                      className={`px-2.5 py-1 text-[11px] font-mono cursor-pointer whitespace-nowrap shrink-0 ${
-                        streamMode === 'interactive_deck' ? 'bg-zinc-100 text-zinc-950 font-semibold' : 'text-zinc-400 hover:text-zinc-100'
-                      }`}
-                    >
-                      Timecode Deck
-                    </button>
-                  </div>
-                </div>
-
-                {/* Video Player / Interactive Timecode Monitor */}
-                <div className="relative aspect-video w-full bg-black border border-white/[0.12] overflow-hidden flex items-center justify-center">
-                  {nativeVideoAvailable && streamMode !== 'interactive_deck' ? (
-                    <video
-                      ref={videoRef}
-                      src={
-                        streamMode === 'r2' && vaultUnlocked && getVaultBearerToken()
-                          ? `/api/media-vault/stream/${encodeURIComponent(selectedAsset.fileId)}`
-                          : streamMode === 'r2'
-                            ? selectedAsset.streamUrl
-                            : selectedAsset.fallbackDriveUrl
+      {/* 3. ACTIVE LONG-VIDEO / STILL SCREENING ENGINE (ACTIVE-ONLY STREAMING) */}
+      {selectedAsset && (
+        <div className="p-4 bg-[#0B0B0F] space-y-3">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            {/* Viewport + Scrub */}
+            <div className="lg:col-span-7 space-y-2">
+              <div className="relative aspect-video max-h-[340px] w-full bg-black border border-white/[0.12] overflow-hidden flex items-center justify-center">
+                {isImageAsset(selectedAsset) ? (
+                  <img
+                    src={selectedAsset.thumbnailUrl || selectedAsset.streamUrl}
+                    alt={selectedAsset.fileName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain bg-black"
+                  />
+                ) : !deckFallbackMode && activeCandidate ? (
+                  <video
+                    ref={videoRef}
+                    key={`${selectedAsset.fileId}-${activeCandidate.url}`}
+                    src={activeCandidate.url}
+                    poster={selectedAsset.thumbnailUrl}
+                    preload="auto"
+                    controls={false}
+                    playsInline
+                    onClick={togglePlay}
+                    onTimeUpdate={(e) => {
+                      const t = e.currentTarget.currentTime;
+                      setCurrentTime(t);
+                      if (
+                        loopCut &&
+                        selectedAsset.endSec > selectedAsset.startSec &&
+                        t >= selectedAsset.endSec
+                      ) {
+                        e.currentTarget.currentTime = selectedAsset.startSec;
                       }
-                      controls={false}
-                      playsInline
-                      preload="metadata"
-                      onClick={togglePlay}
-                      onTimeUpdate={(e) => {
-                        const t = e.currentTarget.currentTime;
-                        setCurrentTime(t);
-                        if (loopCut && selectedAsset.endSec > selectedAsset.startSec && t >= selectedAsset.endSec) {
-                          e.currentTarget.currentTime = selectedAsset.startSec;
-                        }
-                      }}
-                      onPlay={() => setIsPlaying(true)}
-                      onPause={() => setIsPlaying(false)}
-                      onError={() => {
-                        setNativeVideoAvailable(false);
-                      }}
-                      className="w-full h-full object-contain cursor-pointer"
-                    />
-                  ) : (
-                    <div
-                      onClick={togglePlay}
-                      className="w-full h-full bg-[#070709] flex flex-col justify-between p-5 cursor-pointer select-none"
-                    >
-                      <div className="flex items-center justify-between text-xs font-mono text-zinc-500">
-                        <span>WATCH &amp; HARVEST MONITOR · {selectedAsset.width || 3840}x{selectedAsset.height || 2160}</span>
-                        <span>{streamMode === 'r2' ? selectedAsset.streamUrl : selectedAsset.fallbackDriveUrl}</span>
-                      </div>
-
-                      <div className="text-center space-y-2 my-auto">
-                        <div className="font-mono text-4xl sm:text-5xl font-bold text-white tabular-nums tracking-tight">
-                          {formatTimecode(currentTime)}
-                        </div>
-                        <div className="text-xs font-mono text-zinc-400 tabular-nums">
-                          IN {formatTimecode(selectedAsset.startSec)} · OUT {formatTimecode(selectedAsset.endSec)} · CUT {(Math.max(0, selectedAsset.endSec - selectedAsset.startSec)).toFixed(2)}s
-                        </div>
-                        <div className="text-xs text-zinc-500">
-                          Click viewport or press Play to scrub sample master · Connect R2/Drive OAuth for live media decode
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500">
-                        <span>{selectedAsset.clipLabel || 'Clip Region'}</span>
-                        <span>{isPlaying ? 'PLAYING 1.0x' : 'PAUSED'}</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Scrubber + Instant IN / OUT Transport Controls */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between text-xs font-mono tabular-nums">
-                    <span className="text-white">{formatTimecode(currentTime)}</span>
-                    <span className="text-zinc-400">
-                      Clip: {selectedAsset.startSec.toFixed(1)}s &rarr; {selectedAsset.endSec.toFixed(1)}s ({Math.max(0, selectedAsset.endSec - selectedAsset.startSec).toFixed(1)}s)
-                    </span>
-                    <span className="text-zinc-500">{formatTimecode(selectedAsset.durationSec)}</span>
-                  </div>
-
-                  <div
-                    onClick={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                      seekTo(ratio * (selectedAsset.durationSec || 60));
                     }}
-                    className="relative h-7 bg-[#111115] border border-white/[0.12] cursor-pointer select-none"
+                    onPlay={() => setIsPlaying(true)}
+                    onPause={() => setIsPlaying(false)}
+                    onError={handleVideoError}
+                    className="w-full h-full object-contain bg-black cursor-pointer"
+                  />
+                ) : (
+                  <div
+                    onClick={togglePlay}
+                    className="relative w-full h-full bg-black flex items-center justify-center cursor-pointer select-none"
                   >
-                    <div
-                      className="absolute top-0 bottom-0 bg-rose-600/30 border-x border-rose-500"
-                      style={{
-                        left: `${Math.min(100, (selectedAsset.startSec / Math.max(1, selectedAsset.durationSec)) * 100)}%`,
-                        width: `${Math.max(
-                          1,
-                          ((selectedAsset.endSec - selectedAsset.startSec) / Math.max(1, selectedAsset.durationSec)) * 100
-                        )}%`,
-                      }}
-                    />
-                    <div
-                      className="absolute top-0 bottom-0 w-0.5 bg-white"
-                      style={{
-                        left: `${Math.min(100, (currentTime / Math.max(1, selectedAsset.durationSec)) * 100)}%`,
-                      }}
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={togglePlay}
-                        className="px-3.5 py-2 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
-                      >
-                        {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                        <span>{isPlaying ? 'Pause' : 'Play'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => seekTo(currentTime - 5)}
-                        className="px-2.5 py-2 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-200 hover:border-white/[0.3] cursor-pointer inline-flex items-center gap-1"
-                      >
-                        <SkipBack className="w-3.5 h-3.5" />
-                        <span>-5s</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => seekTo(currentTime + 5)}
-                        className="px-2.5 py-2 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-200 hover:border-white/[0.3] cursor-pointer inline-flex items-center gap-1"
-                      >
-                        <span>+5s</span>
-                        <SkipForward className="w-3.5 h-3.5" />
-                      </button>
-                      <a
-                        href={selectedAsset.fallbackDriveUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-2.5 py-2 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-300 hover:text-white inline-flex items-center gap-1"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                        <span>Drive Fallback</span>
-                      </a>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateSelectedAsset({
-                            startSec: Number(currentTime.toFixed(1)),
-                            endSec: Math.max(Number((currentTime + 1).toFixed(1)), selectedAsset.endSec),
-                          })
-                        }
-                        className="px-2.5 py-2 bg-[#111115] border border-white/[0.12] hover:border-rose-500/60 text-xs font-mono text-zinc-200 cursor-pointer inline-flex items-center gap-1"
-                      >
-                        <Scissors className="w-3 h-3 text-rose-400" />
-                        <span>Set In</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateSelectedAsset({
-                            endSec: Math.max(selectedAsset.startSec + 0.5, Number(currentTime.toFixed(1))),
-                          })
-                        }
-                        className="px-2.5 py-2 bg-[#111115] border border-white/[0.12] hover:border-rose-500/60 text-xs font-mono text-zinc-200 cursor-pointer inline-flex items-center gap-1"
-                      >
-                        <Scissors className="w-3 h-3 text-rose-400" />
-                        <span>Set Out</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setLoopCut((v) => !v)}
-                        className={`px-2.5 py-2 border text-xs font-mono cursor-pointer ${
-                          loopCut
-                            ? 'bg-rose-600/20 border-rose-500 text-rose-200'
-                            : 'bg-[#111115] border-white/[0.12] text-zinc-300'
-                        }`}
-                      >
-                        Loop Cut
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateSelectedAsset({ startSec: 0, endSec: selectedAsset.durationSec })
-                        }
-                        title="Reset clip markers"
-                        className="p-2 bg-[#111115] border border-white/[0.12] text-zinc-400 hover:text-white cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Clip Time Markers + Always-Monetize Tagger & Offer Context */}
-                <div className="pt-3 border-t border-white/[0.08] space-y-4">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    <label className="space-y-1 text-[11px] font-mono text-zinc-400">
-                      <span>startSec</span>
-                      <input
-                        type="number"
-                        step="0.5"
-                        min={0}
-                        max={selectedAsset.durationSec}
-                        value={selectedAsset.startSec}
-                        onChange={(e) =>
-                          updateSelectedAsset({ startSec: Math.max(0, Number(e.target.value)) })
-                        }
-                        className="w-full h-9 px-2.5 bg-[#111115] border border-white/[0.12] text-xs font-mono text-white tabular-nums focus:outline-none focus:border-rose-500"
+                    {selectedAsset.thumbnailUrl && (
+                      <img
+                        src={selectedAsset.thumbnailUrl}
+                        alt={selectedAsset.fileName}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-contain opacity-65"
                       />
-                    </label>
-                    <label className="space-y-1 text-[11px] font-mono text-zinc-400">
-                      <span>endSec</span>
-                      <input
-                        type="number"
-                        step="0.5"
-                        min={0.5}
-                        max={selectedAsset.durationSec}
-                        value={selectedAsset.endSec}
-                        onChange={(e) =>
-                          updateSelectedAsset({
-                            endSec: Math.max(selectedAsset.startSec + 0.5, Number(e.target.value)),
-                          })
-                        }
-                        className="w-full h-9 px-2.5 bg-[#111115] border border-white/[0.12] text-xs font-mono text-white tabular-nums focus:outline-none focus:border-rose-500"
-                      />
-                    </label>
-                    <label className="col-span-2 space-y-1 text-[11px] font-mono text-zinc-400">
-                      <span>Clip Label</span>
-                      <input
-                        type="text"
-                        value={selectedAsset.clipLabel}
-                        onChange={(e) => updateSelectedAsset({ clipLabel: e.target.value })}
-                        placeholder="Hook / scene label…"
-                        className="w-full h-9 px-2.5 bg-[#111115] border border-white/[0.12] text-xs text-white focus:outline-none focus:border-rose-500"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] font-mono text-zinc-400">
-                      Always-Monetize Tags
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {MONETIZE_TAGS.map((tag) => {
-                        const active = selectedAsset.tags.includes(tag);
-                        return (
-                          <button
-                            key={tag}
-                            type="button"
-                            onClick={() => handleToggleTag(tag)}
-                            className={`px-3 py-1.5 border text-xs font-mono cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
-                              active
-                                ? 'bg-emerald-600 border-emerald-500 text-white font-semibold'
-                                : 'bg-[#111115] border-white/[0.12] text-zinc-300 hover:border-white/[0.3]'
-                            }`}
-                          >
-                            {tag}
-                          </button>
-                        );
-                      })}
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent flex flex-col items-center justify-end pb-4 gap-1">
+                      <div className="font-mono text-2xl sm:text-3xl font-bold text-white tabular-nums">
+                        {formatTimecode(currentTime)} / {formatTimecode(selectedAsset.durationSec)}
+                      </div>
+                      <div className="text-[11px] font-mono text-zinc-300 tabular-nums">
+                        [{selectedAsset.startSec.toFixed(1)}s &rarr; {selectedAsset.endSec.toFixed(1)}s]
+                      </div>
                     </div>
                   </div>
+                )}
+              </div>
 
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] font-mono text-zinc-400">
-                      Revenue Pipeline Stage
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {MONETIZE_PIPELINE_STAGES.map((st) => {
-                        const active = selectedAsset.stage === st;
-                        return (
-                          <button
-                            key={st}
-                            type="button"
-                            onClick={() => updateSelectedAsset({ stage: st })}
-                            className={`px-3 py-1.5 border text-xs font-mono cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
-                              active
-                                ? 'bg-zinc-100 border-zinc-100 text-zinc-950 font-semibold'
-                                : 'bg-[#111115] border-white/[0.12] text-zinc-300 hover:border-white/[0.3]'
-                            }`}
-                          >
-                            {st}
-                          </button>
-                        );
-                      })}
-                    </div>
+              {/* Byte-Range Timecode Scrub Bar */}
+              <div
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                  seekTo(ratio * (selectedAsset.durationSec || 60));
+                }}
+                title="Scrub timeline"
+                className="relative h-5 bg-[#111115] border border-white/[0.12] cursor-pointer select-none"
+              >
+                <div
+                  className="absolute top-0 bottom-0 bg-rose-600/35 border-x border-rose-500"
+                  style={{
+                    left: `${Math.min(
+                      100,
+                      (selectedAsset.startSec / Math.max(1, selectedAsset.durationSec)) * 100
+                    )}%`,
+                    width: `${Math.max(
+                      1,
+                      ((selectedAsset.endSec - selectedAsset.startSec) /
+                        Math.max(1, selectedAsset.durationSec)) *
+                        100
+                    )}%`,
+                  }}
+                />
+                <div
+                  className="absolute top-0 bottom-0 w-0.5 bg-white"
+                  style={{
+                    left: `${Math.min(
+                      100,
+                      (currentTime / Math.max(1, selectedAsset.durationSec)) * 100
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Active Asset Transport, Speed, I/O, Monetize Tag Icons & HANDFILM Dispatch */}
+            <div className="lg:col-span-5 space-y-3 min-w-0">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-sm font-display font-bold text-white truncate">
+                    {selectedAsset.fileName}
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label className="space-y-1 text-[11px] font-mono text-zinc-400">
-                      <span>Target Project / Offer</span>
-                      <input
-                        type="text"
-                        value={selectedAsset.targetOfferOrProject}
-                        onChange={(e) => updateSelectedAsset({ targetOfferOrProject: e.target.value })}
-                        placeholder="e.g. Berlin B2B Pitch Deck / Paid Vault"
-                        className="w-full h-9 px-2.5 bg-[#111115] border border-white/[0.12] text-xs text-white focus:outline-none focus:border-rose-500"
-                      />
-                    </label>
-                    <label className="space-y-1 text-[11px] font-mono text-zinc-400">
-                      <span>Revenue Note</span>
-                      <input
-                        type="text"
-                        value={selectedAsset.revenueNote}
-                        onChange={(e) => updateSelectedAsset({ revenueNote: e.target.value })}
-                        placeholder="e.g. $4,500 FOB retainer pitch clip"
-                        className="w-full h-9 px-2.5 bg-[#111115] border border-white/[0.12] text-xs text-white focus:outline-none focus:border-rose-500"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                    <span className="text-xs font-mono text-zinc-500">
-                      {selectedAsset.harvestedAt
-                        ? `Last harvested: ${selectedAsset.harvestedAt.slice(0, 19).replace('T', ' ')}`
-                        : 'Ready to harvest clip & lock monetization metadata'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleHarvestAndSave}
-                      className="px-4 py-2.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
-                    >
-                      <BookmarkPlus className="w-3.5 h-3.5" />
-                      <span>Harvest &amp; Save Clip</span>
-                    </button>
+                  <div className="text-[11px] font-mono text-zinc-400 tabular-nums flex items-center gap-1.5">
+                    <span>{formatCompactDuration(selectedAsset.durationSec)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{formatBytesCompact(selectedAsset.sizeBytes)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{selectedAsset.driveId}</span>
                   </div>
                 </div>
               </div>
 
-              {/* Inline HANDFILM Handoff Generator (Storyboard / Cue / gapcut / gapshot) */}
-              <div ref={handoffRef} className="p-5 bg-[#0B0B0F] space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-0.5">
-                    <div className="text-[11px] font-mono text-zinc-400">
-                      HANDFILM Ecosystem Direct Handoff · bridge.xvideos.handsandhead.com
-                    </div>
-                    <h3 className="font-display text-xl font-bold text-white">
-                      HANDFILM Handoff Payload (v1.0)
-                    </h3>
-                  </div>
+              {/* Fast Long-Video Seek & Speed Controls */}
+              <div className="flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  title="Seek back 60s"
+                  onClick={() => seekTo(currentTime - 60)}
+                  className="h-8 px-2 bg-[#111115] border border-white/[0.12] text-[11px] font-mono text-zinc-200 hover:border-white/[0.3] cursor-pointer"
+                >
+                  -60s
+                </button>
+                <button
+                  type="button"
+                  title="Seek back 10s"
+                  onClick={() => seekTo(currentTime - 10)}
+                  className="h-8 px-2 bg-[#111115] border border-white/[0.12] text-[11px] font-mono text-zinc-200 hover:border-white/[0.3] cursor-pointer"
+                >
+                  -10s
+                </button>
+                <button
+                  type="button"
+                  title={isPlaying ? 'Pause' : 'Play'}
+                  aria-label={isPlaying ? 'Pause' : 'Play'}
+                  onClick={togglePlay}
+                  className="h-8 w-9 bg-zinc-100 hover:bg-white text-zinc-950 cursor-pointer inline-flex items-center justify-center"
+                >
+                  {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  title="Seek forward 10s"
+                  onClick={() => seekTo(currentTime + 10)}
+                  className="h-8 px-2 bg-[#111115] border border-white/[0.12] text-[11px] font-mono text-zinc-200 hover:border-white/[0.3] cursor-pointer"
+                >
+                  +10s
+                </button>
+                <button
+                  type="button"
+                  title="Seek forward 60s"
+                  onClick={() => seekTo(currentTime + 60)}
+                  className="h-8 px-2 bg-[#111115] border border-white/[0.12] text-[11px] font-mono text-zinc-200 hover:border-white/[0.3] cursor-pointer"
+                >
+                  +60s
+                </button>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                <div className="ml-auto flex items-center gap-0.5 border border-white/[0.12] bg-[#111115] p-0.5">
+                  {SPEED_OPTIONS.map((spd) => (
                     <button
+                      key={spd}
                       type="button"
-                      onClick={handleCopyHandoff}
-                      className="px-3.5 py-2 bg-[#111115] border border-white/[0.14] hover:border-white/[0.3] text-xs font-mono text-zinc-200 cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+                      title={`Speed ${spd}x`}
+                      onClick={() => setPlaybackRate(spd)}
+                      className={`px-1.5 py-0.5 text-[11px] font-mono cursor-pointer ${
+                        playbackRate === spd
+                          ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
                     >
-                      {copiedHandoff ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copiedHandoff ? 'Copied JSON' : 'Copy JSON'}</span>
+                      {spd}x
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={handleDispatchHandfilm}
-                      disabled={dispatchingHandoff}
-                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>{dispatchingHandoff ? 'Dispatching…' : `Dispatch to ${targetModule}`}</span>
-                    </button>
-                  </div>
+                  ))}
                 </div>
+              </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {HANDFILM_MODULES.map((m) => {
-                    const active = targetModule === m.id;
+              {/* I / O Clip Markers & Time Inputs */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  title="Mark In (I)"
+                  onClick={markIn}
+                  className="h-8 px-2.5 bg-[#111115] border border-white/[0.12] hover:border-rose-500 text-xs font-mono text-rose-300 font-semibold cursor-pointer"
+                >
+                  I
+                </button>
+                <button
+                  type="button"
+                  title="Mark Out (O)"
+                  onClick={markOut}
+                  className="h-8 px-2.5 bg-[#111115] border border-white/[0.12] hover:border-rose-500 text-xs font-mono text-rose-300 font-semibold cursor-pointer"
+                >
+                  O
+                </button>
+                <button
+                  type="button"
+                  title="Loop Cut"
+                  aria-label="Loop Cut"
+                  onClick={() => setLoopCut((v) => !v)}
+                  className={`h-8 w-8 border cursor-pointer inline-flex items-center justify-center ${
+                    loopCut
+                      ? 'bg-rose-600/20 border-rose-500 text-rose-200'
+                      : 'bg-[#111115] border-white/[0.12] text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <Repeat className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  title="Reset In/Out"
+                  aria-label="Reset In/Out"
+                  onClick={() =>
+                    updateSelectedAsset({ startSec: 0, endSec: selectedAsset.durationSec })
+                  }
+                  className="h-8 w-8 bg-[#111115] border border-white/[0.12] text-zinc-400 hover:text-white cursor-pointer inline-flex items-center justify-center"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+
+                <input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={selectedAsset.durationSec}
+                  value={selectedAsset.startSec}
+                  onChange={(e) =>
+                    updateSelectedAsset({ startSec: Math.max(0, Number(e.target.value)) })
+                  }
+                  title="In seconds"
+                  aria-label="In seconds"
+                  className="w-16 h-8 px-2 bg-[#111115] border border-white/[0.12] text-xs font-mono text-white tabular-nums"
+                />
+                <span className="text-zinc-500 text-xs">&rarr;</span>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={0.5}
+                  max={selectedAsset.durationSec}
+                  value={selectedAsset.endSec}
+                  onChange={(e) =>
+                    updateSelectedAsset({
+                      endSec: Math.max(selectedAsset.startSec + 0.5, Number(e.target.value)),
+                    })
+                  }
+                  title="Out seconds"
+                  aria-label="Out seconds"
+                  className="w-16 h-8 px-2 bg-[#111115] border border-white/[0.12] text-xs font-mono text-white tabular-nums"
+                />
+              </div>
+
+              {/* Monetize Tag Icons & Pipeline Stage */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
+                  {MONETIZE_TAGS.map((tag) => {
+                    const active = selectedAsset.tags.includes(tag);
+                    const { Icon } = TAG_ICON_META[tag];
                     return (
                       <button
-                        key={m.id}
+                        key={tag}
                         type="button"
-                        onClick={() => setTargetModule(m.id)}
-                        className={`p-3 border text-left cursor-pointer transition-colors ${
+                        title={tag}
+                        aria-label={tag}
+                        onClick={() => handleToggleTag(selectedAsset, tag)}
+                        className={`h-8 w-8 border cursor-pointer inline-flex items-center justify-center transition-colors ${
                           active
-                            ? 'bg-rose-950/30 border-rose-500 text-white'
-                            : 'bg-[#111115] border-white/[0.1] text-zinc-300 hover:border-white/[0.25]'
+                            ? 'bg-emerald-600 border-emerald-500 text-white'
+                            : 'bg-[#111115] border-white/[0.12] text-zinc-400 hover:text-white'
                         }`}
                       >
-                        <div className="font-display text-base font-bold">{m.id}</div>
-                        <div className="text-[11px] font-mono text-zinc-400">{m.hint}</div>
+                        <Icon className="w-3.5 h-3.5" />
                       </button>
                     );
                   })}
                 </div>
 
-                {handfilmPayload && (
-                  <pre className="p-3.5 bg-[#09090B] border border-white/[0.1] text-[11px] font-mono text-zinc-300 overflow-x-auto max-h-56 leading-relaxed">
-                    {JSON.stringify(handfilmPayload, null, 2)}
-                  </pre>
-                )}
+                <div className="flex items-center gap-1">
+                  {MONETIZE_PIPELINE_STAGES.map((st) => {
+                    const active = selectedAsset.stage === st;
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        title={st}
+                        onClick={() => updateSelectedAsset({ stage: st })}
+                        className={`h-8 px-2 border text-[11px] font-mono cursor-pointer ${
+                          active
+                            ? 'bg-zinc-100 border-zinc-100 text-zinc-950 font-semibold'
+                            : 'bg-[#111115] border-white/[0.12] text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {SHORT_STAGE_LABELS[st]}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </>
-          )}
-        </div>
-      </div>
 
-      {/* 3. ADVANCE SYNC LOG, AUTO-RETRY BACKOFF QUEUE & LOG ROTATION (INSIDE SAME SINGLE PANEL) */}
-      <div ref={syncLogRef} className="bg-[#0D0D12] divide-y divide-white/[0.08]">
-        <div className="p-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-0.5">
-            <h2 className="font-display text-xl font-bold text-white">
-              Advance Sync Log, Auto-Retry &amp; Log Rotation
-            </h2>
-            <div className="text-xs font-mono text-zinc-400 tabular-nums">
-              Active Cap: {logs.length}/{MAX_ACTIVE_SYNC_LOGS} · Auto-Rotated Archived: {rotatedArchiveCount} · Failed Queue: {failedQueue.length}
+              {/* Offer Input + Icon-Only Save & One-Click HANDFILM Send */}
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={selectedAsset.targetOfferOrProject}
+                  onChange={(e) => updateSelectedAsset({ targetOfferOrProject: e.target.value })}
+                  placeholder="Offer / Project"
+                  className="h-9 flex-1 min-w-0 px-2.5 bg-[#111115] border border-white/[0.12] text-xs text-white focus:outline-none focus:border-rose-500"
+                />
+                <button
+                  type="button"
+                  title="Mark Clip"
+                  aria-label="Mark Clip"
+                  onClick={() => handleSaveClip(selectedAsset)}
+                  className="h-9 w-9 bg-[#111115] border border-white/[0.2] hover:border-white text-white cursor-pointer inline-flex items-center justify-center shrink-0"
+                >
+                  <BookmarkCheck className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  title={`Send to ${targetModule}`}
+                  disabled={dispatchingHandoff}
+                  onClick={() => handleSendHandfilm(selectedAsset, targetModule)}
+                  className="h-9 px-3 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{targetModule}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. BIG VAULT SECTION (MAIN WORKSPACE FOR THOUSANDS OF VIDEOS & STILL IMAGES) */}
+      <div className="p-4 bg-[#09090B] space-y-3">
+        {/* Vault Browser Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setActiveDriveFilter('ALL')}
+              className={`h-8 px-2.5 border text-[11px] font-mono cursor-pointer whitespace-nowrap ${
+                activeDriveFilter === 'ALL'
+                  ? 'bg-zinc-100 border-zinc-100 text-zinc-950 font-semibold'
+                  : 'bg-[#111115] border-white/[0.1] text-zinc-400 hover:text-white'
+              }`}
+            >
+              All ({assets.length.toLocaleString()})
+            </button>
+            {drives.map((drv) => (
+              <button
+                key={drv.driveId}
+                type="button"
+                onClick={() => setActiveDriveFilter(drv.driveId)}
+                className={`h-8 px-2.5 border text-[11px] font-mono cursor-pointer whitespace-nowrap ${
+                  activeDriveFilter === drv.driveId
+                    ? 'bg-zinc-100 border-zinc-100 text-zinc-950 font-semibold'
+                    : 'bg-[#111115] border-white/[0.1] text-zinc-400 hover:text-white'
+                }`}
+              >
+                {drv.driveId}
+              </button>
+            ))}
+
+            <div className="flex items-center gap-0.5 ml-1 border border-white/[0.12] bg-[#111115] p-0.5">
+              <button
+                type="button"
+                title="All media"
+                onClick={() => setMediaFilter('all')}
+                className={`h-7 px-2 text-[11px] font-mono cursor-pointer ${
+                  mediaFilter === 'all' ? 'bg-zinc-100 text-zinc-950 font-semibold' : 'text-zinc-400'
+                }`}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                title="Videos only"
+                aria-label="Videos only"
+                onClick={() => setMediaFilter('video')}
+                className={`h-7 w-7 cursor-pointer inline-flex items-center justify-center ${
+                  mediaFilter === 'video' ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                <VideoIcon className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                title="Images only"
+                aria-label="Images only"
+                onClick={() => setMediaFilter('image')}
+                className={`h-7 w-7 cursor-pointer inline-flex items-center justify-center ${
+                  mediaFilter === 'image' ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                <ImageIcon className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <input
+              type="text"
+              value={librarySearch}
+              onChange={(e) => setLibrarySearch(e.target.value)}
+              placeholder="Search 2,400+ files"
+              className="h-8 w-44 sm:w-56 px-2.5 bg-[#111115] border border-white/[0.12] text-xs text-white focus:outline-none focus:border-rose-500"
+            />
+            <span className="text-[11px] font-mono text-zinc-400 tabular-nums px-1.5">
+              {safePage}/{totalPages} ({filteredAssets.length.toLocaleString()})
+            </span>
+            <button
+              type="button"
+              title="First page"
+              aria-label="First page"
+              disabled={safePage <= 1}
+              onClick={() => setPage(1)}
+              className="h-8 w-8 border border-white/[0.12] bg-[#111115] text-zinc-300 hover:text-white disabled:opacity-35 cursor-pointer inline-flex items-center justify-center"
+            >
+              <ChevronsLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              title="Previous page"
+              aria-label="Previous page"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="h-8 w-8 border border-white/[0.12] bg-[#111115] text-zinc-300 hover:text-white disabled:opacity-35 cursor-pointer inline-flex items-center justify-center"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              title="Next page"
+              aria-label="Next page"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="h-8 w-8 border border-white/[0.12] bg-[#111115] text-zinc-300 hover:text-white disabled:opacity-35 cursor-pointer inline-flex items-center justify-center"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              title="Last page"
+              aria-label="Last page"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage(totalPages)}
+              className="h-8 w-8 border border-white/[0.12] bg-[#111115] text-zinc-300 hover:text-white disabled:opacity-35 cursor-pointer inline-flex items-center justify-center"
+            >
+              <ChevronsRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Paginated Big object-contain Grid */}
+        {pagedAssets.length === 0 ? (
+          <div className="py-14 border border-white/[0.08] bg-[#0B0B0F] text-center space-y-2">
+            <div className="text-xs font-mono text-zinc-400">No matching files</div>
+            <button
+              type="button"
+              onClick={() => {
+                setLibrarySearch('');
+                setActiveDriveFilter('ALL');
+                setMediaFilter('all');
+                setStageFilter('ALL');
+              }}
+              className="px-3 py-1.5 border border-white/[0.15] text-xs font-mono text-white cursor-pointer"
+            >
+              Reset
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            {pagedAssets.map((item) => {
+              const isSelected = selectedAsset?.fileId === item.fileId;
+              const isImg = isImageAsset(item);
+              const previewHost =
+                SUBDOMAIN_ENGINE_HOSTS.find((e) => e.mode === activeEngine)?.host ||
+                'xvideos-r2.handsandhead.com';
+              let previewUrl = item.streamUrl;
+              try {
+                if (!isImg && item.streamUrl.startsWith('http')) {
+                  const u = new URL(item.streamUrl);
+                  if (activeEngine !== 'admin' && activeEngine !== 'bridge') {
+                    u.hostname = previewHost;
+                  }
+                  previewUrl = u.toString();
+                }
+              } catch {}
+
+              return (
+                <div
+                  key={item.fileId}
+                  onClick={() => setSelectedFileId(item.fileId)}
+                  className={`border transition-colors cursor-pointer flex flex-col bg-[#0D0D12] ${
+                    isSelected
+                      ? 'border-rose-500 bg-[#130D11]'
+                      : 'border-white/[0.1] hover:border-white/[0.24]'
+                  }`}
+                >
+                  <VaultGridThumb item={item} previewSrc={previewUrl} />
+
+                  <div className="p-2.5 flex items-center justify-between gap-2 border-t border-white/[0.08]">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="text-xs font-medium text-white truncate" title={item.fileName}>
+                        {item.fileName}
+                      </div>
+                      <div className="text-[11px] font-mono text-zinc-400 tabular-nums truncate flex items-center gap-1.5">
+                        <span>{isImg ? 'IMG' : formatCompactDuration(item.durationSec)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{formatBytesCompact(item.sizeBytes)}</span>
+                        {item.tags.length > 0 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-emerald-400">{item.tags.length}T</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Icon-only quick actions */}
+                    <div
+                      className="flex items-center gap-1 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        title="Load in player"
+                        aria-label="Load in player"
+                        onClick={() => setSelectedFileId(item.fileId)}
+                        className="h-7 w-7 border border-white/[0.12] bg-[#111115] text-zinc-300 hover:text-white cursor-pointer inline-flex items-center justify-center"
+                      >
+                        <Play className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Harvest clip"
+                        aria-label="Harvest clip"
+                        onClick={() => handleSaveClip(item)}
+                        className="h-7 w-7 border border-white/[0.12] bg-[#111115] text-zinc-300 hover:text-emerald-400 cursor-pointer inline-flex items-center justify-center"
+                      >
+                        <Scissors className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        title={`Send to ${targetModule}`}
+                        aria-label={`Send to ${targetModule}`}
+                        onClick={() => handleSendHandfilm(item, targetModule)}
+                        className="h-7 w-7 border border-rose-500/40 bg-rose-600/20 text-rose-200 hover:bg-rose-600 hover:text-white cursor-pointer inline-flex items-center justify-center"
+                      >
+                        <Send className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 5. COLLAPSED BOTTOM UTILITY TRAY (ICON-ONLY + ULTRA-LOW TEXT) */}
+      <div className="bg-[#0D0D12]">
+        <div className="px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {(
+              [
+                { id: 'filters' as const, title: 'Filters', Icon: Filter },
+                { id: 'logs' as const, title: `Logs (${logs.length})`, Icon: Terminal },
+                { id: 'retries' as const, title: `Retries (${failedQueue.length})`, Icon: RefreshCw },
+                { id: 'json' as const, title: 'Raw JSON', Icon: Code2 },
+                { id: 'adapters' as const, title: 'Drive Auth', Icon: KeyRound },
+              ] as const
+            ).map(({ id, title, Icon }) => {
+              const active = openTray === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  title={title}
+                  aria-label={title}
+                  onClick={() => toggleTray(id)}
+                  className={`h-8 px-2.5 border text-[11px] font-mono cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
+                    active
+                      ? 'bg-zinc-100 border-zinc-100 text-zinc-950 font-semibold'
+                      : 'bg-[#111115] border-white/[0.1] text-zinc-300 hover:border-white/[0.28]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{title}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2">
             {failedQueue.length > 0 && (
               <button
                 type="button"
+                title={`Retry Failed (${failedQueue.length})`}
                 onClick={handleRetryAllFailed}
                 disabled={retryingQueue}
-                className="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+                className="h-8 px-2.5 bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-mono cursor-pointer inline-flex items-center gap-1"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${retryingQueue ? 'animate-spin' : ''}`} />
-                <span>Retry Failed ({failedQueue.length})</span>
+                <RefreshCw className={`w-3 h-3 ${retryingQueue ? 'animate-spin' : ''}`} />
+                <span>Retry ({failedQueue.length})</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => exportSyncLogsToJson(filteredLogs)}
-              className="px-3 py-2 bg-[#111115] border border-white/[0.14] hover:border-white/[0.3] text-xs font-mono text-zinc-200 cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export JSON</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => exportSyncLogsToCsv(filteredLogs)}
-              className="px-3 py-2 bg-[#111115] border border-white/[0.14] hover:border-white/[0.3] text-xs font-mono text-zinc-200 cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Export CSV</span>
-            </button>
+            {openTray && (
+              <button
+                type="button"
+                title="Collapse"
+                onClick={() => setOpenTray(null)}
+                className="h-8 px-2.5 text-[11px] font-mono text-zinc-400 hover:text-white cursor-pointer inline-flex items-center gap-1"
+              >
+                <SlidersHorizontal className="w-3 h-3" />
+                <span>Hide</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Failed / Exponential Backoff Retry Queue Bar */}
-        {failedQueue.length > 0 && (
-          <div className="px-4 py-3 bg-rose-950/15 space-y-2">
-            <div className="flex items-center gap-2 text-xs font-mono text-rose-300">
-              <AlertTriangle className="w-3.5 h-3.5" />
-              <span>Active Auto-Retry &amp; Failed Queue ({failedQueue.length})</span>
-            </div>
-            <div className="divide-y divide-white/[0.06] border border-white/[0.1] bg-[#09090B]">
-              {failedQueue.map((qItem) => (
-                <div
-                  key={qItem.id}
-                  className="px-3 py-2 flex flex-wrap items-center justify-between gap-3 text-xs font-mono tabular-nums"
+        {/* Filters */}
+        {openTray === 'filters' && (
+          <div className="p-4 border-t border-white/[0.08] bg-[#09090B] flex flex-wrap items-center gap-2">
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'modified' | 'size' | 'duration')}
+              aria-label="Sort"
+              className="h-8 px-2 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-200"
+            >
+              <option value="modified">Newest</option>
+              <option value="size">Largest</option>
+              <option value="duration">Longest</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => setStageFilter('ALL')}
+              className={`h-8 px-2.5 border text-xs font-mono cursor-pointer ${
+                stageFilter === 'ALL'
+                  ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                  : 'bg-[#111115] border-white/[0.1] text-zinc-300'
+              }`}
+            >
+              All
+            </button>
+            {MONETIZE_PIPELINE_STAGES.map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStageFilter(st)}
+                className={`h-8 px-2.5 border text-xs font-mono cursor-pointer ${
+                  stageFilter === st
+                    ? 'bg-rose-600 border-rose-600 text-white font-semibold'
+                    : 'bg-[#111115] border-white/[0.1] text-zinc-300'
+                }`}
+              >
+                {SHORT_STAGE_LABELS[st]}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Logs */}
+        {openTray === 'logs' && (
+          <div className="border-t border-white/[0.08] bg-[#09090B] divide-y divide-white/[0.08]">
+            <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['ALL', 'OK', 'RETRY', 'ERROR'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setLogStatusFilter(st)}
+                    className={`px-2.5 py-1 border text-xs font-mono cursor-pointer ${
+                      logStatusFilter === st
+                        ? 'bg-zinc-100 border-zinc-100 text-zinc-950 font-semibold'
+                        : 'bg-[#111115] border-white/[0.1] text-zinc-300'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+                <select
+                  value={logDriveFilter}
+                  onChange={(e) => setLogDriveFilter(e.target.value)}
+                  aria-label="Drive log filter"
+                  className="h-7 px-2 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-200"
                 >
-                  <div className="min-w-0">
-                    <span className="text-zinc-100 font-medium">{qItem.fileName}</span>
-                    <span className="text-zinc-500 mx-1.5">·</span>
-                    <span className="text-zinc-400">{qItem.driveAccount} ({qItem.driveId})</span>
-                    <span className="text-zinc-500 mx-1.5">·</span>
-                    <span className="text-rose-300">{qItem.lastError}</span>
-                  </div>
-                  <div className="text-amber-300 shrink-0">
-                    {qItem.status} · Attempt {qItem.attempts}/{qItem.maxAttempts}
-                  </div>
-                </div>
-              ))}
+                  <option value="ALL">All Drives</option>
+                  {drives.map((d) => (
+                    <option key={d.driveId} value={d.driveId}>
+                      {d.driveId}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={logSearch}
+                  onChange={(e) => setLogSearch(e.target.value)}
+                  placeholder="Filter logs"
+                  className="h-7 w-40 px-2 bg-[#111115] border border-white/[0.12] text-xs text-white"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 text-xs font-mono">
+                <span className="text-zinc-500 tabular-nums">Rotated: {rotatedArchiveCount}</span>
+                <button
+                  type="button"
+                  title="Export JSON"
+                  onClick={() => exportSyncLogsToJson(filteredLogs)}
+                  className="px-2.5 py-1 bg-[#111115] border border-white/[0.12] text-zinc-200 cursor-pointer inline-flex items-center gap-1"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>JSON</span>
+                </button>
+                <button
+                  type="button"
+                  title="Export CSV"
+                  onClick={() => exportSyncLogsToCsv(filteredLogs)}
+                  className="px-2.5 py-1 bg-[#111115] border border-white/[0.12] text-zinc-200 cursor-pointer inline-flex items-center gap-1"
+                >
+                  <Upload className="w-3 h-3" />
+                  <span>CSV</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-56 overflow-auto">
+              <table className="w-full text-left border-collapse text-xs font-mono">
+                <thead className="sticky top-0 bg-[#0D0D12] border-b border-white/[0.1] text-[11px] text-zinc-500">
+                  <tr>
+                    <th className="py-1.5 px-3">timestamp</th>
+                    <th className="py-1.5 px-3">driveAccount</th>
+                    <th className="py-1.5 px-3">driveId</th>
+                    <th className="py-1.5 px-3">action</th>
+                    <th className="py-1.5 px-3">status</th>
+                    <th className="py-1.5 px-3">fileName</th>
+                    <th className="py-1.5 px-3 text-right">sizeMB</th>
+                    <th className="py-1.5 px-3 text-right">ms</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.06] tabular-nums">
+                  {filteredLogs.map((l) => (
+                    <tr key={l.id} className="hover:bg-white/[0.03]">
+                      <td className="py-1.5 px-3 text-zinc-500">{l.timestamp.slice(11, 19)}</td>
+                      <td className="py-1.5 px-3 text-zinc-300">{l.driveAccount}</td>
+                      <td className="py-1.5 px-3 text-zinc-400">{l.driveId}</td>
+                      <td className="py-1.5 px-3 text-zinc-200">{l.action}</td>
+                      <td
+                        className={`py-1.5 px-3 font-semibold ${
+                          l.status === 'OK'
+                            ? 'text-emerald-400'
+                            : l.status === 'RETRY'
+                              ? 'text-amber-300'
+                              : 'text-rose-400'
+                        }`}
+                      >
+                        {l.status}
+                      </td>
+                      <td className="py-1.5 px-3 text-zinc-200 max-w-[180px] truncate">{l.fileName}</td>
+                      <td className="py-1.5 px-3 text-right text-zinc-300">{l.sizeMB.toFixed(1)}</td>
+                      <td className="py-1.5 px-3 text-right text-zinc-400">{l.durationMs}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         )}
 
-        {/* Log Status / Drive / Search Filters */}
-        <div className="px-4 py-3 bg-[#0B0B0F] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(['ALL', 'OK', 'RETRY', 'ERROR'] as const).map((st) => {
-              const active = logStatusFilter === st;
-              return (
+        {/* Retries */}
+        {openTray === 'retries' && (
+          <div className="p-4 border-t border-white/[0.08] bg-[#09090B] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-mono text-zinc-300 tabular-nums">
+                Queue: {failedQueue.length} · Recovered: {metrics.recoveredAssetsCount}
+              </div>
+              <div className="flex items-center gap-2">
                 <button
-                  key={st}
                   type="button"
-                  onClick={() => setLogStatusFilter(st)}
-                  className={`px-2.5 py-1 border text-xs font-mono cursor-pointer whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'bg-zinc-100 border-zinc-100 text-zinc-950 font-semibold'
-                      : 'bg-[#111115] border-white/[0.1] text-zinc-300 hover:border-white/[0.25]'
-                  }`}
+                  onClick={handleTestRetry}
+                  className="px-3 py-1 bg-[#111115] border border-white/[0.14] text-xs font-mono text-amber-300 cursor-pointer"
                 >
-                  {st}
+                  Test Backoff
                 </button>
-              );
-            })}
-
-            <select
-              value={logDriveFilter}
-              onChange={(e) => setLogDriveFilter(e.target.value)}
-              aria-label="Filter logs by Drive"
-              className="h-7 px-2 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-200"
-            >
-              <option value="ALL">All Drives</option>
-              {drives.map((d) => (
-                <option key={d.driveId} value={d.driveId}>
-                  {d.driveId} ({d.driveAccount})
-                </option>
-              ))}
-            </select>
+                {failedQueue.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRetryAllFailed}
+                    disabled={retryingQueue}
+                    className="px-3 py-1 bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Retry Failed
+                  </button>
+                )}
+              </div>
+            </div>
+            {failedQueue.length > 0 && (
+              <div className="divide-y divide-white/[0.06] border border-white/[0.1]">
+                {failedQueue.map((q) => (
+                  <div
+                    key={q.id}
+                    className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums"
+                  >
+                    <span className="text-zinc-200 truncate">{q.fileName}</span>
+                    <span className="text-zinc-400">
+                      {q.driveId} · {q.attempts}/{q.maxAttempts} · {q.lastError}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
+        )}
 
-          <div className="relative w-64 max-w-full">
-            <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={logSearch}
-              onChange={(e) => setLogSearch(e.target.value)}
-              placeholder="Filter logs…"
-              className="w-full h-8 pl-8 pr-2.5 bg-[#09090B] border border-white/[0.12] text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-rose-500"
-            />
+        {/* Raw JSON */}
+        {openTray === 'json' && handfilmPayload && (
+          <div className="p-4 border-t border-white/[0.08] bg-[#09090B] space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-mono text-zinc-400">HANDFILM v1.0</span>
+              <button
+                type="button"
+                title="Copy JSON"
+                onClick={handleCopyHandoff}
+                className="px-2.5 py-1 bg-[#111115] border border-white/[0.14] text-xs font-mono text-zinc-200 cursor-pointer inline-flex items-center gap-1"
+              >
+                {copiedHandoff ? (
+                  <Check className="w-3 h-3 text-emerald-400" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+                <span>{copiedHandoff ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+            <pre className="p-3 bg-[#111115] border border-white/[0.1] text-[11px] font-mono text-zinc-300 overflow-x-auto max-h-52">
+              {JSON.stringify(handfilmPayload, null, 2)}
+            </pre>
           </div>
-        </div>
+        )}
 
-        {/* Structured Sync Log Table */}
-        <div className="max-h-72 overflow-auto bg-[#09090B]">
-          <table className="w-full text-left border-collapse text-xs font-mono">
-            <thead className="sticky top-0 bg-[#0D0D12] border-b border-white/[0.1] text-[11px] text-zinc-500">
-              <tr>
-                <th className="py-2 px-3 font-medium">timestamp</th>
-                <th className="py-2 px-3 font-medium">driveAccount</th>
-                <th className="py-2 px-3 font-medium">driveId</th>
-                <th className="py-2 px-3 font-medium">action</th>
-                <th className="py-2 px-3 font-medium">status</th>
-                <th className="py-2 px-3 font-medium">fileName</th>
-                <th className="py-2 px-3 font-medium text-right">sizeMB</th>
-                <th className="py-2 px-3 font-medium text-right">durationMs</th>
-                <th className="py-2 px-3 font-medium">note</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/[0.06] tabular-nums">
-              {filteredLogs.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="py-6 text-center text-zinc-500">
-                    No sync logs match active filters.
-                  </td>
-                </tr>
+        {/* Adapters & Drive Auth */}
+        {openTray === 'adapters' && (
+          <div className="p-4 border-t border-white/[0.08] bg-[#09090B] space-y-3">
+            {authError && (
+              <div className="p-2 border border-rose-500/50 bg-rose-950/30 text-xs font-mono text-rose-200">
+                {authError}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {!vaultUnlocked ? (
+                <form onSubmit={handleUnlockPassphrase} className="flex items-center gap-2">
+                  <input
+                    type="password"
+                    value={passphraseInput}
+                    onChange={(e) => setPassphraseInput(e.target.value)}
+                    placeholder={authStatus.requiresFirstRunClaim ? 'Set passcode' : 'Passcode'}
+                    className="h-8 w-44 px-2.5 bg-[#111115] border border-white/[0.12] text-xs text-white"
+                  />
+                  <button
+                    type="submit"
+                    disabled={authBusy}
+                    className="h-8 px-3 bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Unlock
+                  </button>
+                </form>
               ) : (
-                filteredLogs.map((l) => (
-                  <tr key={l.id} className="hover:bg-white/[0.03]">
-                    <td className="py-2 px-3 text-zinc-500 whitespace-nowrap">
-                      {l.timestamp.slice(11, 19)}
-                    </td>
-                    <td className="py-2 px-3 text-zinc-300 whitespace-nowrap">{l.driveAccount}</td>
-                    <td className="py-2 px-3 text-zinc-400 whitespace-nowrap">{l.driveId}</td>
-                    <td className="py-2 px-3 text-zinc-200 whitespace-nowrap">{l.action}</td>
-                    <td
-                      className={`py-2 px-3 font-semibold whitespace-nowrap ${
-                        l.status === 'OK'
-                          ? 'text-emerald-400'
-                          : l.status === 'RETRY'
-                            ? 'text-amber-300'
-                            : 'text-rose-400'
-                      }`}
-                    >
-                      {l.status}
-                    </td>
-                    <td className="py-2 px-3 text-zinc-200 max-w-[200px] truncate">{l.fileName}</td>
-                    <td className="py-2 px-3 text-right text-zinc-300 whitespace-nowrap">
-                      {l.sizeMB.toFixed(1)}
-                    </td>
-                    <td className="py-2 px-3 text-right text-zinc-400 whitespace-nowrap">
-                      {l.durationMs}
-                    </td>
-                    <td className="py-2 px-3 text-zinc-400 max-w-[320px] truncate">{l.note}</td>
-                  </tr>
-                ))
+                <button
+                  type="button"
+                  onClick={handleConnectGoogleDrive}
+                  disabled={authBusy}
+                  className="h-8 px-3 bg-white text-[#1f1f1f] text-xs font-medium cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <HardDrive className="w-3.5 h-3.5" />
+                  <span>{driveConnected ? 'Switch OAuth' : 'Google Drive'}</span>
+                </button>
               )}
-            </tbody>
-          </table>
-        </div>
+
+              {drives.map((drv) => (
+                <button
+                  key={drv.driveId}
+                  type="button"
+                  onClick={() => handleSyncDrive(drv)}
+                  disabled={syncingDriveId === drv.driveId}
+                  className="h-8 px-2.5 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-200 cursor-pointer inline-flex items-center gap-1"
+                >
+                  <RefreshCw
+                    className={`w-3 h-3 ${syncingDriveId === drv.driveId ? 'animate-spin' : ''}`}
+                  />
+                  <span>Sync {drv.driveId}</span>
+                </button>
+              ))}
+            </div>
+
+            <form onSubmit={handleAddDrive} className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={newDriveId}
+                onChange={(e) => setNewDriveId(e.target.value)}
+                placeholder="Drive ID"
+                className="h-8 w-28 px-2 bg-[#111115] border border-white/[0.12] text-xs font-mono text-white"
+              />
+              <input
+                type="email"
+                value={newDriveEmail}
+                onChange={(e) => setNewDriveEmail(e.target.value)}
+                placeholder="Email"
+                className="h-8 w-44 px-2 bg-[#111115] border border-white/[0.12] text-xs font-mono text-white"
+              />
+              <select
+                value={newDriveAdapter}
+                onChange={(e) => setNewDriveAdapter(e.target.value as DriveAdapterSource)}
+                aria-label="Adapter"
+                className="h-8 px-2 bg-[#111115] border border-white/[0.12] text-xs font-mono text-white"
+              >
+                <option value="apps_script">Apps Script</option>
+                <option value="drive_oauth">Drive API</option>
+                <option value="sample">Sample</option>
+              </select>
+              <input
+                type="text"
+                value={newDriveFolderId}
+                onChange={(e) => setNewDriveFolderId(e.target.value)}
+                placeholder="Folder ID"
+                className="h-8 w-28 px-2 bg-[#111115] border border-white/[0.12] text-xs font-mono text-white"
+              />
+              {newDriveAdapter === 'apps_script' && (
+                <input
+                  type="url"
+                  value={newDriveEndpointUrl}
+                  onChange={(e) => setNewDriveEndpointUrl(e.target.value)}
+                  placeholder="https://script.google.com/..."
+                  className="h-8 flex-1 min-w-[180px] px-2 bg-[#111115] border border-white/[0.12] text-xs font-mono text-white"
+                />
+              )}
+              <button
+                type="submit"
+                className="h-8 px-3 bg-zinc-100 text-zinc-950 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Link</span>
+              </button>
+            </form>
+          </div>
+        )}
       </div>
     </section>
   );

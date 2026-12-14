@@ -158,6 +158,8 @@ export interface DopamineVaultAsset {
   fileId: string;
   fileName: string;
   mimeType: string;
+  mediaKind?: 'video' | 'image';
+  thumbnailUrl?: string;
   sizeBytes: number;
   durationSec: number;
   width?: number;
@@ -177,6 +179,17 @@ export interface DopamineVaultAsset {
   clipLabel: string;
   harvestedAt?: string;
   recoveredFromRetry?: boolean;
+}
+
+export interface EngineHealthStatus {
+  mode: SubdomainMode;
+  host: string;
+  status: 'online' | 'fallback' | 'degraded' | 'checking';
+  httpStatus?: number;
+  latencyMs: number | null;
+  acceptRanges?: boolean;
+  frameBlocked?: boolean;
+  checkedAt?: string;
 }
 
 export type SyncLogStatus = 'OK' | 'ERROR' | 'RETRY';

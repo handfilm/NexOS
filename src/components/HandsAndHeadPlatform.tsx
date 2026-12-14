@@ -33,7 +33,7 @@ import { SuppliersScaleView } from './suppliers/SuppliersScaleView';
 import { EyeOfAiStudio } from './vision/EyeOfAiStudio';
 import { QuickAddEntityKind, UniversalQuickAddModal } from './cms/UniversalQuickAddModal';
 import { RetailPosTerminalPanel } from './pos/RetailPosTerminalPanel';
-import { MediaVaultCommandCenter } from './media-vault/MediaVaultCommandCenter';
+import { NativeVaultApp } from './media-vault/NativeVaultApp';
 import { SubdomainMode } from '../types/mediaVault';
 
 interface HandsAndHeadPlatformProps {
@@ -116,13 +116,7 @@ const ShellWorkspace: React.FC<HandsAndHeadPlatformProps> = ({
       case 'Content':
         return <ContentPanel />;
       case 'Media Vault':
-        return (
-          <MediaVaultCommandCenter
-            mode="embedded"
-            initialSubdomain="xvideos"
-            onSwitchSubdomain={onSwitchSubdomain}
-          />
-        );
+        return <NativeVaultApp embedded />;
       case 'Markets':
         return <MarketsPanel />;
       case 'Analytics':

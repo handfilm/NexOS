@@ -113,6 +113,24 @@ export async function createMediaStreamTicket(
   };
 }
 
+export async function createBrowseSessionTicket(): Promise<{
+  ticket: string;
+  expiresAt: string;
+}> {
+  const res = await vaultFetch('/api/media-vault/auth/browse-ticket', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+  const data = await res.json();
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.error || 'Failed to issue browse session ticket.');
+  }
+  return {
+    ticket: String(data.ticket),
+    expiresAt: String(data.expiresAt),
+  };
+}
+
 export async function fetchR2Manifests(): Promise<{
   r2PublicBase: string;
   r2Configured: boolean;

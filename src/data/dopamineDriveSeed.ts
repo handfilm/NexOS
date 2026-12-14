@@ -25,6 +25,19 @@ export const MONETIZE_TAGS: MonetizeTag[] = [
   'Paid/Exclusive Vault',
 ];
 
+export const VERIFIED_LOCAL_THUMBS = [
+  '/src/assets/images/atelier_hero_banner_1796943730584.jpg',
+  '/src/assets/images/handfilm_leather_atelier_1797036846433.jpg',
+  '/src/assets/images/handfilm_lookbook_portrait_1797036845055.jpg',
+  '/src/assets/images/heavyweight_tee_studio_1796943730360.jpg',
+  '/src/assets/images/leather_belt_studio_1796943729590.jpg',
+  '/src/assets/images/leather_wallet_studio_1796943730028.jpg',
+  '/src/assets/images/passport_folio_studio_1796943731540.jpg',
+  '/src/assets/images/rawx_duffel_showcase_1797036845752.jpg',
+  '/src/assets/images/rawx_hardware_macro_1797036847939.jpg',
+  '/src/assets/images/rawx_hoodie_editorial_1797036847767.jpg',
+] as const;
+
 export const INITIAL_LINKED_DRIVES: LinkedDriveAccount[] = [
   {
     driveId: PRIMARY_DRIVE_ID,
@@ -57,55 +70,86 @@ export const INITIAL_LINKED_DRIVES: LinkedDriveAccount[] = [
 
 export const INITIAL_DOPAMINE_ASSETS: DopamineVaultAsset[] = [
   {
-    fileId: 'hfai_aw26_tannery_01',
-    fileName: '4K_AW26_Dhaka_Tannery_Master.mp4',
+    fileId: 'hfai_1hr_tannery_01',
+    fileName: '1080p_AW26_Dhaka_Tannery_Full_Shift_Master.mp4',
     mimeType: 'video/mp4',
-    sizeBytes: 2662879723, // 2.48 GB
-    durationSec: 184.5,
-    width: 3840,
-    height: 2160,
+    mediaKind: 'video',
+    thumbnailUrl: VERIFIED_LOCAL_THUMBS[1],
+    sizeBytes: 6842100400, // 6.37 GB
+    durationSec: 3748.0, // 1h 02m 28s
+    width: 1920,
+    height: 1080,
     driveId: PRIMARY_DRIVE_ID,
     driveAccount: PRIMARY_DRIVE_ACCOUNT,
-    folderPath: '/Season-06/Tannery-Masters',
-    streamUrl: 'https://xvideos-r2.handsandhead.com/aw26/4K_AW26_Dhaka_Tannery_Master.mp4',
-    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_aw26_tannery_01/view',
-    modifiedAt: '2026-12-13T16:40:00.000Z',
+    folderPath: '/Season-06/Tannery-Longform',
+    streamUrl: 'https://xvideos-r2.handsandhead.com/aw26/1080p_AW26_Dhaka_Tannery_Full_Shift_Master.mp4',
+    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_1hr_tannery_01/view',
+    modifiedAt: '2026-12-13T17:12:00.000Z',
     stage: 'Raw in 5TB Drive',
     tags: [],
     targetOfferOrProject: '',
     revenueNote: '',
-    startSec: 12,
-    endSec: 42,
-    clipLabel: 'Drum Dye Immersion Hook',
+    startSec: 420,
+    endSec: 465,
+    clipLabel: 'Drum Dye Batch Hook',
   },
   {
     fileId: 'hfai_rawx_monolith_02',
     fileName: 'RAWx_Monolith_Lookbook_DirectorCut.mov',
     mimeType: 'video/quicktime',
+    mediaKind: 'video',
+    thumbnailUrl: VERIFIED_LOCAL_THUMBS[0],
     sizeBytes: 4423816315, // 4.12 GB
-    durationSec: 242.0,
-    width: 4096,
-    height: 2160,
+    durationSec: 3915.0, // 1h 05m 15s
+    width: 1920,
+    height: 1080,
     driveId: PRIMARY_DRIVE_ID,
     driveAccount: PRIMARY_DRIVE_ACCOUNT,
     folderPath: '/RAWx/Lookbook-Masters',
     streamUrl: 'https://xvideos-r2.handsandhead.com/rawx/RAWx_Monolith_Lookbook_DirectorCut.mov',
     fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_rawx_monolith_02/view',
-    modifiedAt: '2026-12-13T15:18:00.000Z',
+    modifiedAt: '2026-12-13T16:40:00.000Z',
     stage: 'Harvested Clip',
     tags: ['B2B Showcase', 'Promo/Ad Clip'],
-    targetOfferOrProject: 'RAWx Season 06 Wholesale Lookbook',
+    targetOfferOrProject: 'RAWx Season 06 Lookbook',
     revenueNote: '$4,800 EU Buyer Deck Hero Clip',
-    startSec: 18.5,
-    endSec: 46.0,
-    clipLabel: 'Brutalist Concrete Walk Cycle',
-    harvestedAt: '2026-12-13T15:24:00.000Z',
+    startSec: 185,
+    endSec: 235,
+    clipLabel: 'Concrete Walk Cycle',
+    harvestedAt: '2026-12-13T16:45:00.000Z',
   },
   {
-    fileId: 'hfai_skiving_macro_03',
+    fileId: 'hfai_still_portrait_03',
+    fileName: 'AW26_Lookbook_Editorial_Still_Plate01.jpg',
+    mimeType: 'image/jpeg',
+    mediaKind: 'image',
+    thumbnailUrl: VERIFIED_LOCAL_THUMBS[2],
+    sizeBytes: 24810200, // 23.6 MB
+    durationSec: 15,
+    width: 2400,
+    height: 3200,
+    driveId: PRIMARY_DRIVE_ID,
+    driveAccount: PRIMARY_DRIVE_ACCOUNT,
+    folderPath: '/RAWx/Stills-Plates',
+    streamUrl: VERIFIED_LOCAL_THUMBS[2],
+    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_still_portrait_03/view',
+    modifiedAt: '2026-12-13T15:52:00.000Z',
+    stage: 'Monetize-Ready / Pitched / Published',
+    tags: ['B2B Showcase', 'Client/Partner Asset'],
+    targetOfferOrProject: 'EU Lookbook Print & Storyboard',
+    revenueNote: 'High-res editorial hero plate',
+    startSec: 0,
+    endSec: 8,
+    clipLabel: 'Editorial Still Plate',
+    harvestedAt: '2026-12-13T15:55:00.000Z',
+  },
+  {
+    fileId: 'hfai_skiving_macro_04',
     fileName: 'HANDFILM_Bench_Skiving_Macro_Take03.mp4',
     mimeType: 'video/mp4',
-    sizeBytes: 882900992, // 842 MB
+    mediaKind: 'video',
+    thumbnailUrl: VERIFIED_LOCAL_THUMBS[5],
+    sizeBytes: 882900992,
     durationSec: 96.4,
     width: 3840,
     height: 2160,
@@ -113,45 +157,73 @@ export const INITIAL_DOPAMINE_ASSETS: DopamineVaultAsset[] = [
     driveAccount: PRIMARY_DRIVE_ACCOUNT,
     folderPath: '/Atelier-Bench/Macro-4K',
     streamUrl: 'https://xvideos-r2.handsandhead.com/atelier/HANDFILM_Bench_Skiving_Macro_Take03.mp4',
-    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_skiving_macro_03/view',
+    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_skiving_macro_04/view',
     modifiedAt: '2026-12-13T14:05:00.000Z',
     stage: 'In HANDFILM Edit',
     tags: ['HANDFILM Edit', 'B2B Showcase'],
-    targetOfferOrProject: 'gapcut Micro-Craft Reel Series',
-    revenueNote: 'High-retention artisan edge burnishing ad cut',
+    targetOfferOrProject: 'gapcut Micro-Craft Reel',
+    revenueNote: 'Edge burnishing ad cut',
     startSec: 4.0,
     endSec: 21.5,
     clipLabel: 'Beeswax Edge Burnish',
     harvestedAt: '2026-12-13T14:15:00.000Z',
   },
   {
-    fileId: 'hfai_berlin_pitch_04',
-    fileName: 'Client_Berlin_Boutique_Pitch_Cut.mp4',
+    fileId: 'hfai_still_hardware_05',
+    fileName: 'RAWx_316L_Hardware_Macro_Plate.jpg',
+    mimeType: 'image/jpeg',
+    mediaKind: 'image',
+    thumbnailUrl: VERIFIED_LOCAL_THUMBS[8],
+    sizeBytes: 18420900,
+    durationSec: 12,
+    width: 3000,
+    height: 2250,
+    driveId: 'DRV_5TB_VAULT',
+    driveAccount: PRIMARY_DRIVE_ACCOUNT,
+    folderPath: '/Hardware-Lab/Stills',
+    streamUrl: VERIFIED_LOCAL_THUMBS[8],
+    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_still_hardware_05/view',
+    modifiedAt: '2026-12-13T13:48:00.000Z',
+    stage: 'Harvested Clip',
+    tags: ['Promo/Ad Clip', 'HANDFILM Edit'],
+    targetOfferOrProject: 'Hardware Spec Deck',
+    revenueNote: 'Close-up 316L clasp visual',
+    startSec: 0,
+    endSec: 6,
+    clipLabel: 'Hardware Macro Frame',
+  },
+  {
+    fileId: 'hfai_berlin_pitch_06',
+    fileName: 'Client_Berlin_Boutique_Pitch_1080p_Master.mp4',
     mimeType: 'video/mp4',
-    sizeBytes: 1438814044, // 1.34 GB
-    durationSec: 138.0,
+    mediaKind: 'video',
+    thumbnailUrl: VERIFIED_LOCAL_THUMBS[7],
+    sizeBytes: 5438814044, // 5.06 GB
+    durationSec: 3680.0, // 1h 01m 20s
     width: 1920,
     height: 1080,
     driveId: 'DRV_5TB_VAULT',
     driveAccount: PRIMARY_DRIVE_ACCOUNT,
     folderPath: '/B2B-Pitches/EU-Distributors',
-    streamUrl: 'https://xvideos-r2.handsandhead.com/b2b/Client_Berlin_Boutique_Pitch_Cut.mp4',
-    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_berlin_pitch_04/view',
+    streamUrl: 'https://xvideos-r2.handsandhead.com/b2b/Client_Berlin_Boutique_Pitch_1080p_Master.mp4',
+    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_berlin_pitch_06/view',
     modifiedAt: '2026-12-13T12:42:00.000Z',
     stage: 'Monetize-Ready / Pitched / Published',
     tags: ['Client/Partner Asset', 'B2B Showcase', 'Paid/Exclusive Vault'],
-    targetOfferOrProject: 'Berlin Concept Store SS27 Retainer',
+    targetOfferOrProject: 'Berlin Store SS27 Retainer',
     revenueNote: 'EUR 14,500 initial FOB allocation pitch',
-    startSec: 0,
-    endSec: 60,
-    clipLabel: 'Executive Showroom Opening',
+    startSec: 120,
+    endSec: 210,
+    clipLabel: 'Showroom Opening Cut',
     harvestedAt: '2026-12-13T12:55:00.000Z',
   },
   {
-    fileId: 'hfai_316l_buckle_05',
+    fileId: 'hfai_316l_buckle_07',
     fileName: 'Marine_316L_Buckle_Stress_Lab_HighSpeed.mov',
     mimeType: 'video/quicktime',
-    sizeBytes: 4144643276, // 3.86 GB
+    mediaKind: 'video',
+    thumbnailUrl: VERIFIED_LOCAL_THUMBS[4],
+    sizeBytes: 4144643276,
     durationSec: 152.0,
     width: 3840,
     height: 2160,
@@ -159,7 +231,7 @@ export const INITIAL_DOPAMINE_ASSETS: DopamineVaultAsset[] = [
     driveAccount: PRIMARY_DRIVE_ACCOUNT,
     folderPath: '/Hardware-Lab/HighSpeed-120fps',
     streamUrl: 'https://xvideos-r2.handsandhead.com/lab/Marine_316L_Buckle_Stress_Lab_HighSpeed.mov',
-    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_316l_buckle_05/view',
+    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_316l_buckle_07/view',
     modifiedAt: '2026-12-13T11:30:00.000Z',
     stage: 'Raw in 5TB Drive',
     tags: [],
@@ -171,10 +243,36 @@ export const INITIAL_DOPAMINE_ASSETS: DopamineVaultAsset[] = [
     recoveredFromRetry: false,
   },
   {
-    fileId: 'hfai_420gsm_ad_06',
+    fileId: 'hfai_still_hoodie_08',
+    fileName: 'RAWx_450GSM_Hoodie_Studio_Sheet.jpg',
+    mimeType: 'image/jpeg',
+    mediaKind: 'image',
+    thumbnailUrl: VERIFIED_LOCAL_THUMBS[9],
+    sizeBytes: 15920400,
+    durationSec: 10,
+    width: 2400,
+    height: 3000,
+    driveId: PRIMARY_DRIVE_ID,
+    driveAccount: PRIMARY_DRIVE_ACCOUNT,
+    folderPath: '/Drops/Stills',
+    streamUrl: VERIFIED_LOCAL_THUMBS[9],
+    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_still_hoodie_08/view',
+    modifiedAt: '2026-12-13T10:50:00.000Z',
+    stage: 'In HANDFILM Edit',
+    tags: ['HANDFILM Edit', 'Promo/Ad Clip'],
+    targetOfferOrProject: 'AW26 Drop Lookbook',
+    revenueNote: 'Primary garment key art',
+    startSec: 0,
+    endSec: 5,
+    clipLabel: 'Hoodie Studio Frame',
+  },
+  {
+    fileId: 'hfai_420gsm_ad_09',
     fileName: '420GSM_Enzyme_Wash_Drop_Ad_Vertical.mp4',
     mimeType: 'video/mp4',
-    sizeBytes: 643825664, // 614 MB
+    mediaKind: 'video',
+    thumbnailUrl: VERIFIED_LOCAL_THUMBS[3],
+    sizeBytes: 643825664,
     durationSec: 45.0,
     width: 1080,
     height: 1920,
@@ -182,44 +280,48 @@ export const INITIAL_DOPAMINE_ASSETS: DopamineVaultAsset[] = [
     driveAccount: PRIMARY_DRIVE_ACCOUNT,
     folderPath: '/Drops/Vertical-9x16',
     streamUrl: 'https://xvideos-r2.handsandhead.com/drops/420GSM_Enzyme_Wash_Drop_Ad_Vertical.mp4',
-    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_420gsm_ad_06/view',
+    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_420gsm_ad_09/view',
     modifiedAt: '2026-12-13T10:15:00.000Z',
     stage: 'Harvested Clip',
     tags: ['Promo/Ad Clip', 'HANDFILM Edit'],
-    targetOfferOrProject: 'Meta / Reels Paid Ad Capsule #07',
-    revenueNote: 'Target 3.4x ROAS on D2C Heavyweight Jersey',
+    targetOfferOrProject: 'Meta Paid Ad Capsule #07',
+    revenueNote: 'Target 3.4x ROAS on D2C Jersey',
     startSec: 2.0,
     endSec: 17.0,
     clipLabel: 'Fabric Drape Tension Cut',
     harvestedAt: '2026-12-13T10:32:00.000Z',
   },
   {
-    fileId: 'hfai_tokyo_runway_07',
+    fileId: 'hfai_tokyo_runway_10',
     fileName: 'Tokyo_Concept_Buyer_Runway_Walkthrough.mp4',
     mimeType: 'video/mp4',
-    sizeBytes: 5519032975, // 5.14 GB
-    durationSec: 312.0,
-    width: 3840,
-    height: 2160,
+    mediaKind: 'video',
+    thumbnailUrl: VERIFIED_LOCAL_THUMBS[6],
+    sizeBytes: 7519032975, // 7.00 GB
+    durationSec: 4210.0, // 1h 10m 10s
+    width: 1920,
+    height: 1080,
     driveId: 'DRV_5TB_VAULT',
     driveAccount: PRIMARY_DRIVE_ACCOUNT,
     folderPath: '/Export-JP/Tokyo-Showroom',
     streamUrl: 'https://xvideos-r2.handsandhead.com/jp/Tokyo_Concept_Buyer_Runway_Walkthrough.mp4',
-    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_tokyo_runway_07/view',
+    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_tokyo_runway_10/view',
     modifiedAt: '2026-12-13T09:10:00.000Z',
     stage: 'Raw in 5TB Drive',
     tags: [],
     targetOfferOrProject: '',
     revenueNote: '',
-    startSec: 40,
-    endSec: 95,
+    startSec: 940,
+    endSec: 1015,
     clipLabel: 'Shibuya Stockist Line Sheet',
   },
   {
-    fileId: 'raw02_hazaribagh_grain_08',
+    fileId: 'raw02_hazaribagh_grain_11',
     fileName: 'Hazaribagh_Archive_Grain_B_Roll_09.webm',
     mimeType: 'video/webm',
-    sizeBytes: 511705088, // 488 MB
+    mediaKind: 'video',
+    thumbnailUrl: VERIFIED_LOCAL_THUMBS[5],
+    sizeBytes: 511705088,
     durationSec: 74.2,
     width: 1920,
     height: 1080,
@@ -227,63 +329,154 @@ export const INITIAL_DOPAMINE_ASSETS: DopamineVaultAsset[] = [
     driveAccount: 'ops.vault@handsandhead.com',
     folderPath: '/Raw-Pool-02/Hazaribagh',
     streamUrl: 'https://xvideos-r2.handsandhead.com/raw02/Hazaribagh_Archive_Grain_B_Roll_09.webm',
-    fallbackDriveUrl: 'https://drive.google.com/file/d/raw02_hazaribagh_grain_08/view',
+    fallbackDriveUrl: 'https://drive.google.com/file/d/raw02_hazaribagh_grain_11/view',
     modifiedAt: '2026-12-12T21:50:00.000Z',
     stage: 'In HANDFILM Edit',
     tags: ['HANDFILM Edit', 'Client/Partner Asset'],
-    targetOfferOrProject: 'HANDFILM Brand Provenance Storyboard',
-    revenueNote: 'Traceability proof plate for EU compliance buyers',
+    targetOfferOrProject: 'HANDFILM Provenance Storyboard',
+    revenueNote: 'Traceability plate for EU buyers',
     startSec: 8,
     endSec: 28,
     clipLabel: 'Full-Grain Hide Selection',
     harvestedAt: '2026-12-12T22:10:00.000Z',
   },
   {
-    fileId: 'hfai_exclusive_season06_09',
+    fileId: 'hfai_exclusive_season06_12',
     fileName: 'Exclusive_Vault_Season06_Director_Commentary.mp4',
     mimeType: 'video/mp4',
-    sizeBytes: 2061584302, // 1.92 GB
-    durationSec: 418.0,
-    width: 3840,
-    height: 2160,
+    mediaKind: 'video',
+    thumbnailUrl: VERIFIED_LOCAL_THUMBS[0],
+    sizeBytes: 6061584302, // 5.64 GB
+    durationSec: 3840.0, // 1h 04m 00s
+    width: 1920,
+    height: 1080,
     driveId: PRIMARY_DRIVE_ID,
     driveAccount: PRIMARY_DRIVE_ACCOUNT,
     folderPath: '/Paid-Vault/Members-Only',
     streamUrl: 'https://xvideos-r2.handsandhead.com/vault/Exclusive_Vault_Season06_Director_Commentary.mp4',
-    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_exclusive_season06_09/view',
+    fallbackDriveUrl: 'https://drive.google.com/file/d/hfai_exclusive_season06_12/view',
     modifiedAt: '2026-12-12T18:20:00.000Z',
     stage: 'Monetize-Ready / Pitched / Published',
     tags: ['Paid/Exclusive Vault', 'Client/Partner Asset'],
-    targetOfferOrProject: 'Founders Private Archive Tier ($49/mo)',
-    revenueNote: 'Gated behind xvideos-r2 token access for VIP patrons',
+    targetOfferOrProject: 'Founders Private Archive ($49/mo)',
+    revenueNote: 'Gated behind xvideos-r2 token access',
     startSec: 15,
     endSec: 120,
-    clipLabel: 'Director Architecture Breakdown',
+    clipLabel: 'Director Architecture Cut',
     harvestedAt: '2026-12-12T19:00:00.000Z',
   },
-  {
-    fileId: 'raw02_dispatch_72h_10',
-    fileName: 'Sample_72h_Dhaka_Dispatch_Reel_V2.mp4',
-    mimeType: 'video/mp4',
-    sizeBytes: 761266176, // 726 MB
-    durationSec: 63.0,
-    width: 1920,
-    height: 1080,
-    driveId: 'DRV_RAW_02',
-    driveAccount: 'ops.vault@handsandhead.com',
-    folderPath: '/Raw-Pool-02/Dispatch',
-    streamUrl: 'https://xvideos-r2.handsandhead.com/raw02/Sample_72h_Dhaka_Dispatch_Reel_V2.mp4',
-    fallbackDriveUrl: 'https://drive.google.com/file/d/raw02_dispatch_72h_10/view',
-    modifiedAt: '2026-12-12T14:00:00.000Z',
-    stage: 'Raw in 5TB Drive',
-    tags: [],
-    targetOfferOrProject: '',
-    revenueNote: '',
-    startSec: 0,
-    endSec: 30,
-    clipLabel: '72h Sample Guarantee Opener',
-  },
 ];
+
+const ARCHIVE_REEL_PREFIXES = [
+  'AW26_Dhaka_Session',
+  'RAWx_Atelier_Take',
+  'Savar_Tannery_Master',
+  'EU_Buyer_Walkthrough',
+  'Handfilm_Macro_Plate',
+  'Gazipur_Jersey_Line',
+  'SS27_Sample_Bench',
+  'Archive_Longform_CamA',
+];
+
+const ARCHIVE_FOLDERS = [
+  '/Season-06/Masters-1080p',
+  '/RAWx/Camera-A-1Hr',
+  '/Atelier-Bench/Stills',
+  '/B2B-Showroom/Client-Cuts',
+  '/Tannery-Traceability/Archive',
+];
+
+/**
+ * Generates deterministic multi-thousand item catalog (videos + still images)
+ * so pagination and instant filtering operate over thousands of large files cleanly.
+ */
+export function buildVaultCatalog(totalCount = 2400): DopamineVaultAsset[] {
+  const result: DopamineVaultAsset[] = [...INITIAL_DOPAMINE_ASSETS];
+  const baseTs = Date.parse('2026-12-12T12:00:00.000Z');
+  const drives = INITIAL_LINKED_DRIVES;
+
+  for (let i = INITIAL_DOPAMINE_ASSETS.length; i < totalCount; i += 1) {
+    const isStill = i % 4 === 2;
+    const drv = drives[i % drives.length];
+    const prefix = ARCHIVE_REEL_PREFIXES[i % ARCHIVE_REEL_PREFIXES.length];
+    const folder = ARCHIVE_FOLDERS[i % ARCHIVE_FOLDERS.length];
+    const thumb = VERIFIED_LOCAL_THUMBS[i % VERIFIED_LOCAL_THUMBS.length];
+    const idxStr = String(i + 1).padStart(4, '0');
+    const stageIdx = i % 7 === 0 ? 3 : i % 5 === 0 ? 1 : i % 6 === 0 ? 2 : 0;
+    const stage = MONETIZE_PIPELINE_STAGES[stageIdx];
+    const tags: MonetizeTag[] =
+      stageIdx === 3
+        ? ['B2B Showcase', 'Paid/Exclusive Vault']
+        : stageIdx === 2
+          ? ['HANDFILM Edit']
+          : stageIdx === 1
+            ? ['Promo/Ad Clip']
+            : [];
+
+    const modifiedAt = new Date(baseTs - i * 9 * 60 * 1000).toISOString();
+
+    if (isStill) {
+      const fileName = `${prefix}_Still_${idxStr}.jpg`;
+      result.push({
+        fileId: `hfai_idx_${idxStr}`,
+        fileName,
+        mimeType: 'image/jpeg',
+        mediaKind: 'image',
+        thumbnailUrl: thumb,
+        sizeBytes: 12_500_000 + ((i * 7919) % 28_000_000),
+        durationSec: 10,
+        width: i % 2 === 0 ? 2400 : 3200,
+        height: i % 2 === 0 ? 3000 : 1800,
+        driveId: drv.driveId,
+        driveAccount: drv.driveAccount,
+        folderPath: folder,
+        streamUrl: thumb,
+        fallbackDriveUrl: `https://drive.google.com/file/d/hfai_idx_${idxStr}/view`,
+        modifiedAt,
+        stage,
+        tags,
+        targetOfferOrProject: stageIdx > 0 ? `Catalog Batch #${(i % 24) + 1}` : '',
+        revenueNote: '',
+        startSec: 0,
+        endSec: 6,
+        clipLabel: `Plate #${idxStr}`,
+      });
+    } else {
+      const isLongForm = i % 3 !== 1;
+      const durationSec = isLongForm ? 3600 + ((i * 137) % 1800) : 95 + ((i * 53) % 480);
+      const sizeBytes = isLongForm
+        ? 4_200_000_000 + ((i * 104729) % 4_100_000_000)
+        : 420_000_000 + ((i * 65521) % 1_600_000_000);
+      const fileName = `${prefix}_${isLongForm ? '1080p_1Hr' : '4K_Cut'}_${idxStr}.mp4`;
+      result.push({
+        fileId: `hfai_idx_${idxStr}`,
+        fileName,
+        mimeType: 'video/mp4',
+        mediaKind: 'video',
+        thumbnailUrl: thumb,
+        sizeBytes,
+        durationSec,
+        width: 1920,
+        height: 1080,
+        driveId: drv.driveId,
+        driveAccount: drv.driveAccount,
+        folderPath: folder,
+        streamUrl: `https://xvideos-r2.handsandhead.com/${drv.driveId.toLowerCase()}/${encodeURIComponent(fileName)}`,
+        fallbackDriveUrl: `https://drive.google.com/file/d/hfai_idx_${idxStr}/view`,
+        modifiedAt,
+        stage,
+        tags,
+        targetOfferOrProject: stageIdx > 0 ? `Series #${(i % 18) + 1}` : '',
+        revenueNote: '',
+        startSec: isLongForm ? 180 : 5,
+        endSec: isLongForm ? 240 : 35,
+        clipLabel: `Take #${idxStr}`,
+      });
+    }
+  }
+
+  return result;
+}
 
 export const INITIAL_SYNC_LOGS: SyncLogEntry[] = [
   {
@@ -293,11 +486,11 @@ export const INITIAL_SYNC_LOGS: SyncLogEntry[] = [
     driveId: PRIMARY_DRIVE_ID,
     action: 'INDEX_PAGE_100',
     status: 'OK',
-    fileName: '4K_AW26_Dhaka_Tannery_Master.mp4',
-    sizeMB: 2539.5,
+    fileName: '1080p_AW26_Dhaka_Tannery_Full_Shift_Master.mp4',
+    sizeMB: 6525.1,
     durationMs: 312,
     note: 'Indexed metadata + byte-range probe ready',
-    fileId: 'hfai_aw26_tannery_01',
+    fileId: 'hfai_1hr_tannery_01',
   },
   {
     id: 'log-seed-02',
@@ -311,7 +504,7 @@ export const INITIAL_SYNC_LOGS: SyncLogEntry[] = [
     durationMs: 4820,
     note: 'Upstream 503 chunk timeout at byte 64MB · queued for backoff retry',
     attempt: 2,
-    fileId: 'hfai_316l_buckle_05',
+    fileId: 'hfai_316l_buckle_07',
   },
   {
     id: 'log-seed-03',
@@ -324,7 +517,7 @@ export const INITIAL_SYNC_LOGS: SyncLogEntry[] = [
     sizeMB: 842.0,
     durationMs: 48,
     note: 'Dispatched cut [04.0s-21.5s] to gapcut',
-    fileId: 'hfai_skiving_macro_03',
+    fileId: 'hfai_skiving_macro_04',
   },
   {
     id: 'log-seed-04',
@@ -338,7 +531,7 @@ export const INITIAL_SYNC_LOGS: SyncLogEntry[] = [
     durationMs: 1640,
     note: 'Backoff attempt #1 succeeded · checksum verified',
     attempt: 1,
-    fileId: 'raw02_hazaribagh_grain_08',
+    fileId: 'raw02_hazaribagh_grain_11',
   },
   {
     id: 'log-seed-05',
@@ -347,18 +540,18 @@ export const INITIAL_SYNC_LOGS: SyncLogEntry[] = [
     driveId: 'DRV_5TB_VAULT',
     action: 'MONETIZE_TAG_SAVE',
     status: 'OK',
-    fileName: 'Client_Berlin_Boutique_Pitch_Cut.mp4',
-    sizeMB: 1372.2,
+    fileName: 'Client_Berlin_Boutique_Pitch_1080p_Master.mp4',
+    sizeMB: 5186.8,
     durationMs: 24,
     note: 'Tagged Monetize-Ready · EUR 14,500 Berlin Pitch',
-    fileId: 'hfai_berlin_pitch_04',
+    fileId: 'hfai_berlin_pitch_06',
   },
 ];
 
 export const INITIAL_FAILED_RETRY_QUEUE: FailedRetryQueueItem[] = [
   {
     id: 'rq-seed-01',
-    fileId: 'hfai_316l_buckle_05',
+    fileId: 'hfai_316l_buckle_07',
     fileName: 'Marine_316L_Buckle_Stress_Lab_HighSpeed.mov',
     driveId: 'DRV_5TB_VAULT',
     driveAccount: PRIMARY_DRIVE_ACCOUNT,
@@ -378,5 +571,5 @@ export const INITIAL_SESSION_METRICS: DopamineSessionMetrics = {
   taggedCount: 6,
   recoveredAssetsCount: 1,
   handoffsDispatchedCount: 2,
-  lastActionLabel: 'Ready to harvest 4K masters from handfilm.ai@gmail.com',
+  lastActionLabel: 'Ready',
 };

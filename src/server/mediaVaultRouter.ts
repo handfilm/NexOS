@@ -355,6 +355,27 @@ mediaVaultRouter.post('/auth/stream-ticket', requireVaultSession, (req: VaultReq
   });
 });
 
+mediaVaultRouter.post('/auth/browse-ticket', requireVaultSession, (req: VaultReq, res: VaultRes) => {
+  pruneExpiredTickets();
+  const driveAccessToken = getDriveAccessTokenFromReq(req);
+  const ticketId = randomBytes(24).toString('base64url');
+  const expiresAtMs = Date.now() + TICKET_TTL_MS;
+
+  streamTickets.set(ticketId, {
+    ticketId,
+    sessionId: req.vaultSession!.sessionId,
+    fileId: '*',
+    driveAccessToken: driveAccessToken || undefined,
+    expiresAtMs,
+  });
+
+  res.json({
+    ok: true,
+    ticket: ticketId,
+    expiresAt: new Date(expiresAtMs).toISOString(),
+  });
+});
+
 // ── 2. GOOGLE DRIVE API v3 PAGINATED EXPLORER PROXY ──
 
 mediaVaultRouter.get('/drive/about', requireVaultSession, async (req: VaultReq, res: VaultRes) => {
@@ -535,39 +556,68 @@ mediaVaultRouter.get('/drive/thumbnail/:fileId', async (req: VaultReq, res: Vaul
     return res.status(400).end();
   }
   const ticket = streamTickets.get(ticketId);
-  if (!ticket || ticket.fileId !== fileId || Date.now() > ticket.expiresAtMs || !ticket.driveAccessToken) {
+  if (
+    !ticket ||
+    (ticket.fileId !== fileId && ticket.fileId !== '*') ||
+    Date.now() > ticket.expiresAtMs ||
+    !ticket.driveAccessToken
+  ) {
     return res.status(401).end();
   }
 
   try {
     const metaRes = await fetch(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=thumbnailLink&supportsAllDrives=true`,
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=thumbnailLink,mimeType&supportsAllDrives=true`,
       {
         headers: { Authorization: `Bearer ${ticket.driveAccessToken}` },
         signal: AbortSignal.timeout(8000),
       }
     );
     if (!metaRes.ok) return res.status(404).end();
-    const meta = (await metaRes.json()) as { thumbnailLink?: string };
-    if (!meta.thumbnailLink) return res.status(404).end();
-    const thumbParsed = new URL(meta.thumbnailLink);
-    if (
-      thumbParsed.protocol !== 'https:' ||
-      (!thumbParsed.hostname.endsWith('.googleusercontent.com') &&
-        thumbParsed.hostname !== 'drive.google.com')
-    ) {
-      return res.status(403).end();
+    const meta = (await metaRes.json()) as { thumbnailLink?: string; mimeType?: string };
+
+    if (meta.thumbnailLink) {
+      const highResThumb = meta.thumbnailLink.replace(/=s\d+(-[a-z]+)?$/i, '=s1200');
+      const thumbParsed = new URL(highResThumb);
+      if (
+        thumbParsed.protocol === 'https:' &&
+        (thumbParsed.hostname.endsWith('.googleusercontent.com') ||
+          thumbParsed.hostname === 'drive.google.com')
+      ) {
+        const imgRes = await fetch(thumbParsed.toString(), {
+          headers: { Authorization: `Bearer ${ticket.driveAccessToken}` },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (imgRes.ok && imgRes.body) {
+          res.setHeader('Content-Type', imgRes.headers.get('content-type') || 'image/jpeg');
+          res.setHeader('Cache-Control', 'private, max-age=300');
+          Readable.fromWeb(imgRes.body as unknown as import('node:stream/web').ReadableStream).pipe(
+            res as unknown as NodeJS.WritableStream
+          );
+          return;
+        }
+      }
     }
-    const imgRes = await fetch(thumbParsed.toString(), {
-      headers: { Authorization: `Bearer ${ticket.driveAccessToken}` },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!imgRes.ok || !imgRes.body) return res.status(404).end();
-    res.setHeader('Content-Type', imgRes.headers.get('content-type') || 'image/jpeg');
-    res.setHeader('Cache-Control', 'private, max-age=300');
-    Readable.fromWeb(imgRes.body as unknown as import('node:stream/web').ReadableStream).pipe(
-      res as unknown as NodeJS.WritableStream
-    );
+
+    if (meta.mimeType && meta.mimeType.startsWith('image/')) {
+      const rawImgRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
+        {
+          headers: { Authorization: `Bearer ${ticket.driveAccessToken}` },
+          signal: AbortSignal.timeout(12000),
+        }
+      );
+      if (rawImgRes.ok && rawImgRes.body) {
+        res.setHeader('Content-Type', rawImgRes.headers.get('content-type') || meta.mimeType);
+        res.setHeader('Cache-Control', 'private, max-age=300');
+        Readable.fromWeb(rawImgRes.body as unknown as import('node:stream/web').ReadableStream).pipe(
+          res as unknown as NodeJS.WritableStream
+        );
+        return;
+      }
+    }
+
+    return res.status(404).end();
   } catch {
     res.status(404).end();
   }
@@ -635,7 +685,11 @@ mediaVaultRouter.get('/stream/:fileId', async (req: VaultReq, res: VaultRes) => 
 
   if (ticketParam) {
     const ticket = streamTickets.get(ticketParam);
-    if (!ticket || ticket.fileId !== fileId || Date.now() > ticket.expiresAtMs) {
+    if (
+      !ticket ||
+      (ticket.fileId !== fileId && ticket.fileId !== '*') ||
+      Date.now() > ticket.expiresAtMs
+    ) {
       return res.status(401).json({ ok: false, error: 'Stream ticket invalid or expired.' });
     }
     if (!driveToken && ticket.driveAccessToken) {
@@ -985,3 +1039,101 @@ mediaVaultRouter.post('/handfilm/dispatch', requireVaultSession, (req: VaultReq,
     deepLinkUrl,
   });
 });
+
+// ── 6. SUBDOMAIN ENGINE HEALTH PROBE (STATIC ALLOWLIST + VALIDATED *.handsandhead.com) ──
+
+const HANDS_AND_HEAD_HOST_RE = /^(?:[a-z0-9-]{1,63}\.)+handsandhead\.com$/i;
+
+const STATIC_ENGINE_ALLOWLIST: ReadonlyArray<{ mode: string; host: string; probeUrl: string }> = [
+  { mode: 'r2', host: 'xvideos-r2.handsandhead.com', probeUrl: 'https://xvideos-r2.handsandhead.com/' },
+  { mode: 'stream', host: 'stream.xvideos.handsandhead.com', probeUrl: 'https://stream.xvideos.handsandhead.com/' },
+  { mode: 'xvideos', host: 'xvideos.handsandhead.com', probeUrl: 'https://xvideos.handsandhead.com/' },
+  { mode: 'vault', host: 'vault.xvideos.handsandhead.com', probeUrl: 'https://vault.xvideos.handsandhead.com/' },
+  { mode: 'bridge', host: 'bridge.xvideos.handsandhead.com', probeUrl: 'https://bridge.xvideos.handsandhead.com/' },
+  { mode: 'admin', host: 'admin.handsandhead.com', probeUrl: 'https://admin.handsandhead.com/' },
+];
+
+function isFrameBlockedByHeaders(headers: Headers): boolean {
+  const xfo = (headers.get('x-frame-options') || '').toLowerCase();
+  if (xfo.includes('deny') || xfo.includes('sameorigin')) return true;
+  const csp = (headers.get('content-security-policy') || '').toLowerCase();
+  const match = csp.match(/frame-ancestors\s+([^;]+)/);
+  if (match) {
+    const rule = match[1].trim();
+    if (rule.includes("'none'") || rule.includes("'self'")) return true;
+  }
+  return false;
+}
+
+async function probeAllowlistedEngines(requestedModes?: string[], customHosts?: string[]) {
+  const targets =
+    Array.isArray(requestedModes) && requestedModes.length > 0
+      ? STATIC_ENGINE_ALLOWLIST.filter((e) => requestedModes.includes(e.mode))
+      : [...STATIC_ENGINE_ALLOWLIST];
+
+  if (Array.isArray(customHosts)) {
+    for (const rawHost of customHosts.slice(0, 4)) {
+      const clean = String(rawHost || '').trim().toLowerCase();
+      if (HANDS_AND_HEAD_HOST_RE.test(clean) && !targets.some((t) => t.host === clean)) {
+        targets.push({ mode: clean, host: clean, probeUrl: `https://${clean}/` });
+      }
+    }
+  }
+
+  const checks = await Promise.all(
+    targets.map(async (entry) => {
+      const started = performance.now();
+      try {
+        const upstream = await fetch(entry.probeUrl, {
+          method: 'HEAD',
+          signal: AbortSignal.timeout(2400),
+          redirect: 'manual',
+        });
+        const latencyMs = Math.max(1, Math.round(performance.now() - started));
+        const acceptRanges = (upstream.headers.get('accept-ranges') || '').toLowerCase() === 'bytes';
+        const frameBlocked = isFrameBlockedByHeaders(upstream.headers);
+        const reachable = upstream.status > 0 && upstream.status < 500;
+        return {
+          mode: entry.mode,
+          host: entry.host,
+          status: reachable ? 'online' : 'fallback',
+          httpStatus: upstream.status,
+          latencyMs,
+          acceptRanges,
+          frameBlocked,
+          checkedAt: new Date().toISOString(),
+        };
+      } catch {
+        const latencyMs = Math.max(1, Math.round(performance.now() - started));
+        return {
+          mode: entry.mode,
+          host: entry.host,
+          status: 'fallback',
+          httpStatus: 0,
+          latencyMs,
+          acceptRanges: false,
+          frameBlocked: true,
+          checkedAt: new Date().toISOString(),
+        };
+      }
+    })
+  );
+  return checks;
+}
+
+mediaVaultRouter.get('/engines/ping', async (_req: VaultReq, res: VaultRes) => {
+  const results = await probeAllowlistedEngines();
+  res.json({ ok: true, engines: results });
+});
+
+mediaVaultRouter.post('/engines/ping', async (req: VaultReq, res: VaultRes) => {
+  const modesRaw = Array.isArray(req.body?.modes)
+    ? req.body.modes.map((m: unknown) => String(m || '').trim()).slice(0, 8)
+    : undefined;
+  const hostsRaw = Array.isArray(req.body?.hosts)
+    ? req.body.hosts.map((h: unknown) => String(h || '').trim()).slice(0, 4)
+    : undefined;
+  const results = await probeAllowlistedEngines(modesRaw, hostsRaw);
+  res.json({ ok: true, engines: results });
+});
+

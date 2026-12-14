@@ -26,12 +26,14 @@ interface MediaVaultCommandCenterProps {
 export const MediaVaultCommandCenter: React.FC<MediaVaultCommandCenterProps> = ({
   mode = 'embedded',
   initialSubdomain = 'xvideos',
+  onSwitchSubdomain,
   onReturnToAdmin,
 }) => {
   const [subdomainMode, setSubdomainMode] = useState<SubdomainMode>(initialSubdomain);
-  const [sectionFocus, setSectionFocus] = useState<'library' | 'harvest' | 'handoff' | 'synclog' | null>(
-    null
-  );
+  const [utilityTabRequest, setUtilityTabRequest] = useState<{
+    tab: 'filters' | 'logs' | 'retries' | 'json' | 'adapters' | null;
+    seq: number;
+  } | null>(null);
 
   const [authStatus, setAuthStatus] = useState<VaultAuthStatus>({
     ok: true,
@@ -81,31 +83,39 @@ export const MediaVaultCommandCenter: React.FC<MediaVaultCommandCenterProps> = (
     if (nextStatus) setAuthStatus(nextStatus);
   };
 
-  // Dedicated external subdomain stays locked behind server passphrase until claimed/unlocked
+  const handleSubdomainSwitch = (next: SubdomainMode) => {
+    if (next === 'admin' && onReturnToAdmin) {
+      onReturnToAdmin();
+      return;
+    }
+    setSubdomainMode(next);
+    if (onSwitchSubdomain) {
+      onSwitchSubdomain(next);
+    }
+  };
+
   const showSubdomainGate = mode === 'subdomain' && !vaultUnlocked && !allowSubdomainSandbox;
 
   return (
     <div className={`${mode === 'subdomain' ? 'hh-platform-shell min-h-screen' : ''} bg-[#09090B] text-zinc-100 flex flex-col`}>
-      {/* 3-Zone Top Bar Contract (Wordmark — 4 single-line anchors — 1 primary action) */}
+      {/* 3-Zone Top Bar Contract (Wordmark — 4 concise 1-2 word links — 1 primary action) */}
       <header className="h-14 px-6 border-b border-white/[0.09] bg-[#0B0B0F] flex items-center justify-between gap-8 shrink-0">
         <span className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0">
-          Dopamine Drive Vault
+          Dopamine Vault
         </span>
 
         <nav className="hidden md:flex items-center gap-6 text-xs font-medium">
           {[
-            { id: 'library' as const, label: 'Drive Library' },
-            { id: 'harvest' as const, label: 'Watch & Harvest' },
-            { id: 'handoff' as const, label: 'HANDFILM Bridge' },
-            { id: 'synclog' as const, label: 'Sync Log' },
+            { id: null, label: 'Player' },
+            { id: 'filters' as const, label: 'Filters' },
+            { id: 'logs' as const, label: 'Logs' },
+            { id: 'retries' as const, label: 'Retries' },
+            { id: 'json' as const, label: 'Raw JSON' },
           ].map((link) => (
             <button
-              key={link.id}
+              key={link.label}
               type="button"
-              onClick={() => {
-                setSectionFocus(link.id);
-                window.setTimeout(() => setSectionFocus(null), 300);
-              }}
+              onClick={() => setUtilityTabRequest((prev) => ({ tab: link.id, seq: (prev?.seq || 0) + 1 }))}
               className="py-1 text-zinc-400 hover:text-white cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               {link.label}
@@ -129,12 +139,16 @@ export const MediaVaultCommandCenter: React.FC<MediaVaultCommandCenterProps> = (
               onClick={onReturnToAdmin}
               className="px-4 py-2 text-xs font-semibold text-zinc-950 bg-zinc-100 hover:bg-white cursor-pointer whitespace-nowrap shrink-0"
             >
-              Admin Cockpit
+              Admin
             </button>
           ) : (
-            <span className="text-xs font-mono text-zinc-400 whitespace-nowrap shrink-0">
-              Unified Vault
-            </span>
+            <button
+              type="button"
+              onClick={() => setUtilityTabRequest((prev) => ({ tab: 'adapters', seq: (prev?.seq || 0) + 1 }))}
+              className="px-4 py-2 text-xs font-semibold text-zinc-950 bg-zinc-100 hover:bg-white cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Drive Auth
+            </button>
           )}
         </div>
       </header>
@@ -164,6 +178,8 @@ export const MediaVaultCommandCenter: React.FC<MediaVaultCommandCenterProps> = (
             authStatus={authStatus}
             driveConnected={driveConnected}
             driveUserEmail={userEmail}
+            activeSubdomain={subdomainMode}
+            onSwitchSubdomain={handleSubdomainSwitch}
             onVaultUnlocked={() => {
               setVaultUnlocked(true);
               fetchVaultAuthStatus().then(setAuthStatus).catch(() => {});
@@ -172,7 +188,7 @@ export const MediaVaultCommandCenter: React.FC<MediaVaultCommandCenterProps> = (
               setUserEmail(email || null);
               setDriveConnected(true);
             }}
-            sectionFocusRequest={sectionFocus}
+            utilityTabRequest={utilityTabRequest}
           />
         )}
       </div>
