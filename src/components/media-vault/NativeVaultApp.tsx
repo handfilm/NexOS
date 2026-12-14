@@ -39,6 +39,7 @@ import {
   fetchSharedDrives,
 } from '../../services/mediaVaultApi';
 import {
+  DEFAULT_APPS_SCRIPT_URL,
   fetchAppsScriptDriveFiles,
   isValidAdapterHttpsUrl,
   isValidHandsAndHeadHost,
@@ -49,6 +50,7 @@ import { formatBytesCompact, formatTimecode } from '../../utils/subdomainRouter'
 type VaultDriveItem = DriveVaultItem & { directStreamUrl?: string };
 
 const APPS_SCRIPT_STORAGE_KEY = 'hh_vault_apps_script_url_v1';
+const APPS_SCRIPT_KEY_SESSION_KEY = 'hh_vault_apps_script_key_v1';
 const CUSTOM_SUBDOMAINS_KEY = 'hh_vault_custom_hosts_v1';
 
 const DEFAULT_SUBDOMAINS: ReadonlyArray<{ mode: SubdomainMode; host: string }> = [
@@ -86,15 +88,28 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
   const [driveUserEmail, setDriveUserEmail] = useState<string | null>(null);
   const [browseTicket, setBrowseTicket] = useState<string | null>(null);
   const [appsScriptUrl, setAppsScriptUrl] = useState<string>(() => {
+    if (typeof window === 'undefined') return DEFAULT_APPS_SCRIPT_URL;
+    try {
+      return window.localStorage.getItem(APPS_SCRIPT_STORAGE_KEY) || DEFAULT_APPS_SCRIPT_URL;
+    } catch {
+      return DEFAULT_APPS_SCRIPT_URL;
+    }
+  });
+  const [appsScriptKey, setAppsScriptKey] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
     try {
-      return window.localStorage.getItem(APPS_SCRIPT_STORAGE_KEY) || '';
+      return window.sessionStorage.getItem(APPS_SCRIPT_KEY_SESSION_KEY) || '';
     } catch {
       return '';
     }
   });
   const [appsScriptDraft, setAppsScriptDraft] = useState<string>(appsScriptUrl);
+  const [appsScriptKeyDraft, setAppsScriptKeyDraft] = useState<string>(appsScriptKey);
+  const [dataSource, setDataSource] = useState<'apps_script' | 'oauth'>(() =>
+    getDriveAccessToken() ? 'oauth' : 'apps_script'
+  );
   const [showEndpointInput, setShowEndpointInput] = useState(false);
+  const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
 
   // ── 3. Unified View Mode ('drive' OR specific *.handsandhead.com host) ──
   const [activeView, setActiveView] = useState<'drive' | string>(() => {
@@ -215,14 +230,15 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
       .catch(() => setSharedDrives([]));
   }, [vaultUnlocked, driveConnected]);
 
-  // Real file loader (Google Drive API v3 OR configured Apps Script endpoint — ZERO mock items)
+  // Real file loader (Google Apps Script endpoint OR Google Drive API v3 — ZERO mock items)
   const loadFolder = useCallback(
     async (opts?: { pageToken?: string | null; append?: boolean; bypassCache?: boolean }) => {
       if (!vaultUnlocked) return;
       const hasOAuth = driveConnected && Boolean(getDriveAccessToken());
       const hasScript = isValidAdapterHttpsUrl(appsScriptUrl);
+      const useOAuth = dataSource === 'oauth' && hasOAuth;
 
-      if (!hasOAuth && !hasScript) {
+      if (!useOAuth && !hasScript) {
         setItems([]);
         setNextPageToken(null);
         setDriveError(null);
@@ -231,8 +247,9 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
 
       setLoadingFiles(true);
       setDriveError(null);
+      if (!opts?.append) setBrokenThumbs({});
       try {
-        if (hasOAuth) {
+        if (useOAuth) {
           const listing = await fetchDriveFiles({
             folderId: currentFolder.id,
             pageToken: opts?.pageToken || null,
@@ -246,6 +263,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
           const listing = await fetchAppsScriptDriveFiles({
             endpointUrl: appsScriptUrl,
             folderId: currentFolder.id,
+            key: appsScriptKey || undefined,
             pageToken: opts?.pageToken || null,
             q: searchQuery.trim() || undefined,
           });
@@ -265,7 +283,16 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
         setLoadingFiles(false);
       }
     },
-    [vaultUnlocked, driveConnected, appsScriptUrl, currentFolder.id, searchQuery, mimeFilter]
+    [
+      vaultUnlocked,
+      driveConnected,
+      dataSource,
+      appsScriptUrl,
+      appsScriptKey,
+      currentFolder.id,
+      searchQuery,
+      mimeFilter,
+    ]
   );
 
   useEffect(() => {
@@ -351,6 +378,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
       const res = await signInGoogleDrive();
       setDriveUserEmail(res.user.email || null);
       setDriveConnected(true);
+      setDataSource('oauth');
       const ticketRes = await createBrowseSessionTicket().catch(() => null);
       if (ticketRes) setBrowseTicket(ticketRes.ticket);
     } catch (err: unknown) {
@@ -360,23 +388,21 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
 
   const handleSaveAppsScript = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = appsScriptDraft.trim();
-    if (!cleaned) {
-      setAppsScriptUrl('');
-      try {
-        window.localStorage.removeItem(APPS_SCRIPT_STORAGE_KEY);
-      } catch {}
-      setShowEndpointInput(false);
-      return;
-    }
+    const cleaned = appsScriptDraft.trim() || DEFAULT_APPS_SCRIPT_URL;
+    const cleanedKey = appsScriptKeyDraft.trim();
     if (!isValidAdapterHttpsUrl(cleaned)) {
       setDriveError('Apps Script URL must be a valid public https:// URL.');
       return;
     }
     setDriveError(null);
     setAppsScriptUrl(cleaned);
+    setAppsScriptDraft(cleaned);
+    setAppsScriptKey(cleanedKey);
+    setDataSource('apps_script');
     try {
       window.localStorage.setItem(APPS_SCRIPT_STORAGE_KEY, cleaned);
+      if (cleanedKey) window.sessionStorage.setItem(APPS_SCRIPT_KEY_SESSION_KEY, cleanedKey);
+      else window.sessionStorage.removeItem(APPS_SCRIPT_KEY_SESSION_KEY);
     } catch {}
     setShowEndpointInput(false);
   };
@@ -418,7 +444,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
 
   // Resolve real thumbnail/stream URLs for a DriveVaultItem
   const getItemThumbUrl = (item: VaultDriveItem): string | null => {
-    if (browseTicket && driveConnected) {
+    if (dataSource === 'oauth' && browseTicket && driveConnected) {
       return `/api/media-vault/drive/thumbnail/${encodeURIComponent(item.id)}?ticket=${encodeURIComponent(browseTicket)}`;
     }
     if (item.thumbnailLink) return item.thumbnailLink;
@@ -426,7 +452,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
   };
 
   const getItemStreamUrl = (item: VaultDriveItem): string => {
-    if (browseTicket && driveConnected) {
+    if (dataSource === 'oauth' && browseTicket && driveConnected) {
       return `/api/media-vault/stream/${encodeURIComponent(item.id)}?ticket=${encodeURIComponent(browseTicket)}`;
     }
     if (item.directStreamUrl) return item.directStreamUrl;
@@ -711,15 +737,29 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
                       : ''}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedItem(null)}
-                  title="Close player"
-                  aria-label="Close player"
-                  className="h-8 w-8 border border-white/[0.12] bg-[#111115] text-zinc-300 hover:text-white cursor-pointer inline-flex items-center justify-center shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {selectedItem.webViewLink && (
+                    <a
+                      href={selectedItem.webViewLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Open in Drive"
+                      className="h-8 px-2.5 border border-white/[0.12] bg-[#111115] text-xs font-mono text-zinc-300 hover:text-white inline-flex items-center gap-1"
+                    >
+                      <span>Drive</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedItem(null)}
+                    title="Close player"
+                    aria-label="Close player"
+                    className="h-8 w-8 border border-white/[0.12] bg-[#111115] text-zinc-300 hover:text-white cursor-pointer inline-flex items-center justify-center shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               <div className="relative aspect-video max-h-[65vh] w-full bg-black flex items-center justify-center overflow-hidden">
@@ -736,7 +776,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
                     key={selectedItem.id}
                     src={getItemStreamUrl(selectedItem)}
                     poster={getItemThumbUrl(selectedItem) || undefined}
-                    preload="auto"
+                    preload="metadata"
                     controls
                     playsInline
                     onClick={togglePlay}
@@ -936,7 +976,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
             </div>
           </div>
 
-          {/* Inline Apps Script Endpoint Configuration */}
+          {/* Inline Apps Script Endpoint & Optional ?key= Configuration */}
           {showEndpointInput && (
             <form
               onSubmit={handleSaveAppsScript}
@@ -946,14 +986,22 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
                 type="url"
                 value={appsScriptDraft}
                 onChange={(e) => setAppsScriptDraft(e.target.value)}
-                placeholder="https://script.google.com/macros/s/.../exec"
+                placeholder={DEFAULT_APPS_SCRIPT_URL}
                 className="h-9 flex-1 min-w-[240px] px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-white focus:outline-none focus:border-rose-500"
+              />
+              <input
+                type="password"
+                value={appsScriptKeyDraft}
+                onChange={(e) => setAppsScriptKeyDraft(e.target.value)}
+                placeholder="Optional key param"
+                autoComplete="off"
+                className="h-9 w-44 px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-white focus:outline-none focus:border-rose-500"
               />
               <button
                 type="submit"
                 className="h-9 px-4 bg-zinc-100 text-zinc-950 text-xs font-semibold cursor-pointer"
               >
-                Save Endpoint
+                Apply
               </button>
             </form>
           )}
@@ -1054,20 +1102,15 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
                           }`}
                         >
                           <div className="relative aspect-video w-full bg-black flex items-center justify-center overflow-hidden">
-                            {thumb ? (
+                            {thumb && !brokenThumbs[file.id] ? (
                               <img
                                 src={thumb}
                                 alt={file.name}
                                 referrerPolicy="no-referrer"
                                 loading="lazy"
-                                className="w-full h-full object-contain bg-black"
-                              />
-                            ) : file.isVideo && getItemStreamUrl(file) ? (
-                              <video
-                                src={getItemStreamUrl(file)}
-                                preload="metadata"
-                                muted
-                                playsInline
+                                onError={() =>
+                                  setBrokenThumbs((prev) => ({ ...prev, [file.id]: true }))
+                                }
                                 className="w-full h-full object-contain bg-black"
                               />
                             ) : file.isImage ? (

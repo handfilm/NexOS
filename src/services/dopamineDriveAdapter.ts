@@ -388,12 +388,115 @@ export function isValidHandsAndHeadHost(host: string): boolean {
   return /^(?:[a-z0-9-]{1,63}\.)+handsandhead\.com$/.test(clean) || clean === 'handsandhead.com';
 }
 
+export const DEFAULT_APPS_SCRIPT_URL =
+  'https://script.google.com/macros/s/AKfycbz1R35siUfAXz4MJoNOU0jwUoR46PJg5ueY_gRo90rQ91sMFGwI9OXQB8sv_HlZ3tDH/exec';
+
+function mapRawAppsScriptEntry(
+  raw: Record<string, unknown>,
+  idx: number,
+  forceFolder = false
+): DriveVaultItem & { directStreamUrl?: string } {
+  const id = String(raw.fileId || raw.id || `gas_${idx}`);
+  const name = String(raw.fileName || raw.name || raw.title || `Item_${idx + 1}`);
+  const mimeType = forceFolder
+    ? 'application/vnd.google-apps.folder'
+    : String(raw.mimeType || raw.mime || 'application/octet-stream');
+  const isFolder =
+    forceFolder ||
+    Boolean(raw.isFolder) ||
+    raw.type === 'folder' ||
+    mimeType === 'application/vnd.google-apps.folder';
+  const isVideo = !isFolder && (Boolean(raw.isVideo) || mimeType.startsWith('video/'));
+  const isImage = !isFolder && (Boolean(raw.isImage) || mimeType.startsWith('image/'));
+  const isAudio = !isFolder && (Boolean(raw.isAudio) || mimeType.startsWith('audio/'));
+
+  const explicitThumb =
+    typeof raw.thumbnailLink === 'string' && raw.thumbnailLink
+      ? raw.thumbnailLink
+      : typeof raw.thumbnailUrl === 'string' && raw.thumbnailUrl
+        ? raw.thumbnailUrl
+        : typeof raw.thumbnail === 'string' && raw.thumbnail
+          ? raw.thumbnail
+          : undefined;
+
+  const fallbackDriveThumb =
+    !isFolder && (isVideo || isImage) && id && !id.startsWith('gas_')
+      ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1200`
+      : undefined;
+
+  const explicitStream =
+    typeof raw.streamUrl === 'string' && raw.streamUrl
+      ? raw.streamUrl
+      : typeof raw.directUrl === 'string' && raw.directUrl
+        ? raw.directUrl
+        : typeof raw.downloadUrl === 'string' && raw.downloadUrl
+          ? raw.downloadUrl
+          : typeof raw.webContentLink === 'string' && raw.webContentLink
+            ? raw.webContentLink
+            : typeof raw.contentUrl === 'string' && raw.contentUrl
+              ? raw.contentUrl
+              : undefined;
+
+  const webViewLink =
+    typeof raw.webViewLink === 'string' && raw.webViewLink
+      ? raw.webViewLink
+      : typeof raw.fallbackDriveUrl === 'string' && raw.fallbackDriveUrl
+        ? raw.fallbackDriveUrl
+        : typeof raw.url === 'string' && raw.url
+          ? raw.url
+          : !isFolder && id && !id.startsWith('gas_')
+            ? `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`
+            : undefined;
+
+  const durationMillis =
+    raw.durationMillis !== undefined
+      ? Number(raw.durationMillis)
+      : raw.durationSec !== undefined
+        ? Number(raw.durationSec) * 1000
+        : undefined;
+
+  return {
+    id,
+    name,
+    mimeType,
+    size: Number(raw.sizeBytes ?? raw.size ?? raw.bytes ?? 0),
+    modifiedTime: String(raw.modifiedTime || raw.modifiedAt || raw.updatedAt || ''),
+    parents: Array.isArray(raw.parents) ? raw.parents.map(String) : [],
+    thumbnailLink: explicitThumb || fallbackDriveThumb,
+    webViewLink,
+    directStreamUrl:
+      explicitStream ||
+      (isImage && !id.startsWith('gas_')
+        ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1600`
+        : isVideo && !id.startsWith('gas_')
+          ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`
+          : undefined),
+    videoMediaMetadata:
+      durationMillis || raw.width || raw.height
+        ? {
+            durationMillis: durationMillis ? String(Math.round(durationMillis)) : undefined,
+            width: raw.width ? Number(raw.width) : undefined,
+            height: raw.height ? Number(raw.height) : undefined,
+          }
+        : undefined,
+    isFolder,
+    isVideo,
+    isImage,
+    isAudio,
+  };
+}
+
 export async function fetchAppsScriptDriveFiles(opts: {
   endpointUrl: string;
   folderId?: string;
+  key?: string;
   pageToken?: string | null;
   q?: string;
-}): Promise<{ folderId: string; nextPageToken: string | null; files: Array<DriveVaultItem & { directStreamUrl?: string }> }> {
+}): Promise<{
+  folderId: string;
+  nextPageToken: string | null;
+  files: Array<DriveVaultItem & { directStreamUrl?: string }>;
+}> {
   const endpoint = String(opts.endpointUrl || '').trim();
   if (!isValidAdapterHttpsUrl(endpoint)) {
     throw new Error('Apps Script URL must be a valid public https:// URL.');
@@ -402,70 +505,86 @@ export async function fetchAppsScriptDriveFiles(opts: {
   if (opts.folderId && opts.folderId !== 'root') {
     u.searchParams.set('folderId', opts.folderId);
   }
+  if (opts.key && opts.key.trim()) {
+    u.searchParams.set('key', opts.key.trim());
+  }
   if (opts.pageToken) {
     u.searchParams.set('pageToken', opts.pageToken);
   }
   if (opts.q) {
     u.searchParams.set('q', opts.q);
   }
-  u.searchParams.set('driveAccount', PRIMARY_DRIVE_ACCOUNT);
 
   const res = await fetch(u.toString(), { method: 'GET' });
   if (!res.ok) {
     throw new Error(`Apps Script endpoint returned HTTP ${res.status}`);
   }
-  const payload = await res.json();
+
+  const rawText = await res.text();
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    return { folderId: opts.folderId || 'root', nextPageToken: null, files: [] };
+  }
+  if (trimmed.startsWith('<')) {
+    throw new Error(
+      'Apps Script returned a Google login/HTML page instead of JSON. Verify the optional ?key= parameter or set Web App access to "Anyone".'
+    );
+  }
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(trimmed);
+  } catch {
+    throw new Error('Apps Script response is not valid JSON.');
+  }
+
+  const obj = payload && typeof payload === 'object' && !Array.isArray(payload)
+    ? (payload as Record<string, unknown>)
+    : null;
+
+  if (obj && obj.ok === false && typeof obj.error === 'string') {
+    throw new Error(obj.error);
+  }
+
+  const rawFolders: unknown[] = obj && Array.isArray(obj.folders) ? obj.folders : [];
   const rawFiles: unknown[] = Array.isArray(payload)
     ? payload
-    : Array.isArray(payload?.files)
-      ? payload.files
-      : Array.isArray(payload?.items)
-        ? payload.items
-        : [];
+    : obj && Array.isArray(obj.files)
+      ? obj.files
+      : obj && Array.isArray(obj.items)
+        ? obj.items
+        : obj && Array.isArray(obj.data)
+          ? obj.data
+          : [];
 
-  const files: Array<DriveVaultItem & { directStreamUrl?: string }> = rawFiles
+  const mappedFolders = rawFolders
     .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
-    .map((raw, idx) => {
-      const id = String(raw.fileId || raw.id || `gas_${idx}`);
-      const name = String(raw.fileName || raw.name || `Item_${idx + 1}`);
-      const mimeType = String(raw.mimeType || 'application/octet-stream');
-      const isFolder =
-        Boolean(raw.isFolder) || mimeType === 'application/vnd.google-apps.folder';
-      const isVideo = Boolean(raw.isVideo) || mimeType.startsWith('video/');
-      const isImage = Boolean(raw.isImage) || mimeType.startsWith('image/');
-      const isAudio = Boolean(raw.isAudio) || mimeType.startsWith('audio/');
-      return {
-        id,
-        name,
-        mimeType,
-        size: Number(raw.sizeBytes ?? raw.size ?? 0),
-        modifiedTime: String(raw.modifiedTime || raw.modifiedAt || ''),
-        parents: Array.isArray(raw.parents) ? raw.parents.map(String) : [],
-        thumbnailLink:
-          typeof raw.thumbnailLink === 'string'
-            ? raw.thumbnailLink
-            : typeof raw.thumbnailUrl === 'string'
-              ? raw.thumbnailUrl
-              : undefined,
-        webViewLink:
-          typeof raw.webViewLink === 'string'
-            ? raw.webViewLink
-            : typeof raw.fallbackDriveUrl === 'string'
-              ? raw.fallbackDriveUrl
-              : undefined,
-        directStreamUrl: typeof raw.streamUrl === 'string' ? raw.streamUrl : undefined,
-        isFolder,
-        isVideo,
-        isImage,
-        isAudio,
-      };
-    });
+    .map((raw, idx) => mapRawAppsScriptEntry(raw, idx, true));
+
+  const mappedFiles = rawFiles
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .map((raw, idx) => mapRawAppsScriptEntry(raw, idx + mappedFolders.length, false));
+
+  const combined = [...mappedFolders];
+  const seen = new Set(mappedFolders.map((f) => f.id));
+  for (const f of mappedFiles) {
+    if (!seen.has(f.id)) {
+      seen.add(f.id);
+      combined.push(f);
+    }
+  }
+
+  const query = (opts.q || '').trim().toLowerCase();
+  const searched = query
+    ? combined.filter((item) => item.name.toLowerCase().includes(query))
+    : combined;
 
   return {
     folderId: opts.folderId || 'root',
-    nextPageToken: typeof payload?.nextPageToken === 'string' ? payload.nextPageToken : null,
-    files,
+    nextPageToken: obj && typeof obj.nextPageToken === 'string' ? obj.nextPageToken : null,
+    files: searched,
   };
 }
+
 
 
