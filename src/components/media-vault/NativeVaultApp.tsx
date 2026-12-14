@@ -39,6 +39,7 @@ import {
   fetchSharedDrives,
 } from '../../services/mediaVaultApi';
 import {
+  AppsScriptDiagnosticError,
   DEFAULT_APPS_SCRIPT_URL,
   fetchAppsScriptDriveFiles,
   isValidAdapterHttpsUrl,
@@ -51,15 +52,16 @@ type VaultDriveItem = DriveVaultItem & { directStreamUrl?: string };
 
 const APPS_SCRIPT_STORAGE_KEY = 'hh_vault_apps_script_url_v1';
 const APPS_SCRIPT_KEY_SESSION_KEY = 'hh_vault_apps_script_key_v1';
+const APPS_SCRIPT_ROOT_FOLDER_KEY = 'hh_vault_apps_script_root_v1';
 const CUSTOM_SUBDOMAINS_KEY = 'hh_vault_custom_hosts_v1';
 
-const DEFAULT_SUBDOMAINS: ReadonlyArray<{ mode: SubdomainMode; host: string }> = [
-  { mode: 'r2', host: 'xvideos-r2.handsandhead.com' },
-  { mode: 'xvideos', host: 'xvideos.handsandhead.com' },
-  { mode: 'vault', host: 'vault.xvideos.handsandhead.com' },
-  { mode: 'stream', host: 'stream.xvideos.handsandhead.com' },
-  { mode: 'bridge', host: 'bridge.xvideos.handsandhead.com' },
-  { mode: 'admin', host: 'admin.handsandhead.com' },
+const DEFAULT_SUBDOMAINS: ReadonlyArray<{ mode: SubdomainMode; host: string; shortLabel: string }> = [
+  { mode: 'r2', host: 'xvideos-r2.handsandhead.com', shortLabel: 'xvideos-r2' },
+  { mode: 'xvideos', host: 'xvideos.handsandhead.com', shortLabel: 'xvideos' },
+  { mode: 'vault', host: 'vault.xvideos.handsandhead.com', shortLabel: 'vault' },
+  { mode: 'stream', host: 'stream.xvideos.handsandhead.com', shortLabel: 'stream' },
+  { mode: 'bridge', host: 'bridge.xvideos.handsandhead.com', shortLabel: 'bridge' },
+  { mode: 'admin', host: 'admin.handsandhead.com', shortLabel: 'admin' },
 ];
 
 const SPEED_OPTIONS = [1, 1.25, 1.5, 2] as const;
@@ -103,12 +105,22 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
       return '';
     }
   });
+  const [appsScriptRootId, setAppsScriptRootId] = useState<string>(() => {
+    if (typeof window === 'undefined') return 'root';
+    try {
+      return window.localStorage.getItem(APPS_SCRIPT_ROOT_FOLDER_KEY) || 'root';
+    } catch {
+      return 'root';
+    }
+  });
   const [appsScriptDraft, setAppsScriptDraft] = useState<string>(appsScriptUrl);
   const [appsScriptKeyDraft, setAppsScriptKeyDraft] = useState<string>(appsScriptKey);
+  const [appsScriptRootDraft, setAppsScriptRootDraft] = useState<string>(appsScriptRootId);
   const [dataSource, setDataSource] = useState<'apps_script' | 'oauth'>(() =>
     getDriveAccessToken() ? 'oauth' : 'apps_script'
   );
   const [showEndpointInput, setShowEndpointInput] = useState(false);
+  const [appsScriptAuthRequired, setAppsScriptAuthRequired] = useState(false);
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
 
   // ── 3. Unified View Mode ('drive' OR specific *.handsandhead.com host) ──
@@ -156,8 +168,11 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
 
   // ── 4. Real Google Drive Folder & File Browser State ──
   const [sharedDrives, setSharedDrives] = useState<SharedDriveEntry[]>([]);
-  const [folderTrail, setFolderTrail] = useState<Array<{ id: string; name: string }>>([
-    { id: 'root', name: 'My Drive' },
+  const [folderTrail, setFolderTrail] = useState<Array<{ id: string; name: string }>>(() => [
+    {
+      id: appsScriptRootId || 'root',
+      name: !appsScriptRootId || appsScriptRootId === 'root' ? 'My Drive' : 'Root Folder',
+    },
   ]);
   const [items, setItems] = useState<VaultDriveItem[]>([]);
   const [nextPageToken, setNextPageToken] = useState<string | null>(null);
@@ -247,6 +262,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
 
       setLoadingFiles(true);
       setDriveError(null);
+      setAppsScriptAuthRequired(false);
       if (!opts?.append) setBrokenThumbs({});
       try {
         if (useOAuth) {
@@ -277,6 +293,9 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
           setNextPageToken(listing.nextPageToken);
         }
       } catch (err: unknown) {
+        if (err instanceof AppsScriptDiagnosticError && err.authRequired) {
+          setAppsScriptAuthRequired(true);
+        }
         setDriveError(err instanceof Error ? err.message : 'Unable to load Drive files.');
         if (!opts?.append) setItems([]);
       } finally {
@@ -390,21 +409,50 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
     e.preventDefault();
     const cleaned = appsScriptDraft.trim() || DEFAULT_APPS_SCRIPT_URL;
     const cleanedKey = appsScriptKeyDraft.trim();
+    const cleanedRoot = appsScriptRootDraft.trim() || 'root';
     if (!isValidAdapterHttpsUrl(cleaned)) {
       setDriveError('Apps Script URL must be a valid public https:// URL.');
       return;
     }
     setDriveError(null);
+    setAppsScriptAuthRequired(false);
     setAppsScriptUrl(cleaned);
     setAppsScriptDraft(cleaned);
     setAppsScriptKey(cleanedKey);
+    setAppsScriptRootId(cleanedRoot);
+    setAppsScriptRootDraft(cleanedRoot);
+    setFolderTrail([
+      {
+        id: cleanedRoot,
+        name: cleanedRoot === 'root' ? 'My Drive' : 'Root Folder',
+      },
+    ]);
     setDataSource('apps_script');
     try {
       window.localStorage.setItem(APPS_SCRIPT_STORAGE_KEY, cleaned);
+      window.localStorage.setItem(APPS_SCRIPT_ROOT_FOLDER_KEY, cleanedRoot);
       if (cleanedKey) window.sessionStorage.setItem(APPS_SCRIPT_KEY_SESSION_KEY, cleanedKey);
       else window.sessionStorage.removeItem(APPS_SCRIPT_KEY_SESSION_KEY);
     } catch {}
     setShowEndpointInput(false);
+  };
+
+  const handleResetAppsScriptDefault = () => {
+    setAppsScriptDraft(DEFAULT_APPS_SCRIPT_URL);
+    setAppsScriptKeyDraft('');
+    setAppsScriptRootDraft('root');
+    setAppsScriptUrl(DEFAULT_APPS_SCRIPT_URL);
+    setAppsScriptKey('');
+    setAppsScriptRootId('root');
+    setFolderTrail([{ id: 'root', name: 'My Drive' }]);
+    setDataSource('apps_script');
+    setDriveError(null);
+    setAppsScriptAuthRequired(false);
+    try {
+      window.localStorage.setItem(APPS_SCRIPT_STORAGE_KEY, DEFAULT_APPS_SCRIPT_URL);
+      window.localStorage.removeItem(APPS_SCRIPT_ROOT_FOLDER_KEY);
+      window.sessionStorage.removeItem(APPS_SCRIPT_KEY_SESSION_KEY);
+    } catch {}
   };
 
   const handleAddCustomSubdomain = (e: React.FormEvent) => {
@@ -545,17 +593,17 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
           : 'min-h-screen bg-[#09090B] text-zinc-100 flex flex-col'
       }
     >
-      {/* 3-Zone Native Top Bar */}
-      <header className="h-14 px-4 sm:px-6 border-b border-white/[0.1] bg-[#0B0B0F] flex items-center justify-between gap-6 shrink-0">
+      {/* Row 1: 3-Zone Top Bar (Account — Drive + Subdomain Dropdown — Pinned Lock) */}
+      <header className="h-12 px-4 sm:px-6 border-b border-white/[0.08] bg-[#0B0B0F] flex items-center justify-between gap-4 shrink-0">
         <span className="text-xs font-mono font-semibold text-white whitespace-nowrap shrink-0">
           {driveUserEmail || PRIMARY_DRIVE_ACCOUNT}
         </span>
 
-        <nav className="flex items-center gap-1 overflow-x-auto scrollbar-none py-1 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
             onClick={() => setActiveView('drive')}
-            className={`px-3 py-1.5 text-xs font-mono cursor-pointer whitespace-nowrap shrink-0 border transition-colors ${
+            className={`h-8 px-3 text-xs font-mono cursor-pointer whitespace-nowrap shrink-0 border transition-colors ${
               activeView === 'drive'
                 ? 'bg-zinc-100 border-zinc-100 text-zinc-950 font-semibold'
                 : 'bg-[#111115] border-white/[0.1] text-zinc-300 hover:text-white'
@@ -563,41 +611,71 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
           >
             Drive
           </button>
-          {allSubdomainHosts.map((host) => (
-            <button
-              key={host}
-              type="button"
-              onClick={() => setActiveView(host)}
-              className={`px-2.5 py-1.5 text-xs font-mono cursor-pointer whitespace-nowrap shrink-0 border transition-colors ${
-                activeView === host
-                  ? 'bg-rose-600 border-rose-600 text-white font-semibold'
-                  : 'bg-[#111115] border-white/[0.1] text-zinc-400 hover:text-white'
-              }`}
-            >
-              {host}
-            </button>
-          ))}
+
+          <select
+            aria-label="Select *.handsandhead.com subdomain"
+            value={activeView === 'drive' ? '' : activeView}
+            onChange={(e) => {
+              const val = e.target.value;
+              setActiveView(val || 'drive');
+            }}
+            className="h-8 max-w-[220px] px-2.5 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-200 focus:outline-none focus:border-rose-500 cursor-pointer"
+          >
+            <option value="">Subdomains…</option>
+            {allSubdomainHosts.map((host) => (
+              <option key={host} value={host}>
+                {host}
+              </option>
+            ))}
+          </select>
+
           <button
             type="button"
             onClick={() => setShowAddHost((v) => !v)}
             title="Add *.handsandhead.com subdomain"
             aria-label="Add *.handsandhead.com subdomain"
-            className="h-7 w-7 border border-white/[0.12] bg-[#111115] text-zinc-400 hover:text-white cursor-pointer inline-flex items-center justify-center shrink-0"
+            className="h-8 w-8 border border-white/[0.12] bg-[#111115] text-zinc-400 hover:text-white cursor-pointer inline-flex items-center justify-center shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
           </button>
-        </nav>
+        </div>
 
         <button
           type="button"
           onClick={handleLock}
           title="Lock Vault"
-          className="px-3.5 py-1.5 bg-[#111115] border border-white/[0.14] hover:border-rose-500 text-xs font-mono text-zinc-200 cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+          className="h-8 px-3.5 bg-[#111115] border border-white/[0.14] hover:border-rose-500 text-xs font-mono text-zinc-200 cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
         >
           <Lock className="w-3.5 h-3.5 text-rose-400" />
           <span>Lock</span>
         </button>
       </header>
+
+      {/* Row 2: Non-Clipping Compact Subdomain Quick-Switch Strip */}
+      <nav
+        aria-label="Subdomain quick switcher"
+        className="px-4 sm:px-6 py-1.5 border-b border-white/[0.08] bg-[#0D0D12] flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0"
+      >
+        {allSubdomainHosts.map((host) => {
+          const preset = DEFAULT_SUBDOMAINS.find((s) => s.host === host);
+          const shortLabel = preset ? preset.shortLabel : host.replace(/\.handsandhead\.com$/i, '');
+          return (
+            <button
+              key={host}
+              type="button"
+              title={host}
+              onClick={() => setActiveView(host)}
+              className={`px-2.5 py-1 text-[11px] font-mono cursor-pointer whitespace-nowrap shrink-0 border transition-colors ${
+                activeView === host
+                  ? 'bg-rose-600 border-rose-600 text-white font-semibold'
+                  : 'bg-[#111115] border-white/[0.09] text-zinc-400 hover:text-white'
+              }`}
+            >
+              {shortLabel}
+            </button>
+          );
+        })}
+      </nav>
 
       {/* Inline Custom *.handsandhead.com Subdomain Input */}
       {showAddHost && (
@@ -976,7 +1054,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
             </div>
           </div>
 
-          {/* Inline Apps Script Endpoint & Optional ?key= Configuration */}
+          {/* Inline Apps Script Endpoint, Root folderId & Optional ?key= Configuration */}
           {showEndpointInput && (
             <form
               onSubmit={handleSaveAppsScript}
@@ -987,28 +1065,78 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
                 value={appsScriptDraft}
                 onChange={(e) => setAppsScriptDraft(e.target.value)}
                 placeholder={DEFAULT_APPS_SCRIPT_URL}
+                aria-label="Apps Script Web App URL"
                 className="h-9 flex-1 min-w-[240px] px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-white focus:outline-none focus:border-rose-500"
+              />
+              <input
+                type="text"
+                value={appsScriptRootDraft}
+                onChange={(e) => setAppsScriptRootDraft(e.target.value)}
+                placeholder="Root folderId (or root)"
+                aria-label="Root folderId"
+                className="h-9 w-44 px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-white focus:outline-none focus:border-rose-500"
               />
               <input
                 type="password"
                 value={appsScriptKeyDraft}
                 onChange={(e) => setAppsScriptKeyDraft(e.target.value)}
                 placeholder="Optional key param"
+                aria-label="Optional key parameter"
                 autoComplete="off"
-                className="h-9 w-44 px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-white focus:outline-none focus:border-rose-500"
+                className="h-9 w-40 px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-white focus:outline-none focus:border-rose-500"
               />
               <button
                 type="submit"
-                className="h-9 px-4 bg-zinc-100 text-zinc-950 text-xs font-semibold cursor-pointer"
+                className="h-9 px-4 bg-zinc-100 text-zinc-950 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
               >
                 Apply
+              </button>
+              <button
+                type="button"
+                onClick={handleResetAppsScriptDefault}
+                className="h-9 px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-zinc-300 hover:text-white cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Reset
               </button>
             </form>
           )}
 
           {driveError && (
-            <div className="p-3 border border-rose-500/50 bg-rose-950/30 text-xs font-mono text-rose-200">
-              {driveError}
+            <div className="p-3 border border-rose-500/50 bg-rose-950/30 text-xs font-mono text-rose-200 flex flex-wrap items-center justify-between gap-3">
+              <span>{driveError}</span>
+              <div className="flex items-center gap-2 shrink-0">
+                {appsScriptAuthRequired && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowEndpointInput(true)}
+                      className="h-7 px-2.5 bg-[#09090B] border border-white/[0.16] text-[11px] font-mono text-white hover:border-rose-400 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Set Key / Folder
+                    </button>
+                    <a
+                      href={appsScriptUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-7 px-2.5 bg-rose-600 hover:bg-rose-500 text-[11px] font-mono text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                    >
+                      <span>Open Script</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDriveError(null);
+                    setAppsScriptAuthRequired(false);
+                  }}
+                  aria-label="Dismiss error"
+                  className="text-rose-300 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           )}
 
@@ -1047,8 +1175,30 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
               Loading {currentFolder.name}…
             </div>
           ) : items.length === 0 ? (
-            <div className="min-h-[320px] border border-white/[0.08] bg-[#0D0D12] flex items-center justify-center text-xs font-mono text-zinc-500">
-              Folder is empty
+            <div className="min-h-[320px] border border-white/[0.08] bg-[#0D0D12] flex flex-col items-center justify-center gap-3 p-6 text-center">
+              <div className="text-xs font-mono text-zinc-400">
+                {driveError
+                  ? 'Unable to load items from this endpoint.'
+                  : 'Folder is empty'}
+              </div>
+              {driveError && (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => loadFolder({ bypassCache: true })}
+                    className="h-8 px-3 bg-[#111115] border border-white/[0.14] text-xs font-mono text-zinc-200 hover:text-white cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowEndpointInput(true)}
+                    className="h-8 px-3 bg-zinc-100 text-zinc-950 text-xs font-semibold cursor-pointer"
+                  >
+                    Configure Endpoint
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="space-y-4">

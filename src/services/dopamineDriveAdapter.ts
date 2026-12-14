@@ -486,21 +486,75 @@ function mapRawAppsScriptEntry(
   };
 }
 
+export interface AppsScriptFetchResult {
+  folderId: string;
+  nextPageToken: string | null;
+  files: Array<DriveVaultItem & { directStreamUrl?: string }>;
+  diagnostics?: {
+    httpStatus?: number;
+    finalHost?: string;
+    rawKeys?: string[];
+    itemCount?: number;
+  };
+}
+
+export class AppsScriptDiagnosticError extends Error {
+  authRequired: boolean;
+  diagnostics?: AppsScriptFetchResult['diagnostics'];
+  constructor(
+    message: string,
+    opts?: { authRequired?: boolean; diagnostics?: AppsScriptFetchResult['diagnostics'] }
+  ) {
+    super(message);
+    this.name = 'AppsScriptDiagnosticError';
+    this.authRequired = Boolean(opts?.authRequired);
+    this.diagnostics = opts?.diagnostics;
+  }
+}
+
 export async function fetchAppsScriptDriveFiles(opts: {
   endpointUrl: string;
   folderId?: string;
   key?: string;
   pageToken?: string | null;
   q?: string;
-}): Promise<{
-  folderId: string;
-  nextPageToken: string | null;
-  files: Array<DriveVaultItem & { directStreamUrl?: string }>;
-}> {
+}): Promise<AppsScriptFetchResult> {
   const endpoint = String(opts.endpointUrl || '').trim();
   if (!isValidAdapterHttpsUrl(endpoint)) {
-    throw new Error('Apps Script URL must be a valid public https:// URL.');
+    throw new AppsScriptDiagnosticError('Apps Script URL must be a valid public https:// URL.');
   }
+
+  // Prefer server proxy fetch when Vault session is active (handles 302 redirects & login diagnostics)
+  if (getVaultBearerToken()) {
+    const { vaultFetch } = await import('./driveVaultAuth');
+    const proxyRes = await vaultFetch('/api/media-vault/apps-script/files', {
+      method: 'POST',
+      body: JSON.stringify({
+        endpointUrl: endpoint,
+        folderId: opts.folderId || 'root',
+        key: opts.key?.trim() || undefined,
+        pageToken: opts.pageToken || undefined,
+        q: opts.q?.trim() || undefined,
+      }),
+    });
+    const data = await proxyRes.json().catch(() => null);
+    if (!proxyRes.ok || !data?.ok) {
+      throw new AppsScriptDiagnosticError(
+        data?.error || `Apps Script proxy returned HTTP ${proxyRes.status}.`,
+        {
+          authRequired: Boolean(data?.authRequired),
+          diagnostics: data?.diagnostics,
+        }
+      );
+    }
+    return {
+      folderId: String(data.folderId || opts.folderId || 'root'),
+      nextPageToken: typeof data.nextPageToken === 'string' ? data.nextPageToken : null,
+      files: Array.isArray(data.files) ? data.files : [],
+      diagnostics: data.diagnostics,
+    };
+  }
+
   const u = new URL(endpoint);
   if (opts.folderId && opts.folderId !== 'root') {
     u.searchParams.set('folderId', opts.folderId);
@@ -517,7 +571,7 @@ export async function fetchAppsScriptDriveFiles(opts: {
 
   const res = await fetch(u.toString(), { method: 'GET' });
   if (!res.ok) {
-    throw new Error(`Apps Script endpoint returned HTTP ${res.status}`);
+    throw new AppsScriptDiagnosticError(`Apps Script endpoint returned HTTP ${res.status}`);
   }
 
   const rawText = await res.text();
@@ -526,8 +580,9 @@ export async function fetchAppsScriptDriveFiles(opts: {
     return { folderId: opts.folderId || 'root', nextPageToken: null, files: [] };
   }
   if (trimmed.startsWith('<')) {
-    throw new Error(
-      'Apps Script returned a Google login/HTML page instead of JSON. Verify the optional ?key= parameter or set Web App access to "Anyone".'
+    throw new AppsScriptDiagnosticError(
+      'Apps Script returned a Google login/HTML page instead of JSON. Enter the ?key= parameter or set Web App access to "Anyone".',
+      { authRequired: true }
     );
   }
 
@@ -535,7 +590,7 @@ export async function fetchAppsScriptDriveFiles(opts: {
   try {
     payload = JSON.parse(trimmed);
   } catch {
-    throw new Error('Apps Script response is not valid JSON.');
+    throw new AppsScriptDiagnosticError('Apps Script response is not valid JSON.');
   }
 
   const obj = payload && typeof payload === 'object' && !Array.isArray(payload)
@@ -543,7 +598,7 @@ export async function fetchAppsScriptDriveFiles(opts: {
     : null;
 
   if (obj && obj.ok === false && typeof obj.error === 'string') {
-    throw new Error(obj.error);
+    throw new AppsScriptDiagnosticError(obj.error);
   }
 
   const rawFolders: unknown[] = obj && Array.isArray(obj.folders) ? obj.folders : [];
@@ -555,7 +610,11 @@ export async function fetchAppsScriptDriveFiles(opts: {
         ? obj.items
         : obj && Array.isArray(obj.data)
           ? obj.data
-          : [];
+          : obj && Array.isArray(obj.result)
+            ? obj.result
+            : obj && Array.isArray(obj.entries)
+              ? obj.entries
+              : [];
 
   const mappedFolders = rawFolders
     .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))

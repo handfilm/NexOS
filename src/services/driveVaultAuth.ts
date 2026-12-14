@@ -52,6 +52,21 @@ export async function signInGoogleDrive(): Promise<{ user: User; accessToken: st
     }
     cachedDriveAccessToken = credential.accessToken;
     return { user: result.user, accessToken: cachedDriveAccessToken };
+  } catch (err: unknown) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (
+      code === 'auth/popup-closed-by-user' ||
+      code === 'auth/popup-blocked' ||
+      code === 'auth/cancelled-popup-request'
+    ) {
+      throw new Error(
+        'Google popup sign-in was blocked or closed inside the preview frame. Use the Apps Script Endpoint directly, or open the app in its own browser tab to sign in.'
+      );
+    }
+    throw err;
   } finally {
     isSigningInDrive = false;
   }

@@ -623,6 +623,320 @@ mediaVaultRouter.get('/drive/thumbnail/:fileId', async (req: VaultReq, res: Vaul
   }
 });
 
+// ── 2B. GOOGLE APPS SCRIPT SERVER PROXY (FOLLOWS 302 + CLEAR DIAGNOSTICS) ──
+
+const APPS_SCRIPT_ALLOWED_HOSTS = new Set([
+  'script.google.com',
+  'script.googleusercontent.com',
+]);
+
+const appsScriptProxySchema = z.object({
+  endpointUrl: z.string().min(12).max(1200),
+  folderId: z.string().max(160).optional(),
+  key: z.string().max(256).optional(),
+  pageToken: z.string().max(512).optional(),
+  q: z.string().max(120).optional(),
+});
+
+function pickArrayProp(obj: Record<string, unknown>, keys: string[]): unknown[] {
+  for (const k of keys) {
+    if (Array.isArray(obj[k])) return obj[k] as unknown[];
+  }
+  return [];
+}
+
+function normalizeAppsScriptEntry(
+  raw: Record<string, unknown>,
+  idx: number,
+  forceFolder = false
+) {
+  const id = String(raw.fileId || raw.id || `gas_${idx}`);
+  const name = String(raw.fileName || raw.name || raw.title || `Item_${idx + 1}`);
+  const mimeType = forceFolder
+    ? 'application/vnd.google-apps.folder'
+    : String(raw.mimeType || raw.mime || raw.type || 'application/octet-stream');
+  const isFolder =
+    forceFolder ||
+    Boolean(raw.isFolder) ||
+    raw.type === 'folder' ||
+    mimeType === 'application/vnd.google-apps.folder';
+  const isVideo = !isFolder && (Boolean(raw.isVideo) || mimeType.startsWith('video/'));
+  const isImage = !isFolder && (Boolean(raw.isImage) || mimeType.startsWith('image/'));
+  const isAudio = !isFolder && (Boolean(raw.isAudio) || mimeType.startsWith('audio/'));
+
+  const explicitThumb =
+    typeof raw.thumbnailLink === 'string' && raw.thumbnailLink
+      ? raw.thumbnailLink
+      : typeof raw.thumbnailUrl === 'string' && raw.thumbnailUrl
+        ? raw.thumbnailUrl
+        : typeof raw.thumbnail === 'string' && raw.thumbnail
+          ? raw.thumbnail
+          : undefined;
+
+  const fallbackDriveThumb =
+    !isFolder && (isVideo || isImage) && id && !id.startsWith('gas_')
+      ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1200`
+      : undefined;
+
+  const explicitStream =
+    typeof raw.streamUrl === 'string' && raw.streamUrl
+      ? raw.streamUrl
+      : typeof raw.directUrl === 'string' && raw.directUrl
+        ? raw.directUrl
+        : typeof raw.downloadUrl === 'string' && raw.downloadUrl
+          ? raw.downloadUrl
+          : typeof raw.webContentLink === 'string' && raw.webContentLink
+            ? raw.webContentLink
+            : typeof raw.contentUrl === 'string' && raw.contentUrl
+              ? raw.contentUrl
+              : undefined;
+
+  const webViewLink =
+    typeof raw.webViewLink === 'string' && raw.webViewLink
+      ? raw.webViewLink
+      : typeof raw.fallbackDriveUrl === 'string' && raw.fallbackDriveUrl
+        ? raw.fallbackDriveUrl
+        : typeof raw.url === 'string' && raw.url
+          ? raw.url
+          : !isFolder && id && !id.startsWith('gas_')
+            ? `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`
+            : undefined;
+
+  const durationMillis =
+    raw.durationMillis !== undefined
+      ? Number(raw.durationMillis)
+      : raw.durationSec !== undefined
+        ? Number(raw.durationSec) * 1000
+        : undefined;
+
+  return {
+    id,
+    name,
+    mimeType,
+    size: Number(raw.sizeBytes ?? raw.size ?? raw.bytes ?? 0),
+    modifiedTime: String(raw.modifiedTime || raw.modifiedAt || raw.updatedAt || ''),
+    parents: Array.isArray(raw.parents) ? raw.parents.map(String) : [],
+    thumbnailLink: explicitThumb || fallbackDriveThumb,
+    webViewLink,
+    directStreamUrl:
+      explicitStream ||
+      (isImage && !id.startsWith('gas_')
+        ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1600`
+        : isVideo && !id.startsWith('gas_')
+          ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`
+          : undefined),
+    videoMediaMetadata:
+      durationMillis || raw.width || raw.height
+        ? {
+            durationMillis: durationMillis ? String(Math.round(durationMillis)) : undefined,
+            width: raw.width ? Number(raw.width) : undefined,
+            height: raw.height ? Number(raw.height) : undefined,
+          }
+        : undefined,
+    isFolder,
+    isVideo,
+    isImage,
+    isAudio,
+  };
+}
+
+mediaVaultRouter.post(
+  '/apps-script/files',
+  requireVaultSession,
+  async (req: VaultReq, res: VaultRes) => {
+    const parsed = appsScriptProxySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ ok: false, error: 'Invalid Apps Script request parameters.' });
+    }
+
+    let targetUrl: URL;
+    try {
+      targetUrl = new URL(parsed.data.endpointUrl.trim());
+    } catch {
+      return res.status(400).json({ ok: false, error: 'Malformed Apps Script URL.' });
+    }
+
+    if (
+      targetUrl.protocol !== 'https:' ||
+      !APPS_SCRIPT_ALLOWED_HOSTS.has(targetUrl.hostname.toLowerCase()) ||
+      targetUrl.username ||
+      targetUrl.password
+    ) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Apps Script endpoint must be an https://script.google.com URL.',
+      });
+    }
+
+    const folderId = (parsed.data.folderId || '').trim();
+    if (folderId && folderId !== 'root') {
+      targetUrl.searchParams.set('folderId', folderId);
+    }
+    const keyParam = (parsed.data.key || '').trim();
+    if (keyParam) {
+      targetUrl.searchParams.set('key', keyParam);
+    }
+    if (parsed.data.pageToken?.trim()) {
+      targetUrl.searchParams.set('pageToken', parsed.data.pageToken.trim());
+    }
+    if (parsed.data.q?.trim()) {
+      targetUrl.searchParams.set('q', parsed.data.q.trim());
+    }
+
+    try {
+      const upstream = await fetch(targetUrl.toString(), {
+        method: 'GET',
+        redirect: 'follow',
+        headers: {
+          Accept: 'application/json, text/plain, */*',
+        },
+        signal: AbortSignal.timeout(15000),
+      });
+
+      const finalHost = (() => {
+        try {
+          return new URL(upstream.url).hostname.toLowerCase();
+        } catch {
+          return '';
+        }
+      })();
+      const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+      const rawText = await upstream.text();
+      const trimmed = rawText.trim();
+
+      if (finalHost === 'accounts.google.com' || trimmed.startsWith('<')) {
+        const isLoginRedirect =
+          finalHost === 'accounts.google.com' ||
+          rawText.includes('accounts.google.com') ||
+          rawText.includes('ServiceLogin');
+        return res.status(isLoginRedirect ? 403 : 502).json({
+          ok: false,
+          authRequired: isLoginRedirect,
+          error: isLoginRedirect
+            ? 'Apps Script requires Google sign-in or Web App access ("Anyone"). Enter your ?key= parameter, set deployment access to Anyone, or authorize the script in a new tab.'
+            : `Apps Script returned an HTML page (HTTP ${upstream.status}) instead of JSON.`,
+          diagnostics: {
+            httpStatus: upstream.status,
+            finalHost,
+            contentType,
+          },
+        });
+      }
+
+      if (!upstream.ok) {
+        return res.status(upstream.status).json({
+          ok: false,
+          error: `Apps Script returned HTTP ${upstream.status}.`,
+        });
+      }
+
+      if (!trimmed) {
+        return res.json({
+          ok: true,
+          folderId: folderId || 'root',
+          nextPageToken: null,
+          files: [],
+          diagnostics: { httpStatus: upstream.status, finalHost, contentType, rawKeys: [] },
+        });
+      }
+
+      let payload: unknown;
+      try {
+        payload = JSON.parse(trimmed);
+      } catch {
+        return res.status(502).json({
+          ok: false,
+          error: 'Apps Script response is not valid JSON.',
+          diagnostics: { httpStatus: upstream.status, finalHost, contentType },
+        });
+      }
+
+      const obj =
+        payload && typeof payload === 'object' && !Array.isArray(payload)
+          ? (payload as Record<string, unknown>)
+          : null;
+
+      if (obj && obj.ok === false && typeof obj.error === 'string') {
+        return res.status(400).json({
+          ok: false,
+          error: obj.error,
+          diagnostics: { httpStatus: upstream.status, finalHost, rawKeys: Object.keys(obj) },
+        });
+      }
+
+      const nested =
+        obj && obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data)
+          ? (obj.data as Record<string, unknown>)
+          : obj && obj.result && typeof obj.result === 'object' && !Array.isArray(obj.result)
+            ? (obj.result as Record<string, unknown>)
+            : null;
+
+      const rawFolders = obj
+        ? [
+            ...pickArrayProp(obj, ['folders', 'directories', 'subfolders']),
+            ...(nested ? pickArrayProp(nested, ['folders', 'directories', 'subfolders']) : []),
+          ]
+        : [];
+
+      const rawFiles = Array.isArray(payload)
+        ? payload
+        : obj
+          ? [
+              ...pickArrayProp(obj, ['files', 'items', 'data', 'result', 'entries', 'children', 'records', 'rows']),
+              ...(nested
+                ? pickArrayProp(nested, ['files', 'items', 'entries', 'children', 'records', 'rows'])
+                : []),
+            ]
+          : [];
+
+      const mappedFolders = rawFolders
+        .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+        .map((raw, idx) => normalizeAppsScriptEntry(raw, idx, true));
+
+      const mappedFiles = rawFiles
+        .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+        .map((raw, idx) => normalizeAppsScriptEntry(raw, idx + mappedFolders.length, false));
+
+      const combined = [...mappedFolders];
+      const seen = new Set(mappedFolders.map((f) => f.id));
+      for (const f of mappedFiles) {
+        if (!seen.has(f.id)) {
+          seen.add(f.id);
+          combined.push(f);
+        }
+      }
+
+      const query = (parsed.data.q || '').trim().toLowerCase();
+      const filtered = query
+        ? combined.filter((item) => item.name.toLowerCase().includes(query))
+        : combined;
+
+      const nextPageToken =
+        obj && typeof obj.nextPageToken === 'string'
+          ? obj.nextPageToken
+          : nested && typeof nested.nextPageToken === 'string'
+            ? nested.nextPageToken
+            : null;
+
+      return res.json({
+        ok: true,
+        folderId: folderId || 'root',
+        nextPageToken,
+        files: filtered,
+        diagnostics: {
+          httpStatus: upstream.status,
+          finalHost,
+          rawKeys: obj ? Object.keys(obj) : ['array'],
+          itemCount: filtered.length,
+        },
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Apps Script proxy request failed.';
+      return res.status(502).json({ ok: false, error: msg });
+    }
+  }
+);
+
 // ── 3. HYBRID 206 PARTIAL CONTENT STREAMING PROXY (R2 HOT CACHE -> DRIVE RANGE) ──
 
 function serveLocalFileWithRange(
