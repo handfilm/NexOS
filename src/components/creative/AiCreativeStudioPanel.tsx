@@ -101,7 +101,7 @@ export const AiCreativeStudioPanel: React.FC = () => {
     setErrorMsg(null);
     setStatusBanner(null);
     if (!isFirebaseUserSignedIn()) {
-      setErrorMsg(bn ? 'Google অ্যাকাউন্ট দিয়ে সাইন-ইন করুন' : 'Sign in with Google first to save and render Creative Studio assets.');
+      setErrorMsg(bn ? 'অ্যাসেট সেভ করতে অপারেটর সেশন চালু করুন' : 'Operator session required to save and render Creative Studio assets.');
       return;
     }
     const modeMeta = ASSET_MODES.find((m) => m.id === assetKind) || ASSET_MODES[0];

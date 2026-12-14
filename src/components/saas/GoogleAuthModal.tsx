@@ -3,7 +3,6 @@ import {
   Building2,
   Check,
   CreditCard,
-  Globe2,
   Lock,
   LogOut,
   Plus,
@@ -15,7 +14,6 @@ import { SAAS_PLANS } from '../../data/seedPlatform';
 import { OWNER_EMAIL, useCmsGateway } from '../../engine/cmsSyncGateway';
 import {
   evaluateFeatureGate,
-  signInWithGooglePopup,
   signOutFirebaseUser,
 } from '../../services/tenantAuthSync';
 import { useBuilderStore } from '../../store/builderStore';
@@ -34,8 +32,6 @@ export const GoogleAuthModal: React.FC = () => {
   const cms = useCmsGateway();
   const bn = state.locale === 'bn';
 
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
   const [showCreateStore, setShowCreateStore] = useState(false);
   const [newStoreName, setNewStoreName] = useState('');
   const [newStoreDomain, setNewStoreDomain] = useState('');
@@ -52,30 +48,6 @@ export const GoogleAuthModal: React.FC = () => {
     gate: 'multi_store',
     currentTenantsCount: state.tenants.length,
   });
-
-  const handleGoogleSignIn = async () => {
-    setAuthBusy(true);
-    setAuthError(null);
-    try {
-      const account = await signInWithGooglePopup();
-      dispatch({ type: 'SIGN_IN_ACCOUNT', payload: account });
-    } catch (err: any) {
-      const code = err?.code || '';
-      const msg =
-        code === 'auth/popup-closed-by-user'
-          ? bn
-            ? 'Google সাইন-ইন পপআপ বন্ধ করা হয়েছে।'
-            : 'Google sign-in popup was closed.'
-          : code === 'auth/unauthorized-domain' || code === 'auth/operation-not-allowed'
-            ? bn
-              ? 'এই ডোমেইনে Firebase Google OAuth অনুমোদিত নয়; নিচে ওয়ার্কস্পেস প্রোফাইল ব্যবহার করুন।'
-              : 'Domain not authorized in Firebase Google OAuth; use Workspace Profile below.'
-            : err?.message || (bn ? 'Google সাইন-ইন সম্পন্ন হয়নি।' : 'Google Sign-In failed.');
-      setAuthError(msg);
-    } finally {
-      setAuthBusy(false);
-    }
-  };
 
   const handleSignOut = async () => {
     await signOutFirebaseUser().catch(() => {});
@@ -186,7 +158,7 @@ export const GoogleAuthModal: React.FC = () => {
               <div>
                 <div className="text-xs font-bold text-white flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-[#10b981]" />
-                  <span>{bn ? 'Google সাইন-ইন ও ক্লাউড Firestore সিঙ্ক' : 'Google Sign-In & Cloud Firestore Sync'}</span>
+                  <span>{bn ? 'ওয়ার্কস্পেস প্রোফাইল ও Firestore সিঙ্ক' : 'Workspace Profile & Firestore Sync'}</span>
                 </div>
                 <div className="text-[11px] font-mono text-zinc-400 mt-0.5">
                   {state.tenants.length} {bn ? 'টি স্টোর যুক্ত' : 'stores'} · {activeTenant.domain} ·{' '}
@@ -206,15 +178,6 @@ export const GoogleAuthModal: React.FC = () => {
                 >
                   {bn ? 'টিম রোল' : 'Team Roles'}
                 </button>
-                <button
-                  type="button"
-                  onClick={handleGoogleSignIn}
-                  disabled={authBusy}
-                  className="h-8 px-3.5 rounded-md bg-white hover:bg-zinc-200 text-[#050507] text-xs font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  <Globe2 className="w-3.5 h-3.5 text-[#e11d48]" />
-                  <span>{authBusy ? (bn ? 'সংযুক্ত হচ্ছে...' : 'Connecting...') : bn ? 'Google দিয়ে চালিয়ে যান' : 'Continue with Google'}</span>
-                </button>
 
                 {state.account.uid !== 'usr-rakib-himon-01' && (
                   <button
@@ -229,12 +192,6 @@ export const GoogleAuthModal: React.FC = () => {
                 )}
               </div>
             </div>
-
-            {authError && (
-              <div className="p-2.5 rounded bg-[#e11d48]/10 border border-[#e11d48]/40 text-[11px] font-mono text-[#fca5a5]">
-                {authError}
-              </div>
-            )}
 
             {/* Quick Workspace Account Switch Form */}
             <form onSubmit={handleWorkspaceSignIn} className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">

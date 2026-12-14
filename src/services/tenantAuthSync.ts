@@ -1,8 +1,6 @@
 import {
-  GoogleAuthProvider,
   User,
   onAuthStateChanged,
-  signInWithPopup,
   signOut,
 } from 'firebase/auth';
 import {
@@ -39,16 +37,9 @@ export function mapFirebaseUserToAccount(user: User): GoogleAccountProfile {
     displayName,
     initials: buildInitials(displayName),
     photoUrl: user.photoURL || undefined,
-    provider: 'google',
+    provider: 'workspace',
     signedInAt: new Date().toISOString(),
   };
-}
-
-export async function signInWithGooglePopup(): Promise<GoogleAccountProfile> {
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-  const cred = await signInWithPopup(auth, provider);
-  return mapFirebaseUserToAccount(cred.user);
 }
 
 export async function signOutFirebaseUser(): Promise<void> {

@@ -47,7 +47,6 @@ import {
   syncCatalogToSql,
 } from '../../engine/commerceApiClient';
 import { createVaultOrder, useRealDataVault } from '../../engine/realDataVault';
-import { signInWithGoogle } from '../../lib/firebase';
 import { playOrderDopamineRing } from '../../services/dopamineAudio';
 import { useBuilderStore } from '../../store/builderStore';
 import { ScaleCustomer, ScaleProduct } from '../../types/scaleEnterprise';
@@ -626,7 +625,7 @@ export const RetailPosTerminalPanel: React.FC = () => {
     if (!signedIn) {
       dispatch({
         type: 'SET_TOAST',
-        payload: bn ? 'লাইভ কুরিয়ার রেটের জন্য Google সাইন-ইন করুন' : 'Sign in with Google for courier quotes',
+        payload: bn ? 'লাইভ কুরিয়ার রেটের জন্য সেশন রিফ্রেশ করুন' : 'Connect operator session for live courier quotes',
       });
       return;
     }
@@ -757,10 +756,10 @@ export const RetailPosTerminalPanel: React.FC = () => {
           {!signedIn && (
             <button
               type="button"
-              onClick={() => signInWithGoogle().then(() => refreshCloudState()).catch(() => {})}
+              onClick={() => void refreshCloudState()}
               className="h-9 px-3 rounded-md bg-[#facc15] text-[#050507] text-xs font-bold cursor-pointer"
             >
-              {bn ? 'Google সাইন-ইন (সিঙ্ক)' : 'Sign in to Sync Ledger'}
+              {bn ? 'লেজার সিঙ্ক করুন' : 'Sync Ledger'}
             </button>
           )}
 

@@ -645,6 +645,14 @@ function pickArrayProp(obj: Record<string, unknown>, keys: string[]): unknown[] 
   return [];
 }
 
+function inferMimeFromName(name: string): string {
+  const lower = String(name || '').toLowerCase();
+  if (/\.(mp4|m4v|mkv|mov|webm|avi|wmv|flv|ts|3gp)$/.test(lower)) return 'video/mp4';
+  if (/\.(jpg|jpeg|png|webp|gif|bmp|avif|heic|svg)$/.test(lower)) return 'image/jpeg';
+  if (/\.(mp3|wav|aac|m4a|flac|ogg|opus)$/.test(lower)) return 'audio/mpeg';
+  return 'application/octet-stream';
+}
+
 function normalizeAppsScriptEntry(
   raw: Record<string, unknown>,
   idx: number,
@@ -652,9 +660,12 @@ function normalizeAppsScriptEntry(
 ) {
   const id = String(raw.fileId || raw.id || `gas_${idx}`);
   const name = String(raw.fileName || raw.name || raw.title || `Item_${idx + 1}`);
+  const rawMime = raw.mimeType || raw.mime || raw.type;
   const mimeType = forceFolder
     ? 'application/vnd.google-apps.folder'
-    : String(raw.mimeType || raw.mime || raw.type || 'application/octet-stream');
+    : typeof rawMime === 'string' && rawMime.includes('/')
+      ? rawMime
+      : inferMimeFromName(name);
   const isFolder =
     forceFolder ||
     Boolean(raw.isFolder) ||

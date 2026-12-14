@@ -6,8 +6,7 @@ import {
   PRIMARY_DRIVE_ACCOUNT,
   SyncLogEntry,
 } from '../types/mediaVault';
-import { getDriveAccessToken, getVaultBearerToken } from './driveVaultAuth';
-import { fetchDriveFiles } from './mediaVaultApi';
+import { getVaultBearerToken } from './driveVaultAuth';
 
 export const MAX_ACTIVE_SYNC_LOGS = 150;
 
@@ -207,26 +206,7 @@ export async function syncLinkedDriveViaAdapter(drive: LinkedDriveAccount): Prom
     };
   }
 
-  if (drive.adapterSource === 'drive_oauth') {
-    if (!getVaultBearerToken() || !getDriveAccessToken()) {
-      throw new Error('Unlock Server Vault & Sign in with Google Drive OAuth first.');
-    }
-    const listing = await fetchDriveFiles({
-      folderId: drive.folderId || 'root',
-      mimeFilter: 'video',
-      bypassCache: true,
-    });
-    const assets = listing.files
-      .filter((f) => !f.isFolder)
-      .map((f) => mapDriveItemToDopamineAsset(f, drive));
-    return {
-      assets,
-      durationMs: Math.round(performance.now() - t0),
-      adapterUsed: 'Google Drive API v3',
-    };
-  }
-
-  throw new Error('Sample mode drive refreshed locally.');
+  throw new Error('Use Google Apps Script Web App URL to sync real Drive files.');
 }
 
 export function buildDopamineHandfilmPayload(
@@ -391,6 +371,14 @@ export function isValidHandsAndHeadHost(host: string): boolean {
 export const DEFAULT_APPS_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbz1R35siUfAXz4MJoNOU0jwUoR46PJg5ueY_gRo90rQ91sMFGwI9OXQB8sv_HlZ3tDH/exec';
 
+function inferFallbackMime(name: string): string {
+  const lower = String(name || '').toLowerCase();
+  if (/\.(mp4|m4v|mkv|mov|webm|avi|wmv|flv|ts|3gp)$/.test(lower)) return 'video/mp4';
+  if (/\.(jpg|jpeg|png|webp|gif|bmp|avif|heic|svg)$/.test(lower)) return 'image/jpeg';
+  if (/\.(mp3|wav|aac|m4a|flac|ogg|opus)$/.test(lower)) return 'audio/mpeg';
+  return 'application/octet-stream';
+}
+
 function mapRawAppsScriptEntry(
   raw: Record<string, unknown>,
   idx: number,
@@ -398,9 +386,12 @@ function mapRawAppsScriptEntry(
 ): DriveVaultItem & { directStreamUrl?: string } {
   const id = String(raw.fileId || raw.id || `gas_${idx}`);
   const name = String(raw.fileName || raw.name || raw.title || `Item_${idx + 1}`);
+  const rawMime = raw.mimeType || raw.mime || raw.type;
   const mimeType = forceFolder
     ? 'application/vnd.google-apps.folder'
-    : String(raw.mimeType || raw.mime || 'application/octet-stream');
+    : typeof rawMime === 'string' && rawMime.includes('/')
+      ? rawMime
+      : inferFallbackMime(name);
   const isFolder =
     forceFolder ||
     Boolean(raw.isFolder) ||

@@ -124,21 +124,21 @@ export const DriveVaultExplorer: React.FC<DriveVaultExplorerProps> = ({
       <div className="border border-white/[0.1] bg-[#111115] p-8 flex flex-col items-start justify-between gap-5">
         <div className="space-y-2 max-w-xl">
           <div className="text-xs font-mono text-zinc-400">
-            5 TB Master Library · Google Drive API v3
+            handfilm.ai@gmail.com · Google Apps Script Web App
           </div>
           <h2 className="font-display text-2xl font-bold text-white">
-            Connect Google Drive to Browse Your Archive
+            Apps Script Drive Sync Active
           </h2>
           <p className="text-sm text-zinc-400 leading-relaxed">
-            Your Vault passphrase is unlocked. Sign in with Google to traverse folders, inspect multi-GB raw footage metadata, and stream directly via HTTP byte-range requests.
+            Configure or refresh your Google Apps Script Web App endpoint to load real folders, videos, and images.
           </p>
         </div>
         <button
           type="button"
           onClick={onConnectDrive}
-          className="px-5 py-2.5 bg-white text-zinc-950 text-xs font-semibold hover:bg-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
+          className="px-5 py-2.5 bg-rose-600 text-white text-xs font-semibold hover:bg-rose-500 cursor-pointer whitespace-nowrap shrink-0"
         >
-          Sign in with Google Drive
+          Load Drive Folders
         </button>
       </div>
     );

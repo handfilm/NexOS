@@ -143,7 +143,7 @@ export const B2bBuyerPortalPanel: React.FC = () => {
     if (!isFirebaseUserSignedIn()) {
       dispatch({
         type: 'SET_TOAST',
-        payload: bn ? 'Cloud SQL RFQ পাঠাতে Google সাইন-ইন করুন' : 'Sign in with Google to save B2B RFQ thread',
+        payload: bn ? 'Cloud SQL RFQ পাঠাতে অপারেটর সেশন চালু করুন' : 'Operator session required to save B2B RFQ thread',
       });
       return;
     }

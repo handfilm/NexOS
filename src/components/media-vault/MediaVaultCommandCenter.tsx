@@ -5,12 +5,9 @@ import {
   VaultAuthStatus,
 } from '../../types/mediaVault';
 import {
-  disconnectGoogleDrive,
   fetchVaultAuthStatus,
-  getDriveAccessToken,
   getVaultBearerToken,
   lockMediaVault,
-  subscribeDriveAuth,
 } from '../../services/driveVaultAuth';
 import { clearDriveFolderCache } from '../../services/mediaVaultApi';
 import { VaultLockGate } from './VaultLockGate';
@@ -43,8 +40,8 @@ export const MediaVaultCommandCenter: React.FC<MediaVaultCommandCenterProps> = (
     authenticated: Boolean(getVaultBearerToken()),
   });
   const [vaultUnlocked, setVaultUnlocked] = useState<boolean>(() => Boolean(getVaultBearerToken()));
-  const [driveConnected, setDriveConnected] = useState<boolean>(() => Boolean(getDriveAccessToken()));
-  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [driveConnected, setDriveConnected] = useState<boolean>(true);
+  const [userEmail, setUserEmail] = useState<string | null>('handfilm.ai@gmail.com');
   const [allowSubdomainSandbox, setAllowSubdomainSandbox] = useState(false);
 
   useEffect(() => {
@@ -58,26 +55,12 @@ export const MediaVaultCommandCenter: React.FC<MediaVaultCommandCenterProps> = (
         setVaultUnlocked(status.authenticated);
       })
       .catch(() => {});
-
-    const unsub = subscribeDriveAuth(
-      (user) => {
-        setUserEmail(user.email || null);
-        setDriveConnected(Boolean(getDriveAccessToken()));
-      },
-      (user) => {
-        setUserEmail(user?.email || null);
-        setDriveConnected(false);
-      }
-    );
-    return () => unsub();
   }, []);
 
   const handleLockVault = async () => {
     await lockMediaVault();
-    await disconnectGoogleDrive().catch(() => {});
     clearDriveFolderCache();
     setVaultUnlocked(false);
-    setDriveConnected(false);
     setAllowSubdomainSandbox(false);
     const nextStatus = await fetchVaultAuthStatus().catch(() => null);
     if (nextStatus) setAuthStatus(nextStatus);

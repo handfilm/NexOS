@@ -54,10 +54,7 @@ import {
   rotateSyncLogs,
   syncLinkedDriveViaAdapter,
 } from '../../services/dopamineDriveAdapter';
-import {
-  signInGoogleDrive,
-  unlockOrClaimVault,
-} from '../../services/driveVaultAuth';
+import { unlockOrClaimVault } from '../../services/driveVaultAuth';
 import { dispatchHandfilmImport } from '../../services/mediaVaultApi';
 import {
   DopamineSessionMetrics,
@@ -925,36 +922,7 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
     }
   };
 
-  const handleConnectGoogleDrive = async () => {
-    setAuthError(null);
-    setAuthBusy(true);
-    try {
-      const res = await signInGoogleDrive();
-      const email = res.user.email || PRIMARY_DRIVE_ACCOUNT;
-      onDriveConnected(email);
-      setDrives((prev) =>
-        prev.map((d) =>
-          d.driveId === PRIMARY_DRIVE_ID
-            ? { ...d, driveAccount: email, adapterSource: 'drive_oauth' }
-            : d
-        )
-      );
-      appendSyncLog({
-        driveAccount: email,
-        driveId: PRIMARY_DRIVE_ID,
-        action: 'OAUTH',
-        status: 'OK',
-        fileName: 'drive-v3',
-        sizeMB: 0,
-        durationMs: 380,
-        note: 'Connected',
-      });
-    } catch (err: unknown) {
-      setAuthError(err instanceof Error ? err.message : 'Sign-in cancelled');
-    } finally {
-      setAuthBusy(false);
-    }
-  };
+  // Primary Drive syncs directly via configured Apps Script endpoint
 
   const handleAddDrive = (e: React.FormEvent) => {
     e.preventDefault();
@@ -2013,17 +1981,7 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
                     Unlock
                   </button>
                 </form>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleConnectGoogleDrive}
-                  disabled={authBusy}
-                  className="h-8 px-3 bg-white text-[#1f1f1f] text-xs font-medium cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <HardDrive className="w-3.5 h-3.5" />
-                  <span>{driveConnected ? 'Switch OAuth' : 'Google Drive'}</span>
-                </button>
-              )}
+              ) : null}
 
               {drives.map((drv) => (
                 <button

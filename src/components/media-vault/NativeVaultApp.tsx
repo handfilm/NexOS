@@ -1,13 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Check,
+  ChevronDown,
   ChevronRight,
+  Copy,
   ExternalLink,
+  File as FileIcon,
   Folder,
+  FolderOpen,
+  HardDrive,
   Image as ImageIcon,
   KeyRound,
+  LayoutGrid,
   Link2,
+  List,
   Lock,
-  Pause,
+  Music,
+  PanelLeft,
   Play,
   Plus,
   RefreshCw,
@@ -16,28 +28,17 @@ import {
   X,
 } from 'lucide-react';
 import {
-  DriveVaultItem,
   PRIMARY_DRIVE_ACCOUNT,
-  SharedDriveEntry,
   SubdomainMode,
   VaultAuthStatus,
 } from '../../types/mediaVault';
 import {
-  disconnectGoogleDrive,
   fetchVaultAuthStatus,
-  getDriveAccessToken,
   getVaultBearerToken,
   lockMediaVault,
-  signInGoogleDrive,
-  subscribeDriveAuth,
   unlockOrClaimVault,
 } from '../../services/driveVaultAuth';
-import {
-  clearDriveFolderCache,
-  createBrowseSessionTicket,
-  fetchDriveFiles,
-  fetchSharedDrives,
-} from '../../services/mediaVaultApi';
+import { clearDriveFolderCache } from '../../services/mediaVaultApi';
 import {
   AppsScriptDiagnosticError,
   DEFAULT_APPS_SCRIPT_URL,
@@ -47,13 +48,34 @@ import {
   pingSubdomainEngines,
 } from '../../services/dopamineDriveAdapter';
 import { formatBytesCompact, formatTimecode } from '../../utils/subdomainRouter';
+import {
+  RECOMMENDED_APPS_SCRIPT_CODE,
+  VAULT_I18N,
+  VaultLang,
+} from './vaultI18n';
+import { VlcPlayableItem, VlcPlayerDeck } from './VlcPlayerDeck';
 
-type VaultDriveItem = DriveVaultItem & { directStreamUrl?: string };
+type VaultDriveItem = VlcPlayableItem;
+type ViewMode = 'grid' | 'details';
+type SortField = 'name' | 'type' | 'modified' | 'size';
+type SortDir = 'asc' | 'desc';
+
+interface FolderCrumb {
+  id: string;
+  name: string;
+}
+
+interface TreeFolderNode {
+  id: string;
+  name: string;
+}
 
 const APPS_SCRIPT_STORAGE_KEY = 'hh_vault_apps_script_url_v1';
 const APPS_SCRIPT_KEY_SESSION_KEY = 'hh_vault_apps_script_key_v1';
 const APPS_SCRIPT_ROOT_FOLDER_KEY = 'hh_vault_apps_script_root_v1';
 const CUSTOM_SUBDOMAINS_KEY = 'hh_vault_custom_hosts_v1';
+const VAULT_LANG_STORAGE_KEY = 'hh_vault_lang_v1';
+const VAULT_VIEW_STORAGE_KEY = 'hh_vault_explorer_view_v1';
 
 const DEFAULT_SUBDOMAINS: ReadonlyArray<{ mode: SubdomainMode; host: string; shortLabel: string }> = [
   { mode: 'r2', host: 'xvideos-r2.handsandhead.com', shortLabel: 'xvideos-r2' },
@@ -64,13 +86,33 @@ const DEFAULT_SUBDOMAINS: ReadonlyArray<{ mode: SubdomainMode; host: string; sho
   { mode: 'admin', host: 'admin.handsandhead.com', shortLabel: 'admin' },
 ];
 
-const SPEED_OPTIONS = [1, 1.25, 1.5, 2] as const;
-
 export interface NativeVaultAppProps {
   embedded?: boolean;
 }
 
 export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false }) => {
+  // ── 0. Easy Short Bengali (bn) + Instant EN Toggle ──
+  const [vaultLang, setVaultLang] = useState<VaultLang>(() => {
+    if (typeof window === 'undefined') return 'bn';
+    try {
+      const saved = window.localStorage.getItem(VAULT_LANG_STORAGE_KEY);
+      return saved === 'en' ? 'en' : 'bn';
+    } catch {
+      return 'bn';
+    }
+  });
+  const t = VAULT_I18N[vaultLang];
+
+  const toggleLanguage = () => {
+    setVaultLang((prev) => {
+      const next: VaultLang = prev === 'bn' ? 'en' : 'bn';
+      try {
+        window.localStorage.setItem(VAULT_LANG_STORAGE_KEY, next);
+      } catch {}
+      return next;
+    });
+  };
+
   // ── 1. Permanent Password Auth Gate ──
   const [authStatus, setAuthStatus] = useState<VaultAuthStatus>({
     ok: true,
@@ -85,10 +127,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // ── 2. Google Drive & Apps Script Real Connection State ──
-  const [driveConnected, setDriveConnected] = useState<boolean>(() => Boolean(getDriveAccessToken()));
-  const [driveUserEmail, setDriveUserEmail] = useState<string | null>(null);
-  const [browseTicket, setBrowseTicket] = useState<string | null>(null);
+  // ── 2. Apps Script & Local Disk Source State ──
   const [appsScriptUrl, setAppsScriptUrl] = useState<string>(() => {
     if (typeof window === 'undefined') return DEFAULT_APPS_SCRIPT_URL;
     try {
@@ -116,12 +155,16 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
   const [appsScriptDraft, setAppsScriptDraft] = useState<string>(appsScriptUrl);
   const [appsScriptKeyDraft, setAppsScriptKeyDraft] = useState<string>(appsScriptKey);
   const [appsScriptRootDraft, setAppsScriptRootDraft] = useState<string>(appsScriptRootId);
-  const [dataSource, setDataSource] = useState<'apps_script' | 'oauth'>(() =>
-    getDriveAccessToken() ? 'oauth' : 'apps_script'
-  );
-  const [showEndpointInput, setShowEndpointInput] = useState(false);
+  const [dataSource, setDataSource] = useState<'apps_script' | 'local'>('apps_script');
+  const [showEndpointStudio, setShowEndpointStudio] = useState(false);
   const [appsScriptAuthRequired, setAppsScriptAuthRequired] = useState(false);
+  const [copiedCodeGs, setCopiedCodeGs] = useState(false);
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
+
+  // Local folder items loaded strictly from user disk selection (zero mock data)
+  const [localItems, setLocalItems] = useState<VaultDriveItem[]>([]);
+  const localObjectUrlsRef = useRef<string[]>([]);
+  const localFolderInputRef = useRef<HTMLInputElement | null>(null);
 
   // ── 3. Unified View Mode ('drive' OR specific *.handsandhead.com host) ──
   const [activeView, setActiveView] = useState<'drive' | string>(() => {
@@ -133,16 +176,16 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
         qHost === 'r2'
           ? 'xvideos-r2.handsandhead.com'
           : qHost === 'xvideos'
-          ? 'xvideos.handsandhead.com'
-          : qHost === 'vault'
-          ? 'vault.xvideos.handsandhead.com'
-          : qHost === 'stream'
-          ? 'stream.xvideos.handsandhead.com'
-          : qHost === 'bridge'
-          ? 'bridge.xvideos.handsandhead.com'
-          : qHost === 'admin'
-          ? 'admin.handsandhead.com'
-          : qHost;
+            ? 'xvideos.handsandhead.com'
+            : qHost === 'vault'
+              ? 'vault.xvideos.handsandhead.com'
+              : qHost === 'stream'
+                ? 'stream.xvideos.handsandhead.com'
+                : qHost === 'bridge'
+                  ? 'bridge.xvideos.handsandhead.com'
+                  : qHost === 'admin'
+                    ? 'admin.handsandhead.com'
+                    : qHost;
       if (mapped && isValidHandsAndHeadHost(mapped) && mapped !== window.location.hostname.toLowerCase()) {
         return mapped;
       }
@@ -162,18 +205,43 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
   const [customHostInput, setCustomHostInput] = useState('');
   const [showAddHost, setShowAddHost] = useState(false);
   const [frameBlockedMap, setFrameBlockedMap] = useState<Record<string, boolean>>({});
-  const [frameProbeStatus, setFrameProbeStatus] = useState<Record<string, { ok: boolean; latencyMs: number | null }>>({});
+  const [frameProbeStatus, setFrameProbeStatus] = useState<
+    Record<string, { ok: boolean; latencyMs: number | null }>
+  >({});
   const [forceIframeMap, setForceIframeMap] = useState<Record<string, boolean>>({});
   const [iframeReloadSeq, setIframeReloadSeq] = useState(0);
 
-  // ── 4. Real Google Drive Folder & File Browser State ──
-  const [sharedDrives, setSharedDrives] = useState<SharedDriveEntry[]>([]);
-  const [folderTrail, setFolderTrail] = useState<Array<{ id: string; name: string }>>(() => [
-    {
-      id: appsScriptRootId || 'root',
-      name: !appsScriptRootId || appsScriptRootId === 'root' ? 'My Drive' : 'Root Folder',
-    },
-  ]);
+  // ── 4. Windows Explorer Multi-Pane Browser & Navigation State ──
+  const initialTrail = useMemo<FolderCrumb[]>(
+    () => [
+      {
+        id: appsScriptRootId || 'root',
+        name: !appsScriptRootId || appsScriptRootId === 'root' ? 'My Drive' : 'Root Folder',
+      },
+    ],
+    [appsScriptRootId]
+  );
+  const [folderHistory, setFolderHistory] = useState<FolderCrumb[][]>(() => [initialTrail]);
+  const [historyIndex, setHistoryIndex] = useState(0);
+  const folderTrail = folderHistory[historyIndex] || initialTrail;
+  const currentFolder = folderTrail[folderTrail.length - 1] || { id: 'root', name: 'My Drive' };
+
+  const [showNavPane, setShowNavPane] = useState(true);
+  const [expandedTreeIds, setExpandedTreeIds] = useState<Record<string, boolean>>({ root: true });
+  const [folderTreeMap, setFolderTreeMap] = useState<Record<string, TreeFolderNode[]>>({});
+
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    if (typeof window === 'undefined') return 'grid';
+    try {
+      return window.localStorage.getItem(VAULT_VIEW_STORAGE_KEY) === 'details' ? 'details' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
+  const [sortField, setSortField] = useState<SortField>('name');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const [focusedItemId, setFocusedItemId] = useState<string | null>(null);
+
   const [items, setItems] = useState<VaultDriveItem[]>([]);
   const [nextPageToken, setNextPageToken] = useState<string | null>(null);
   const [loadingFiles, setLoadingFiles] = useState(false);
@@ -181,15 +249,45 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
   const [searchQuery, setSearchQuery] = useState('');
   const [mimeFilter, setMimeFilter] = useState<'all' | 'video' | 'image' | 'folder'>('all');
 
-  // ── 5. Selected Media Player State (Active-Only Streaming) ──
+  // ── 5. Selected VLC Player Item ──
   const [selectedItem, setSelectedItem] = useState<VaultDriveItem | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [playbackRate, setPlaybackRate] = useState<number>(1);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [durationSec, setDurationSec] = useState(0);
 
-  const currentFolder = folderTrail[folderTrail.length - 1] || { id: 'root', name: 'My Drive' };
+  const navigateToTrail = useCallback(
+    (nextTrail: FolderCrumb[]) => {
+      if (nextTrail.length === 0) return;
+      setFolderHistory((prev) => {
+        const truncated = prev.slice(0, historyIndex + 1);
+        const top = truncated[truncated.length - 1];
+        if (top && top[top.length - 1]?.id === nextTrail[nextTrail.length - 1]?.id) {
+          return prev;
+        }
+        return [...truncated, nextTrail];
+      });
+      setHistoryIndex((prev) => prev + 1);
+    },
+    [historyIndex]
+  );
+
+  const openChildFolder = useCallback(
+    (folder: { id: string; name: string }) => {
+      setExpandedTreeIds((prev) => ({ ...prev, [currentFolder.id]: true, [folder.id]: true }));
+      navigateToTrail([...folderTrail, { id: folder.id, name: folder.name }]);
+    },
+    [currentFolder.id, folderTrail, navigateToTrail]
+  );
+
+  const goBack = useCallback(() => {
+    setHistoryIndex((idx) => Math.max(0, idx - 1));
+  }, []);
+
+  const goForward = useCallback(() => {
+    setHistoryIndex((idx) => Math.min(folderHistory.length - 1, idx + 1));
+  }, [folderHistory.length]);
+
+  const goUp = useCallback(() => {
+    if (folderTrail.length <= 1) return;
+    navigateToTrail(folderTrail.slice(0, folderTrail.length - 1));
+  }, [folderTrail, navigateToTrail]);
 
   const allSubdomainHosts = useMemo(() => {
     const base = DEFAULT_SUBDOMAINS.map((s) => s.host);
@@ -200,7 +298,17 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
     return merged;
   }, [customHosts]);
 
-  // Check server auth status & subscribe to Firebase Google Drive auth
+  // Cleanup local Blob URLs cleanly on unmount
+  useEffect(() => {
+    return () => {
+      for (const u of localObjectUrlsRef.current) {
+        URL.revokeObjectURL(u);
+      }
+      localObjectUrlsRef.current = [];
+    };
+  }, []);
+
+  // Check server Vault Pass auth status
   useEffect(() => {
     fetchVaultAuthStatus()
       .then((status) => {
@@ -208,52 +316,37 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
         setVaultUnlocked(status.authenticated);
       })
       .catch(() => {});
-
-    const unsub = subscribeDriveAuth(
-      (user) => {
-        setDriveUserEmail(user.email || null);
-        setDriveConnected(Boolean(getDriveAccessToken()));
-      },
-      (user) => {
-        setDriveUserEmail(user?.email || null);
-        setDriveConnected(false);
-        setBrowseTicket(null);
-      }
-    );
-    return () => unsub();
   }, []);
 
-  // Issue short-lived session browse ticket whenever Vault + Drive OAuth are both active
-  useEffect(() => {
-    if (!vaultUnlocked || !driveConnected || !getVaultBearerToken()) {
-      setBrowseTicket(null);
-      return;
-    }
-    createBrowseSessionTicket()
-      .then((res) => setBrowseTicket(res.ticket))
-      .catch(() => setBrowseTicket(null));
-  }, [vaultUnlocked, driveConnected]);
+  // Populate tree cache whenever folder contents load
+  const cacheTreeFolders = useCallback((parentId: string, loaded: VaultDriveItem[]) => {
+    const childFolders = loaded
+      .filter((i) => i.isFolder)
+      .map((i) => ({ id: i.id, name: i.name }));
+    setFolderTreeMap((prev) => ({ ...prev, [parentId]: childFolders }));
+  }, []);
 
-  // Load Shared Drives when Drive OAuth is connected
-  useEffect(() => {
-    if (!vaultUnlocked || !driveConnected) {
-      setSharedDrives([]);
-      return;
-    }
-    fetchSharedDrives()
-      .then(setSharedDrives)
-      .catch(() => setSharedDrives([]));
-  }, [vaultUnlocked, driveConnected]);
-
-  // Real file loader (Google Apps Script endpoint OR Google Drive API v3 — ZERO mock items)
+  // Load folder directly from Apps Script Drive endpoint or Local Picker
   const loadFolder = useCallback(
     async (opts?: { pageToken?: string | null; append?: boolean; bypassCache?: boolean }) => {
       if (!vaultUnlocked) return;
-      const hasOAuth = driveConnected && Boolean(getDriveAccessToken());
-      const hasScript = isValidAdapterHttpsUrl(appsScriptUrl);
-      const useOAuth = dataSource === 'oauth' && hasOAuth;
 
-      if (!useOAuth && !hasScript) {
+      if (dataSource === 'local') {
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = localItems.filter((f) => {
+          if (q && !f.name.toLowerCase().includes(q)) return false;
+          if (mimeFilter === 'video') return f.isVideo || f.isFolder;
+          if (mimeFilter === 'image') return f.isImage || f.isFolder;
+          if (mimeFilter === 'folder') return f.isFolder;
+          return true;
+        });
+        setItems(filtered);
+        setNextPageToken(null);
+        setDriveError(null);
+        return;
+      }
+
+      if (!isValidAdapterHttpsUrl(appsScriptUrl)) {
         setItems([]);
         setNextPageToken(null);
         setDriveError(null);
@@ -265,36 +358,28 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
       setAppsScriptAuthRequired(false);
       if (!opts?.append) setBrokenThumbs({});
       try {
-        if (useOAuth) {
-          const listing = await fetchDriveFiles({
-            folderId: currentFolder.id,
-            pageToken: opts?.pageToken || null,
-            q: searchQuery.trim() || undefined,
-            mimeFilter,
-            bypassCache: opts?.bypassCache,
-          });
-          setItems((prev) => (opts?.append ? [...prev, ...listing.files] : listing.files));
-          setNextPageToken(listing.nextPageToken);
-        } else {
-          const listing = await fetchAppsScriptDriveFiles({
-            endpointUrl: appsScriptUrl,
-            folderId: currentFolder.id,
-            key: appsScriptKey || undefined,
-            pageToken: opts?.pageToken || null,
-            q: searchQuery.trim() || undefined,
-          });
-          const filtered = listing.files.filter((f) => {
-            if (mimeFilter === 'video') return f.isVideo || f.isFolder;
-            if (mimeFilter === 'image') return f.isImage || f.isFolder;
-            if (mimeFilter === 'folder') return f.isFolder;
-            return true;
-          });
-          setItems((prev) => (opts?.append ? [...prev, ...filtered] : filtered));
-          setNextPageToken(listing.nextPageToken);
+        const listing = await fetchAppsScriptDriveFiles({
+          endpointUrl: appsScriptUrl,
+          folderId: currentFolder.id,
+          key: appsScriptKey || undefined,
+          pageToken: opts?.pageToken || null,
+          q: searchQuery.trim() || undefined,
+        });
+        if (!searchQuery.trim()) {
+          cacheTreeFolders(currentFolder.id, listing.files);
         }
+        const filtered = listing.files.filter((f) => {
+          if (mimeFilter === 'video') return f.isVideo || f.isFolder;
+          if (mimeFilter === 'image') return f.isImage || f.isFolder;
+          if (mimeFilter === 'folder') return f.isFolder;
+          return true;
+        });
+        setItems((prev) => (opts?.append ? [...prev, ...filtered] : filtered));
+        setNextPageToken(listing.nextPageToken);
       } catch (err: unknown) {
         if (err instanceof AppsScriptDiagnosticError && err.authRequired) {
           setAppsScriptAuthRequired(true);
+          setShowEndpointStudio(true);
         }
         setDriveError(err instanceof Error ? err.message : 'Unable to load Drive files.');
         if (!opts?.append) setItems([]);
@@ -304,13 +389,14 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
     },
     [
       vaultUnlocked,
-      driveConnected,
       dataSource,
+      localItems,
       appsScriptUrl,
       appsScriptKey,
       currentFolder.id,
       searchQuery,
       mimeFilter,
+      cacheTreeFolders,
     ]
   );
 
@@ -319,6 +405,24 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
       loadFolder();
     }
   }, [vaultUnlocked, activeView, loadFolder]);
+
+  // Lazy-fetch children into Left Explorer Tree when expanding an unloaded tree caret
+  const handleToggleTreeNode = async (folder: TreeFolderNode) => {
+    const nextOpen = !expandedTreeIds[folder.id];
+    setExpandedTreeIds((prev) => ({ ...prev, [folder.id]: nextOpen }));
+    if (nextOpen && !folderTreeMap[folder.id] && isValidAdapterHttpsUrl(appsScriptUrl)) {
+      try {
+        const listing = await fetchAppsScriptDriveFiles({
+          endpointUrl: appsScriptUrl,
+          folderId: folder.id,
+          key: appsScriptKey || undefined,
+        });
+        cacheTreeFolders(folder.id, listing.files);
+      } catch {
+        // Non-fatal on tree caret prefetch
+      }
+    }
+  };
 
   // Probe subdomain framing & reachability when switching to any *.handsandhead.com web view
   const probeSubdomain = useCallback(async (host: string) => {
@@ -345,22 +449,106 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
     }
   }, [vaultUnlocked, activeView, probeSubdomain]);
 
+  // Sorted & partitioned Explorer items (folders first like Windows Explorer)
+  const sortedItems = useMemo(() => {
+    const copy = [...items];
+    copy.sort((a, b) => {
+      if (a.isFolder !== b.isFolder) return a.isFolder ? -1 : 1;
+      let cmp = 0;
+      if (sortField === 'name') {
+        cmp = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+      } else if (sortField === 'type') {
+        cmp = a.mimeType.localeCompare(b.mimeType);
+      } else if (sortField === 'modified') {
+        cmp = (a.modifiedTime || '').localeCompare(b.modifiedTime || '');
+      } else if (sortField === 'size') {
+        cmp = (a.size || 0) - (b.size || 0);
+      }
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+    return copy;
+  }, [items, sortField, sortDir]);
+
+  const folderItems = useMemo(() => sortedItems.filter((i) => i.isFolder), [sortedItems]);
+  const mediaItems = useMemo(() => sortedItems.filter((i) => !i.isFolder), [sortedItems]);
+  const playlistItems = useMemo(
+    () => sortedItems.filter((i) => !i.isFolder && (i.isVideo || i.isAudio || i.isImage)),
+    [sortedItems]
+  );
+
+  // Explorer Keyboard Navigation (ArrowUp / ArrowDown / Enter / Backspace)
   useEffect(() => {
-    if (videoRef.current) {
-      videoRef.current.playbackRate = playbackRate;
-    }
-  }, [playbackRate, selectedItem?.id]);
+    if (!vaultUnlocked || activeView !== 'drive') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+
+      if (e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goBack();
+        return;
+      }
+      if (e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        goForward();
+        return;
+      }
+      if (e.key === 'Backspace' && !selectedItem) {
+        e.preventDefault();
+        goUp();
+        return;
+      }
+
+      if (sortedItems.length === 0) return;
+      const currentIdx = focusedItemId
+        ? sortedItems.findIndex((x) => x.id === focusedItemId)
+        : -1;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const nextIdx = currentIdx < 0 ? 0 : Math.min(sortedItems.length - 1, currentIdx + 1);
+        setFocusedItemId(sortedItems[nextIdx].id);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const nextIdx = currentIdx <= 0 ? 0 : currentIdx - 1;
+        setFocusedItemId(sortedItems[nextIdx].id);
+      } else if (e.key === 'Enter' && currentIdx >= 0) {
+        e.preventDefault();
+        const item = sortedItems[currentIdx];
+        if (item.isFolder) {
+          openChildFolder({ id: item.id, name: item.name });
+        } else {
+          setSelectedItem(item);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    vaultUnlocked,
+    activeView,
+    sortedItems,
+    focusedItemId,
+    selectedItem,
+    goBack,
+    goForward,
+    goUp,
+    openChildFolder,
+  ]);
 
   // Auth Handlers
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
     if (passphrase.trim().length < 6) {
-      setAuthError('Minimum 6 characters required.');
+      setAuthError(t.minCharsError);
       return;
     }
     if (authStatus.requiresFirstRunClaim && passphrase !== confirmPassphrase) {
-      setAuthError('Passwords do not match.');
+      setAuthError(t.mismatchError);
       return;
     }
     setAuthBusy(true);
@@ -380,29 +568,15 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
 
   const handleLock = async () => {
     await lockMediaVault();
-    await disconnectGoogleDrive().catch(() => {});
     clearDriveFolderCache();
+    for (const u of localObjectUrlsRef.current) URL.revokeObjectURL(u);
+    localObjectUrlsRef.current = [];
+    setLocalItems([]);
     setVaultUnlocked(false);
-    setDriveConnected(false);
-    setBrowseTicket(null);
     setSelectedItem(null);
     setItems([]);
     const nextStatus = await fetchVaultAuthStatus().catch(() => null);
     if (nextStatus) setAuthStatus(nextStatus);
-  };
-
-  const handleGoogleSignIn = async () => {
-    setDriveError(null);
-    try {
-      const res = await signInGoogleDrive();
-      setDriveUserEmail(res.user.email || null);
-      setDriveConnected(true);
-      setDataSource('oauth');
-      const ticketRes = await createBrowseSessionTicket().catch(() => null);
-      if (ticketRes) setBrowseTicket(ticketRes.ticket);
-    } catch (err: unknown) {
-      setDriveError(err instanceof Error ? err.message : 'Google sign-in failed or cancelled.');
-    }
   };
 
   const handleSaveAppsScript = (e: React.FormEvent) => {
@@ -421,12 +595,12 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
     setAppsScriptKey(cleanedKey);
     setAppsScriptRootId(cleanedRoot);
     setAppsScriptRootDraft(cleanedRoot);
-    setFolderTrail([
-      {
-        id: cleanedRoot,
-        name: cleanedRoot === 'root' ? 'My Drive' : 'Root Folder',
-      },
-    ]);
+    const rootCrumb: FolderCrumb = {
+      id: cleanedRoot,
+      name: cleanedRoot === 'root' ? 'My Drive' : 'Root Folder',
+    };
+    setFolderHistory([[rootCrumb]]);
+    setHistoryIndex(0);
     setDataSource('apps_script');
     try {
       window.localStorage.setItem(APPS_SCRIPT_STORAGE_KEY, cleaned);
@@ -434,7 +608,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
       if (cleanedKey) window.sessionStorage.setItem(APPS_SCRIPT_KEY_SESSION_KEY, cleanedKey);
       else window.sessionStorage.removeItem(APPS_SCRIPT_KEY_SESSION_KEY);
     } catch {}
-    setShowEndpointInput(false);
+    setShowEndpointStudio(false);
   };
 
   const handleResetAppsScriptDefault = () => {
@@ -444,7 +618,8 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
     setAppsScriptUrl(DEFAULT_APPS_SCRIPT_URL);
     setAppsScriptKey('');
     setAppsScriptRootId('root');
-    setFolderTrail([{ id: 'root', name: 'My Drive' }]);
+    setFolderHistory([[{ id: 'root', name: 'My Drive' }]]);
+    setHistoryIndex(0);
     setDataSource('apps_script');
     setDriveError(null);
     setAppsScriptAuthRequired(false);
@@ -452,6 +627,58 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
       window.localStorage.setItem(APPS_SCRIPT_STORAGE_KEY, DEFAULT_APPS_SCRIPT_URL);
       window.localStorage.removeItem(APPS_SCRIPT_ROOT_FOLDER_KEY);
       window.sessionStorage.removeItem(APPS_SCRIPT_KEY_SESSION_KEY);
+    } catch {}
+  };
+
+  const handleLocalFolderPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+
+    for (const u of localObjectUrlsRef.current) URL.revokeObjectURL(u);
+    localObjectUrlsRef.current = [];
+
+    const mapped: VaultDriveItem[] = [];
+    for (let i = 0; i < fileList.length; i++) {
+      const f = fileList[i];
+      const lower = f.name.toLowerCase();
+      const isVideo =
+        f.type.startsWith('video/') || /\.(mp4|m4v|mkv|mov|webm|avi|ts|3gp)$/.test(lower);
+      const isImage =
+        f.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|bmp|avif|svg)$/.test(lower);
+      const isAudio = f.type.startsWith('audio/') || /\.(mp3|wav|aac|m4a|flac|ogg)$/.test(lower);
+      if (!isVideo && !isImage && !isAudio) continue;
+
+      const blobUrl = URL.createObjectURL(f);
+      localObjectUrlsRef.current.push(blobUrl);
+      mapped.push({
+        id: `local_${i}_${f.name}`,
+        name: f.webkitRelativePath || f.name,
+        mimeType: f.type || (isVideo ? 'video/mp4' : isImage ? 'image/jpeg' : 'audio/mpeg'),
+        size: f.size,
+        modifiedTime: new Date(f.lastModified).toISOString(),
+        parents: ['local'],
+        thumbnailLink: isImage ? blobUrl : undefined,
+        directStreamUrl: blobUrl,
+        isFolder: false,
+        isVideo,
+        isImage,
+        isAudio,
+      });
+    }
+
+    setLocalItems(mapped);
+    setDataSource('local');
+    setDriveError(null);
+    setFolderHistory([[{ id: 'local', name: t.localFolder }]]);
+    setHistoryIndex(0);
+    setSelectedItem(null);
+  };
+
+  const handleCopyCodeGs = async () => {
+    try {
+      await navigator.clipboard.writeText(RECOMMENDED_APPS_SCRIPT_CODE);
+      setCopiedCodeGs(true);
+      window.setTimeout(() => setCopiedCodeGs(false), 2200);
     } catch {}
   };
 
@@ -473,42 +700,36 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
     setActiveView(clean);
   };
 
-  // Player Seek & Toggle
-  const togglePlay = () => {
-    const vid = videoRef.current;
-    if (!vid) return;
-    if (vid.paused) vid.play().catch(() => {});
-    else vid.pause();
-  };
-
-  const seekBy = (delta: number) => {
-    const vid = videoRef.current;
-    if (!vid) return;
-    const maxD = Number.isFinite(vid.duration) ? vid.duration : durationSec || 0;
-    const target = Math.max(0, Math.min(vid.currentTime + delta, maxD || vid.currentTime + delta));
-    vid.currentTime = target;
-    setCurrentTime(target);
-  };
-
-  // Resolve real thumbnail/stream URLs for a DriveVaultItem
-  const getItemThumbUrl = (item: VaultDriveItem): string | null => {
-    if (dataSource === 'oauth' && browseTicket && driveConnected) {
-      return `/api/media-vault/drive/thumbnail/${encodeURIComponent(item.id)}?ticket=${encodeURIComponent(browseTicket)}`;
+  const handleSortHeader = (field: SortField) => {
+    if (sortField === field) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDir('asc');
     }
+  };
+
+  const switchViewMode = (mode: ViewMode) => {
+    setViewMode(mode);
+    try {
+      window.localStorage.setItem(VAULT_VIEW_STORAGE_KEY, mode);
+    } catch {}
+  };
+
+  // Resolve real thumbnail/stream URLs
+  const getItemThumbUrl = (item: VaultDriveItem): string | null => {
     if (item.thumbnailLink) return item.thumbnailLink;
     return null;
   };
 
   const getItemStreamUrl = (item: VaultDriveItem): string => {
-    if (dataSource === 'oauth' && browseTicket && driveConnected) {
-      return `/api/media-vault/stream/${encodeURIComponent(item.id)}?ticket=${encodeURIComponent(browseTicket)}`;
-    }
+    if (dataSource === 'local' && item.directStreamUrl) return item.directStreamUrl;
     if (item.directStreamUrl) return item.directStreamUrl;
     if (item.thumbnailLink && item.isImage) return item.thumbnailLink;
     return item.webViewLink || '';
   };
 
-  // ── LOCKED VIEW: PERMANENT PASSWORD GATE (EMBEDDED INSIDE PANEL OR FULLSCREEN) ──
+  // ── LOCKED VIEW: PERMANENT PASSWORD GATE (INLINE INSIDE ADMIN PANEL) ──
   if (!vaultUnlocked) {
     const isFirstRun = authStatus.requiresFirstRunClaim;
     return (
@@ -524,11 +745,20 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
             <div className="space-y-1">
               <div className="text-xs font-mono text-rose-400">{PRIMARY_DRIVE_ACCOUNT}</div>
               <h1 className="font-display text-2xl font-bold tracking-tight text-white">
-                {isFirstRun ? 'Set Vault Password' : 'Unlock Media Vault'}
+                {isFirstRun ? t.setPasswordTitle : t.unlockTitle}
               </h1>
             </div>
-            <div className="w-9 h-9 border border-white/[0.12] bg-[#09090B] flex items-center justify-center text-rose-500 shrink-0">
-              <Lock className="w-4 h-4" />
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={toggleLanguage}
+                className="h-9 px-2.5 border border-white/[0.12] bg-[#09090B] text-xs font-mono text-zinc-300 hover:text-white cursor-pointer"
+              >
+                {t.langToggle}
+              </button>
+              <div className="w-9 h-9 border border-white/[0.12] bg-[#09090B] flex items-center justify-center text-rose-500">
+                <Lock className="w-4 h-4" />
+              </div>
             </div>
           </div>
 
@@ -545,7 +775,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
                 type="password"
                 value={passphrase}
                 onChange={(e) => setPassphrase(e.target.value)}
-                placeholder={isFirstRun ? 'Create password (min 6 chars)' : 'Enter vault password'}
+                placeholder={isFirstRun ? t.createPasswordPlaceholder : t.passwordPlaceholder}
                 autoComplete="current-password"
                 autoFocus
                 className="w-full h-11 pl-10 pr-3 bg-[#09090B] border border-white/[0.14] text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-rose-500"
@@ -557,7 +787,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
                 type="password"
                 value={confirmPassphrase}
                 onChange={(e) => setConfirmPassphrase(e.target.value)}
-                placeholder="Confirm vault password"
+                placeholder={t.confirmPasswordPlaceholder}
                 autoComplete="new-password"
                 className="w-full h-11 px-3 bg-[#09090B] border border-white/[0.14] text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-rose-500"
               />
@@ -568,7 +798,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
               disabled={authBusy}
               className="w-full h-11 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
             >
-              {authBusy ? 'Verifying…' : isFirstRun ? 'Set Password & Unlock' : 'Unlock'}
+              {authBusy ? t.verifying : isFirstRun ? t.setAndUnlockAction : t.unlockAction}
             </button>
           </form>
         </div>
@@ -576,7 +806,62 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
     );
   }
 
-  // ── UNLOCKED VIEW: UNIFIED NATIVE MEDIA VIEW (ZERO DASHBOARD, ZERO FAKE DATA) ──
+  // Recursive Explorer Folder Tree Renderer
+  const renderTreeNodes = (parentId: string, depth: number) => {
+    const children = folderTreeMap[parentId];
+    if (!children || children.length === 0) return null;
+    return children.map((node) => {
+      const isExpanded = Boolean(expandedTreeIds[node.id]);
+      const isActive = currentFolder.id === node.id && dataSource !== 'local';
+      return (
+        <div key={node.id}>
+          <div
+            className={`flex items-center gap-1 pr-2 py-1 text-xs cursor-pointer transition-colors ${
+              isActive
+                ? 'bg-rose-600/20 text-white font-semibold'
+                : 'text-zinc-300 hover:bg-white/[0.05] hover:text-white'
+            }`}
+            style={{ paddingLeft: `${8 + depth * 12}px` }}
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleToggleTreeNode(node);
+              }}
+              aria-label="Expand folder"
+              className="w-4 h-4 flex items-center justify-center text-zinc-500 hover:text-white shrink-0"
+            >
+              {isExpanded ? (
+                <ChevronDown className="w-3 h-3" />
+              ) : (
+                <ChevronRight className="w-3 h-3" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDataSource('apps_script');
+                setExpandedTreeIds((prev) => ({ ...prev, [node.id]: true }));
+                navigateToTrail([{ id: appsScriptRootId || 'root', name: t.myDrive }, node]);
+              }}
+              className="flex-1 min-w-0 flex items-center gap-1.5 text-left truncate cursor-pointer"
+            >
+              {isActive ? (
+                <FolderOpen className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              ) : (
+                <Folder className="w-3.5 h-3.5 text-amber-400/90 shrink-0" />
+              )}
+              <span className="truncate">{node.name}</span>
+            </button>
+          </div>
+          {isExpanded && renderTreeNodes(node.id, depth + 1)}
+        </div>
+      );
+    });
+  };
+
+  // ── UNLOCKED VIEW: WINDOWS EXPLORER + VLC DECK + SUBDOMAIN WEB VIEW ──
   const isSubdomainWebView = activeView !== 'drive';
   const isSelfHost =
     typeof window !== 'undefined' &&
@@ -585,18 +870,30 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
     isSelfHost || (Boolean(frameBlockedMap[activeView]) && !forceIframeMap[activeView]);
   const probeMeta = frameProbeStatus[activeView];
 
+  const rootTreeId = appsScriptRootId || 'root';
+
   return (
     <div
       className={
         embedded
-          ? 'min-h-[680px] border border-white/[0.1] bg-[#09090B] text-zinc-100 flex flex-col'
+          ? 'min-h-[720px] border border-white/[0.1] bg-[#09090B] text-zinc-100 flex flex-col'
           : 'min-h-screen bg-[#09090B] text-zinc-100 flex flex-col'
       }
     >
-      {/* Row 1: 3-Zone Top Bar (Account — Drive + Subdomain Dropdown — Pinned Lock) */}
-      <header className="h-12 px-4 sm:px-6 border-b border-white/[0.08] bg-[#0B0B0F] flex items-center justify-between gap-4 shrink-0">
+      {/* Hidden PC Directory Picker Input */}
+      <input
+        ref={localFolderInputRef}
+        type="file"
+        multiple
+        webkitdirectory=""
+        onChange={handleLocalFolderPick}
+        className="hidden"
+      />
+
+      {/* Row 1: 3-Zone Top Bar (Account — Drive + Subdomain Select + Language — Pinned Lock) */}
+      <header className="h-12 px-4 sm:px-5 border-b border-white/[0.08] bg-[#0B0B0F] flex items-center justify-between gap-3 shrink-0">
         <span className="text-xs font-mono font-semibold text-white whitespace-nowrap shrink-0">
-          {driveUserEmail || PRIMARY_DRIVE_ACCOUNT}
+          {PRIMARY_DRIVE_ACCOUNT}
         </span>
 
         <div className="flex items-center gap-1.5 min-w-0">
@@ -609,7 +906,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
                 : 'bg-[#111115] border-white/[0.1] text-zinc-300 hover:text-white'
             }`}
           >
-            Drive
+            {t.driveBtn}
           </button>
 
           <select
@@ -619,9 +916,9 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
               const val = e.target.value;
               setActiveView(val || 'drive');
             }}
-            className="h-8 max-w-[220px] px-2.5 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-200 focus:outline-none focus:border-rose-500 cursor-pointer"
+            className="h-8 max-w-[200px] px-2.5 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-200 focus:outline-none focus:border-rose-500 cursor-pointer"
           >
-            <option value="">Subdomains…</option>
+            <option value="">{t.subdomainsPlaceholder}</option>
             {allSubdomainHosts.map((host) => (
               <option key={host} value={host}>
                 {host}
@@ -632,29 +929,38 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
           <button
             type="button"
             onClick={() => setShowAddHost((v) => !v)}
-            title="Add *.handsandhead.com subdomain"
-            aria-label="Add *.handsandhead.com subdomain"
+            title={t.addSubdomainTitle}
+            aria-label={t.addSubdomainTitle}
             className="h-8 w-8 border border-white/[0.12] bg-[#111115] text-zinc-400 hover:text-white cursor-pointer inline-flex items-center justify-center shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleLanguage}
+            title="Switch বাংলা / English"
+            className="h-8 px-2.5 border border-white/[0.12] bg-[#111115] text-xs font-mono text-zinc-200 hover:text-white cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {t.langToggle}
           </button>
         </div>
 
         <button
           type="button"
           onClick={handleLock}
-          title="Lock Vault"
-          className="h-8 px-3.5 bg-[#111115] border border-white/[0.14] hover:border-rose-500 text-xs font-mono text-zinc-200 cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+          title={t.lockBtn}
+          className="h-8 px-3 bg-[#111115] border border-white/[0.14] hover:border-rose-500 text-xs font-mono text-zinc-200 cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
         >
           <Lock className="w-3.5 h-3.5 text-rose-400" />
-          <span>Lock</span>
+          <span>{t.lockBtn}</span>
         </button>
       </header>
 
-      {/* Row 2: Non-Clipping Compact Subdomain Quick-Switch Strip */}
+      {/* Row 2: Non-Clipping Subdomain Quick-Switch Strip */}
       <nav
         aria-label="Subdomain quick switcher"
-        className="px-4 sm:px-6 py-1.5 border-b border-white/[0.08] bg-[#0D0D12] flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0"
+        className="px-4 sm:px-5 py-1.5 border-b border-white/[0.08] bg-[#0D0D12] flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0"
       >
         {allSubdomainHosts.map((host) => {
           const preset = DEFAULT_SUBDOMAINS.find((s) => s.host === host);
@@ -681,7 +987,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
       {showAddHost && (
         <form
           onSubmit={handleAddCustomSubdomain}
-          className="px-4 sm:px-6 py-2 bg-[#0D0D12] border-b border-white/[0.08] flex items-center gap-2"
+          className="px-4 sm:px-5 py-2 bg-[#0D0D12] border-b border-white/[0.08] flex items-center gap-2"
         >
           <input
             type="text"
@@ -699,7 +1005,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
         </form>
       )}
 
-      {/* ── VIEW 1: UNIFIED WEB VIEW FOR *.handsandhead.com SUBDOMAINS ── */}
+      {/* ── VIEW 1: SUBDOMAIN WEB VIEW ── */}
       {isSubdomainWebView ? (
         <main className="flex-1 flex flex-col bg-[#09090B] min-h-0">
           <div className="px-4 sm:px-6 py-2 bg-[#0D0D12] border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
@@ -709,9 +1015,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
                 <>
                   <span aria-hidden="true">·</span>
                   <span className={probeMeta.ok ? 'text-emerald-400' : 'text-zinc-500'}>
-                    {probeMeta.ok
-                      ? `${probeMeta.latencyMs ?? 0}ms`
-                      : 'Unreachable'}
+                    {probeMeta.ok ? `${probeMeta.latencyMs ?? 0}ms` : 'Unreachable'}
                   </span>
                 </>
               )}
@@ -779,7 +1083,7 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
                     onClick={() => setActiveView('drive')}
                     className="h-9 px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-zinc-300 hover:text-white cursor-pointer"
                   >
-                    Back to Drive
+                    {t.driveBtn}
                   </button>
                 </div>
               </div>
@@ -793,216 +1097,106 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
               onError={() =>
                 setFrameBlockedMap((prev) => ({ ...prev, [activeView]: true }))
               }
-              className="flex-1 w-full min-h-[75vh] bg-black border-0"
+              className="flex-1 w-full min-h-[72vh] bg-black border-0"
             />
           )}
         </main>
       ) : (
-        /* ── VIEW 2: GOOGLE DRIVE BROWSER + ACTIVE VIDEO/IMAGE PLAYER ── */
-        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-5">
-          {/* Active Media Player Stage (Visible only when a file is selected) */}
-          {selectedItem && (
-            <div className="border border-white/[0.14] bg-[#0B0B0F]">
-              <div className="px-4 py-2.5 border-b border-white/[0.08] flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-sm font-medium text-white truncate">
-                    {selectedItem.name}
-                  </div>
-                  <div className="text-[11px] font-mono text-zinc-400 tabular-nums">
-                    {formatBytesCompact(selectedItem.size)}
-                    {selectedItem.isVideo && durationSec > 0
-                      ? ` · ${formatTimecode(currentTime)} / ${formatTimecode(durationSec)}`
-                      : ''}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {selectedItem.webViewLink && (
-                    <a
-                      href={selectedItem.webViewLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Open in Drive"
-                      className="h-8 px-2.5 border border-white/[0.12] bg-[#111115] text-xs font-mono text-zinc-300 hover:text-white inline-flex items-center gap-1"
-                    >
-                      <span>Drive</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setSelectedItem(null)}
-                    title="Close player"
-                    aria-label="Close player"
-                    className="h-8 w-8 border border-white/[0.12] bg-[#111115] text-zinc-300 hover:text-white cursor-pointer inline-flex items-center justify-center shrink-0"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="relative aspect-video max-h-[65vh] w-full bg-black flex items-center justify-center overflow-hidden">
-                {selectedItem.isImage ? (
-                  <img
-                    src={getItemStreamUrl(selectedItem)}
-                    alt={selectedItem.name}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain bg-black"
-                  />
-                ) : (
-                  <video
-                    ref={videoRef}
-                    key={selectedItem.id}
-                    src={getItemStreamUrl(selectedItem)}
-                    poster={getItemThumbUrl(selectedItem) || undefined}
-                    preload="metadata"
-                    controls
-                    playsInline
-                    onClick={togglePlay}
-                    onLoadedMetadata={(e) => {
-                      setDurationSec(e.currentTarget.duration || 0);
-                      e.currentTarget.playbackRate = playbackRate;
-                    }}
-                    onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                    onPlay={() => setIsPlaying(true)}
-                    onPause={() => setIsPlaying(false)}
-                    className="w-full h-full object-contain bg-black"
-                  />
-                )}
-              </div>
-
-              {selectedItem.isVideo && (
-                <div className="px-4 py-2.5 border-t border-white/[0.08] bg-[#0D0D12] flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => seekBy(-60)}
-                      className="h-8 px-2.5 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-200 hover:text-white cursor-pointer"
-                    >
-                      -60s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => seekBy(-10)}
-                      className="h-8 px-2.5 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-200 hover:text-white cursor-pointer"
-                    >
-                      -10s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={togglePlay}
-                      title={isPlaying ? 'Pause' : 'Play'}
-                      aria-label={isPlaying ? 'Pause' : 'Play'}
-                      className="h-8 w-9 bg-zinc-100 text-zinc-950 cursor-pointer inline-flex items-center justify-center"
-                    >
-                      {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => seekBy(10)}
-                      className="h-8 px-2.5 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-200 hover:text-white cursor-pointer"
-                    >
-                      +10s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => seekBy(60)}
-                      className="h-8 px-2.5 bg-[#111115] border border-white/[0.12] text-xs font-mono text-zinc-200 hover:text-white cursor-pointer"
-                    >
-                      +60s
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    {SPEED_OPTIONS.map((spd) => (
-                      <button
-                        key={spd}
-                        type="button"
-                        onClick={() => setPlaybackRate(spd)}
-                        className={`h-8 px-2 border text-xs font-mono cursor-pointer ${
-                          playbackRate === spd
-                            ? 'bg-zinc-100 border-zinc-100 text-zinc-950 font-semibold'
-                            : 'bg-[#111115] border-white/[0.12] text-zinc-400 hover:text-white'
-                        }`}
-                      >
-                        {spd}x
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
+        /* ── VIEW 2: WINDOWS EXPLORER + VLC PLAYER ── */
+        <div className="flex-1 flex flex-col min-h-0">
+          {/* Windows Explorer Navigation & Address Toolbar */}
+          <div className="px-3.5 py-2 border-b border-white/[0.08] bg-[#0D0D12] flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowNavPane((v) => !v)}
+                title={t.navTreeTitle}
+                aria-label={t.navTreeTitle}
+                className={`h-8 w-8 border cursor-pointer inline-flex items-center justify-center ${
+                  showNavPane
+                    ? 'border-zinc-200 bg-zinc-100 text-zinc-950'
+                    : 'border-white/[0.12] bg-[#111115] text-zinc-300 hover:text-white'
+                }`}
+              >
+                <PanelLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={historyIndex <= 0}
+                onClick={goBack}
+                title={t.backTitle}
+                className="h-8 w-8 border border-white/[0.12] bg-[#111115] disabled:opacity-35 text-zinc-300 hover:text-white cursor-pointer inline-flex items-center justify-center"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={historyIndex >= folderHistory.length - 1}
+                onClick={goForward}
+                title={t.forwardTitle}
+                className="h-8 w-8 border border-white/[0.12] bg-[#111115] disabled:opacity-35 text-zinc-300 hover:text-white cursor-pointer inline-flex items-center justify-center"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={folderTrail.length <= 1}
+                onClick={goUp}
+                title={t.upTitle}
+                className="h-8 w-8 border border-white/[0.12] bg-[#111115] disabled:opacity-35 text-zinc-300 hover:text-white cursor-pointer inline-flex items-center justify-center"
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+              </button>
             </div>
-          )}
 
-          {/* Drive Connection & Browser Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* Folder Breadcrumbs */}
-            <div className="flex flex-wrap items-center gap-1 text-xs font-mono">
+            {/* Address Bar Breadcrumbs */}
+            <div className="flex-1 min-w-[200px] h-8 px-2.5 bg-[#09090B] border border-white/[0.12] flex items-center gap-1 overflow-x-auto scrollbar-none text-xs font-mono">
+              <HardDrive className="w-3.5 h-3.5 text-rose-400 shrink-0 mr-1" />
               {folderTrail.map((crumb, idx) => (
-                <React.Fragment key={crumb.id}>
-                  {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-zinc-600" />}
+                <React.Fragment key={`${crumb.id}-${idx}`}>
+                  {idx > 0 && <ChevronRight className="w-3 h-3 text-zinc-600 shrink-0" />}
                   <button
                     type="button"
-                    onClick={() => setFolderTrail((prev) => prev.slice(0, idx + 1))}
-                    className={`px-2 py-1 cursor-pointer ${
+                    onClick={() => navigateToTrail(folderTrail.slice(0, idx + 1))}
+                    className={`px-1.5 py-0.5 cursor-pointer whitespace-nowrap shrink-0 ${
                       idx === folderTrail.length - 1
                         ? 'text-white font-semibold'
                         : 'text-zinc-400 hover:text-white'
                     }`}
                   >
-                    {crumb.name}
+                    {idx === 0 && crumb.id === 'root' ? t.myDrive : crumb.name}
                   </button>
                 </React.Fragment>
               ))}
-
-              {driveConnected && (
-                <button
-                  type="button"
-                  onClick={() => setFolderTrail([{ id: 'sharedWithMe', name: 'Shared with me' }])}
-                  className="ml-2 px-2 py-1 border border-white/[0.1] bg-[#111115] text-[11px] text-zinc-400 hover:text-white cursor-pointer"
-                >
-                  Shared
-                </button>
-              )}
-
-              {sharedDrives.map((sd) => (
-                <button
-                  key={sd.id}
-                  type="button"
-                  onClick={() => setFolderTrail([{ id: sd.id, name: sd.name }])}
-                  className="px-2 py-1 border border-white/[0.1] bg-[#111115] text-[11px] text-zinc-400 hover:text-white cursor-pointer"
-                >
-                  {sd.name}
-                </button>
-              ))}
             </div>
 
-            {/* Search, Filter & Real Drive Controls */}
-            <div className="flex flex-wrap items-center gap-2">
+            {/* Search, Type Filter, View Mode, Sync & OAuth */}
+            <div className="flex flex-wrap items-center gap-1.5">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search Drive"
-                  className="h-8 w-44 sm:w-56 pl-8 pr-2.5 bg-[#111115] border border-white/[0.12] text-xs text-white focus:outline-none focus:border-rose-500"
+                  placeholder={t.searchPlaceholder}
+                  className="h-8 w-36 sm:w-44 pl-8 pr-2 bg-[#111115] border border-white/[0.12] text-xs text-white focus:outline-none focus:border-rose-500"
                 />
               </div>
 
               <div className="flex items-center border border-white/[0.12] bg-[#111115] p-0.5">
                 {(
                   [
-                    { id: 'all' as const, label: 'All' },
-                    { id: 'video' as const, label: 'Videos' },
-                    { id: 'image' as const, label: 'Images' },
-                    { id: 'folder' as const, label: 'Folders' },
+                    { id: 'all' as const, label: t.filterAll },
+                    { id: 'video' as const, label: t.filterVideos },
+                    { id: 'image' as const, label: t.filterImages },
+                    { id: 'folder' as const, label: t.filterFolders },
                   ] as const
                 ).map((f) => (
                   <button
                     key={f.id}
                     type="button"
                     onClick={() => setMimeFilter(f.id)}
-                    className={`px-2 py-1 text-[11px] font-mono cursor-pointer ${
+                    className={`px-2 py-1 text-[11px] font-mono cursor-pointer whitespace-nowrap ${
                       mimeFilter === f.id
                         ? 'bg-zinc-100 text-zinc-950 font-semibold'
                         : 'text-zinc-400 hover:text-white'
@@ -1013,11 +1207,41 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
                 ))}
               </div>
 
+              {/* Grid / Details View Switcher */}
+              <div className="flex items-center border border-white/[0.12] bg-[#111115] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => switchViewMode('grid')}
+                  title={t.viewGrid}
+                  className={`h-7 px-2 inline-flex items-center gap-1 text-[11px] font-mono cursor-pointer ${
+                    viewMode === 'grid'
+                      ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{t.viewGrid}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchViewMode('details')}
+                  title={t.viewDetails}
+                  className={`h-7 px-2 inline-flex items-center gap-1 text-[11px] font-mono cursor-pointer ${
+                    viewMode === 'details'
+                      ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <List className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{t.viewDetails}</span>
+                </button>
+              </div>
+
               <button
                 type="button"
                 onClick={() => loadFolder({ bypassCache: true })}
-                title="Refresh Drive"
-                aria-label="Refresh Drive"
+                title={t.refreshTitle}
+                aria-label={t.refreshTitle}
                 className="h-8 w-8 border border-white/[0.12] bg-[#111115] text-zinc-300 hover:text-white cursor-pointer inline-flex items-center justify-center"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loadingFiles ? 'animate-spin' : ''}`} />
@@ -1025,282 +1249,508 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({ embedded = false
 
               <button
                 type="button"
-                onClick={() => setShowEndpointInput((v) => !v)}
-                title="Apps Script Endpoint"
-                aria-label="Apps Script Endpoint"
-                className={`h-8 px-2.5 border text-xs font-mono cursor-pointer inline-flex items-center gap-1.5 ${
-                  appsScriptUrl
-                    ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-300'
-                    : 'border-white/[0.12] bg-[#111115] text-zinc-300 hover:text-white'
+                onClick={() => setShowEndpointStudio((v) => !v)}
+                className={`h-8 px-2.5 border text-xs font-mono cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
+                  showEndpointStudio || appsScriptAuthRequired
+                    ? 'border-rose-500 bg-rose-600/20 text-white'
+                    : 'border-white/[0.12] bg-[#111115] text-zinc-200 hover:text-white'
                 }`}
               >
                 <Link2 className="w-3.5 h-3.5" />
-                <span>Endpoint</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleGoogleSignIn}
-                className="h-8 px-3 bg-white text-[#1f1f1f] hover:bg-zinc-200 text-xs font-medium cursor-pointer inline-flex items-center gap-2 shrink-0"
-              >
-                <svg viewBox="0 0 48 48" className="w-4 h-4 shrink-0">
-                  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-                  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-                  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-                </svg>
-                <span>{driveConnected ? 'Switch Account' : 'Sign in with Google'}</span>
+                <span>{t.endpointBtn}</span>
               </button>
             </div>
           </div>
 
-          {/* Inline Apps Script Endpoint, Root folderId & Optional ?key= Configuration */}
-          {showEndpointInput && (
-            <form
-              onSubmit={handleSaveAppsScript}
-              className="p-3 bg-[#111115] border border-white/[0.12] flex flex-wrap items-center gap-2"
-            >
-              <input
-                type="url"
-                value={appsScriptDraft}
-                onChange={(e) => setAppsScriptDraft(e.target.value)}
-                placeholder={DEFAULT_APPS_SCRIPT_URL}
-                aria-label="Apps Script Web App URL"
-                className="h-9 flex-1 min-w-[240px] px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-white focus:outline-none focus:border-rose-500"
-              />
-              <input
-                type="text"
-                value={appsScriptRootDraft}
-                onChange={(e) => setAppsScriptRootDraft(e.target.value)}
-                placeholder="Root folderId (or root)"
-                aria-label="Root folderId"
-                className="h-9 w-44 px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-white focus:outline-none focus:border-rose-500"
-              />
-              <input
-                type="password"
-                value={appsScriptKeyDraft}
-                onChange={(e) => setAppsScriptKeyDraft(e.target.value)}
-                placeholder="Optional key param"
-                aria-label="Optional key parameter"
-                autoComplete="off"
-                className="h-9 w-40 px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-white focus:outline-none focus:border-rose-500"
-              />
-              <button
-                type="submit"
-                className="h-9 px-4 bg-zinc-100 text-zinc-950 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Apply
-              </button>
-              <button
-                type="button"
-                onClick={handleResetAppsScriptDefault}
-                className="h-9 px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-zinc-300 hover:text-white cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Reset
-              </button>
-            </form>
-          )}
+          {/* Apps Script Sync & Code.gs Configuration Drawer */}
+          {showEndpointStudio && (
+            <section className="border-b border-white/[0.1] bg-[#111115] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-white">{t.setupGuideTitle}</span>
+                  <span className="px-2 py-0.5 text-[11px] font-mono bg-zinc-100 text-zinc-950 font-semibold">
+                    {t.tabAppsScript}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowEndpointStudio(false)}
+                  className="text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-          {driveError && (
-            <div className="p-3 border border-rose-500/50 bg-rose-950/30 text-xs font-mono text-rose-200 flex flex-wrap items-center justify-between gap-3">
-              <span>{driveError}</span>
-              <div className="flex items-center gap-2 shrink-0">
-                {appsScriptAuthRequired && (
-                  <>
+              <div className="space-y-3">
+                <form onSubmit={handleSaveAppsScript} className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="url"
+                    value={appsScriptDraft}
+                    onChange={(e) => setAppsScriptDraft(e.target.value)}
+                    placeholder={DEFAULT_APPS_SCRIPT_URL}
+                    aria-label="Apps Script Web App URL"
+                    className="h-9 flex-1 min-w-[240px] px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-white focus:outline-none focus:border-rose-500"
+                  />
+                  <input
+                    type="text"
+                    value={appsScriptRootDraft}
+                    onChange={(e) => setAppsScriptRootDraft(e.target.value)}
+                    placeholder="Folder ID / root"
+                    aria-label="Root folderId"
+                    className="h-9 w-40 px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-white focus:outline-none focus:border-rose-500"
+                  />
+                  <input
+                    type="password"
+                    value={appsScriptKeyDraft}
+                    onChange={(e) => setAppsScriptKeyDraft(e.target.value)}
+                    placeholder="?key="
+                    aria-label="Optional key parameter"
+                    autoComplete="off"
+                    className="h-9 w-36 px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-white focus:outline-none focus:border-rose-500"
+                  />
+                  <button
+                    type="submit"
+                    className="h-9 px-4 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    {t.applyBtn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetAppsScriptDefault}
+                    className="h-9 px-3 bg-[#09090B] border border-white/[0.14] text-xs font-mono text-zinc-300 hover:text-white cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    {t.resetBtn}
+                  </button>
+                </form>
+
+                <div className="border border-white/[0.08] bg-[#09090B] p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="space-y-1 text-xs text-zinc-300">
+                    <div className="text-amber-300 font-medium">{t.appsScriptHintShort}</div>
+                    {t.appsScriptSteps.map((step) => (
+                      <div key={step} className="text-zinc-400">
+                        {step}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setShowEndpointInput(true)}
-                      className="h-7 px-2.5 bg-[#09090B] border border-white/[0.16] text-[11px] font-mono text-white hover:border-rose-400 cursor-pointer whitespace-nowrap shrink-0"
+                      onClick={handleCopyCodeGs}
+                      className="h-8 px-3 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
                     >
-                      Set Key / Folder
+                      {copiedCodeGs ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>{copiedCodeGs ? t.copiedCodeGs : t.copyCodeGs}</span>
                     </button>
                     <a
-                      href={appsScriptUrl}
+                      href="https://script.google.com/home"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="h-7 px-2.5 bg-rose-600 hover:bg-rose-500 text-[11px] font-mono text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                      className="h-8 px-3 bg-[#111115] border border-white/[0.14] text-xs font-mono text-zinc-200 hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap"
                     >
-                      <span>Open Script</span>
+                      <span>script.google.com</span>
                       <ExternalLink className="w-3 h-3" />
                     </a>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDriveError(null);
-                    setAppsScriptAuthRequired(false);
-                  }}
-                  aria-label="Dismiss error"
-                  className="text-rose-300 hover:text-white cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                  </div>
+                </div>
               </div>
-            </div>
+            </section>
           )}
 
-          {/* Unconfigured Empty State (Zero Fake/Mock Items) */}
-          {!driveConnected && !appsScriptUrl ? (
-            <div className="min-h-[420px] border border-white/[0.1] bg-[#0D0D12] flex flex-col items-center justify-center p-8 text-center space-y-4">
-              <div className="text-sm font-mono text-zinc-300">{PRIMARY_DRIVE_ACCOUNT}</div>
-              <p className="text-xs text-zinc-500 max-w-sm">
-                Sign in with Google or set an Apps Script endpoint to browse your real folders, videos, and images.
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleGoogleSignIn}
-                  className="h-10 px-5 bg-white text-[#1f1f1f] hover:bg-zinc-200 text-xs font-medium cursor-pointer inline-flex items-center gap-2.5"
-                >
-                  <svg viewBox="0 0 48 48" className="w-4 h-4 shrink-0">
-                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-                  </svg>
-                  <span>Sign in with Google</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowEndpointInput(true)}
-                  className="h-10 px-4 bg-[#111115] border border-white/[0.14] text-xs font-mono text-zinc-200 hover:text-white cursor-pointer"
-                >
-                  Use Apps Script URL
-                </button>
-              </div>
-            </div>
-          ) : loadingFiles && items.length === 0 ? (
-            <div className="min-h-[320px] border border-white/[0.08] bg-[#0D0D12] flex items-center justify-center text-xs font-mono text-zinc-400">
-              Loading {currentFolder.name}…
-            </div>
-          ) : items.length === 0 ? (
-            <div className="min-h-[320px] border border-white/[0.08] bg-[#0D0D12] flex flex-col items-center justify-center gap-3 p-6 text-center">
-              <div className="text-xs font-mono text-zinc-400">
-                {driveError
-                  ? 'Unable to load items from this endpoint.'
-                  : 'Folder is empty'}
-              </div>
-              {driveError && (
-                <div className="flex flex-wrap items-center justify-center gap-2">
+          {/* Explorer Split Pane (Left Tree + Right Workspace & VLC Stage) */}
+          <div className="flex-1 flex min-h-0">
+            {/* Left Collapsible Windows Explorer Folder Tree */}
+            {showNavPane && (
+              <aside className="w-56 xl:w-64 border-r border-white/[0.08] bg-[#0B0B0F] flex flex-col shrink-0 overflow-y-auto">
+                <div className="px-3 py-2 border-b border-white/[0.06] text-[11px] font-mono text-zinc-400">
+                  {t.quickAccess}
+                </div>
+
+                <div className="py-1 space-y-0.5">
                   <button
                     type="button"
-                    onClick={() => loadFolder({ bypassCache: true })}
-                    className="h-8 px-3 bg-[#111115] border border-white/[0.14] text-xs font-mono text-zinc-200 hover:text-white cursor-pointer"
+                    onClick={() => {
+                      setDataSource('apps_script');
+                      navigateToTrail([{ id: rootTreeId, name: t.myDrive }]);
+                    }}
+                    className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 cursor-pointer ${
+                      dataSource !== 'local' && currentFolder.id === rootTreeId
+                        ? 'bg-rose-600/20 text-white font-semibold'
+                        : 'text-zinc-300 hover:bg-white/[0.05]'
+                    }`}
                   >
-                    Retry
+                    <HardDrive className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                    <span className="truncate">{t.myDrive}</span>
                   </button>
+
                   <button
                     type="button"
-                    onClick={() => setShowEndpointInput(true)}
-                    className="h-8 px-3 bg-zinc-100 text-zinc-950 text-xs font-semibold cursor-pointer"
+                    onClick={() => localFolderInputRef.current?.click()}
+                    className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 cursor-pointer ${
+                      dataSource === 'local'
+                        ? 'bg-rose-600/20 text-white font-semibold'
+                        : 'text-zinc-300 hover:bg-white/[0.05]'
+                    }`}
                   >
-                    Configure Endpoint
+                    <Folder className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                    <span className="truncate">{t.localFolder}</span>
                   </button>
                 </div>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {/* Folders Row */}
-              {items.some((f) => f.isFolder) && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
-                  {items
-                    .filter((f) => f.isFolder)
-                    .map((folder) => (
-                      <button
-                        key={folder.id}
-                        type="button"
-                        onClick={() =>
-                          setFolderTrail((prev) => [...prev, { id: folder.id, name: folder.name }])
-                        }
-                        className="px-3.5 py-2.5 border border-white/[0.1] bg-[#111115] hover:border-white/[0.28] text-left cursor-pointer flex items-center gap-2.5"
-                      >
-                        <Folder className="w-4 h-4 text-rose-400 shrink-0" />
-                        <span className="text-xs font-medium text-zinc-100 truncate">
-                          {folder.name}
-                        </span>
-                      </button>
-                    ))}
+
+                <div className="px-3 py-2 border-t border-b border-white/[0.06] text-[11px] font-mono text-zinc-400">
+                  {t.folderTree}
+                </div>
+                <div className="flex-1 overflow-y-auto py-1">{renderTreeNodes(rootTreeId, 0)}</div>
+              </aside>
+            )}
+
+            {/* Right Main Explorer Viewport & VLC Stage */}
+            <main className="flex-1 min-w-0 p-4 space-y-4 overflow-y-auto">
+              {/* Inline Error Banner */}
+              {driveError && (
+                <div className="p-3 border border-rose-500/50 bg-rose-950/30 text-xs font-mono text-rose-200 flex flex-wrap items-center justify-between gap-2">
+                  <span>{driveError}</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setShowEndpointStudio(true)}
+                      className="h-7 px-2.5 bg-rose-600 hover:bg-rose-500 text-[11px] text-white font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      {t.setupGuideTitle}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDriveError(null)}
+                      aria-label="Dismiss error"
+                      className="text-rose-300 hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               )}
 
-              {/* Big object-fit: contain Media Grid (Videos & Still Images) */}
-              {items.some((f) => !f.isFolder) && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {items
-                    .filter((f) => !f.isFolder)
-                    .map((file) => {
-                      const thumb = getItemThumbUrl(file);
-                      const active = selectedItem?.id === file.id;
-                      const durMs = Number(file.videoMediaMetadata?.durationMillis || 0);
-                      const durSec = durMs > 0 ? durMs / 1000 : 0;
-                      return (
+              {/* VLC Media Player Deck (Single Active Video Element) */}
+              {selectedItem && (
+                <VlcPlayerDeck
+                  item={selectedItem}
+                  playlist={playlistItems}
+                  t={t}
+                  streamUrl={getItemStreamUrl(selectedItem)}
+                  thumbUrl={getItemThumbUrl(selectedItem)}
+                  onSelectItem={(item) => {
+                    setSelectedItem(item);
+                    setFocusedItemId(item.id);
+                  }}
+                  onClose={() => setSelectedItem(null)}
+                />
+              )}
+
+              {/* File Browser Content States */}
+              {!appsScriptUrl && dataSource !== 'local' ? (
+                <div className="min-h-[380px] border border-white/[0.1] bg-[#0D0D12] flex flex-col items-center justify-center p-6 text-center space-y-4">
+                  <div className="text-sm font-mono text-zinc-200">{PRIMARY_DRIVE_ACCOUNT}</div>
+                  <p className="text-xs text-zinc-400 max-w-md">{t.noSetupYet}</p>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowEndpointStudio(true)}
+                      className="h-9 px-4 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      {t.useAppsScriptBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => localFolderInputRef.current?.click()}
+                      className="h-9 px-4 bg-[#111115] border border-white/[0.14] text-xs font-mono text-zinc-200 hover:text-white cursor-pointer"
+                    >
+                      {t.localFolder}
+                    </button>
+                  </div>
+                </div>
+              ) : loadingFiles && sortedItems.length === 0 ? (
+                <div className="min-h-[320px] border border-white/[0.08] bg-[#0D0D12] flex items-center justify-center text-xs font-mono text-zinc-400">
+                  {t.loadingFolder} ({currentFolder.name})
+                </div>
+              ) : sortedItems.length === 0 ? (
+                <div className="min-h-[320px] border border-white/[0.08] bg-[#0D0D12] flex flex-col items-center justify-center gap-3 p-6 text-center">
+                  <div className="text-xs font-mono text-zinc-400">
+                    {driveError ? t.endpointEmptyHint : t.emptyFolder}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => loadFolder({ bypassCache: true })}
+                      className="h-8 px-3 bg-[#111115] border border-white/[0.14] text-xs font-mono text-zinc-200 hover:text-white cursor-pointer"
+                    >
+                      {t.refreshTitle}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowEndpointStudio(true)}
+                      className="h-8 px-3 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      {t.useAppsScriptBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => localFolderInputRef.current?.click()}
+                      className="h-8 px-3 bg-[#111115] border border-white/[0.14] text-xs font-mono text-zinc-200 hover:text-white cursor-pointer"
+                    >
+                      {t.localFolder}
+                    </button>
+                  </div>
+                </div>
+              ) : viewMode === 'details' ? (
+                /* ── WINDOWS EXPLORER DETAILS TABLE VIEW ── */
+                <div className="border border-white/[0.1] bg-[#0B0B0F] overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-white/[0.08] bg-[#111115] text-[11px] font-mono text-zinc-400">
+                        <th className="py-2 px-3 font-medium">
+                          <button
+                            type="button"
+                            onClick={() => handleSortHeader('name')}
+                            className="cursor-pointer hover:text-white"
+                          >
+                            {t.colName} {sortField === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                          </button>
+                        </th>
+                        <th className="py-2 px-3 font-medium w-24">
+                          <button
+                            type="button"
+                            onClick={() => handleSortHeader('type')}
+                            className="cursor-pointer hover:text-white"
+                          >
+                            {t.colType} {sortField === 'type' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                          </button>
+                        </th>
+                        <th className="py-2 px-3 font-medium w-40">
+                          <button
+                            type="button"
+                            onClick={() => handleSortHeader('modified')}
+                            className="cursor-pointer hover:text-white"
+                          >
+                            {t.colModified}{' '}
+                            {sortField === 'modified' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                          </button>
+                        </th>
+                        <th className="py-2 px-3 font-medium w-24 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleSortHeader('size')}
+                            className="cursor-pointer hover:text-white"
+                          >
+                            {t.colSize} {sortField === 'size' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                          </button>
+                        </th>
+                        <th className="py-2 px-3 font-medium w-24 text-right">{t.colDuration}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.05] text-xs">
+                      {sortedItems.map((entry) => {
+                        const isSelected =
+                          selectedItem?.id === entry.id || focusedItemId === entry.id;
+                        const durMs = Number(entry.videoMediaMetadata?.durationMillis || 0);
+                        const typeLabel = entry.isFolder
+                          ? t.typeFolder
+                          : entry.isVideo
+                            ? t.typeVideo
+                            : entry.isImage
+                              ? t.typeImage
+                              : entry.isAudio
+                                ? t.typeAudio
+                                : t.typeFile;
+                        return (
+                          <tr
+                            key={entry.id}
+                            onClick={() => {
+                              setFocusedItemId(entry.id);
+                              if (!entry.isFolder) setSelectedItem(entry);
+                            }}
+                            onDoubleClick={() => {
+                              if (entry.isFolder) openChildFolder({ id: entry.id, name: entry.name });
+                              else setSelectedItem(entry);
+                            }}
+                            className={`h-9 cursor-pointer transition-colors ${
+                              isSelected
+                                ? 'bg-rose-600/20 text-white'
+                                : 'text-zinc-200 hover:bg-white/[0.04]'
+                            }`}
+                          >
+                            <td className="px-3 py-1.5">
+                              <div className="flex items-center gap-2 min-w-0">
+                                {entry.isFolder ? (
+                                  <Folder className="w-4 h-4 text-amber-400 shrink-0" />
+                                ) : entry.isVideo ? (
+                                  <VideoIcon className="w-4 h-4 text-rose-400 shrink-0" />
+                                ) : entry.isImage ? (
+                                  <ImageIcon className="w-4 h-4 text-sky-400 shrink-0" />
+                                ) : entry.isAudio ? (
+                                  <Music className="w-4 h-4 text-emerald-400 shrink-0" />
+                                ) : (
+                                  <FileIcon className="w-4 h-4 text-zinc-400 shrink-0" />
+                                )}
+                                <span className="truncate">{entry.name}</span>
+                                {!entry.isFolder && (
+                                  <Play className="w-3 h-3 text-zinc-500 ml-auto shrink-0" />
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-3 py-1.5 font-mono text-[11px] text-zinc-400">
+                              {typeLabel}
+                            </td>
+                            <td className="px-3 py-1.5 font-mono text-[11px] text-zinc-400 tabular-nums">
+                              {entry.modifiedTime
+                                ? new Date(entry.modifiedTime).toLocaleDateString()
+                                : '—'}
+                            </td>
+                            <td className="px-3 py-1.5 font-mono text-[11px] text-zinc-300 text-right tabular-nums">
+                              {entry.isFolder ? '—' : formatBytesCompact(entry.size)}
+                            </td>
+                            <td className="px-3 py-1.5 font-mono text-[11px] text-zinc-400 text-right tabular-nums">
+                              {durMs > 0 ? formatTimecode(durMs / 1000) : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                /* ── BIG OBJECT-FIT: CONTAIN EXPLORER GRID VIEW ── */
+                <div className="space-y-4">
+                  {folderItems.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+                      {folderItems.map((folder) => (
                         <button
-                          key={file.id}
+                          key={folder.id}
                           type="button"
-                          onClick={() => {
-                            setSelectedItem(file);
-                            setCurrentTime(0);
-                            setDurationSec(durSec);
-                            setIsPlaying(false);
-                          }}
-                          className={`border text-left cursor-pointer flex flex-col bg-[#0D0D12] transition-colors ${
-                            active
+                          onClick={() => openChildFolder({ id: folder.id, name: folder.name })}
+                          className={`px-3.5 py-2.5 border bg-[#111115] text-left cursor-pointer flex items-center gap-2.5 transition-colors ${
+                            focusedItemId === folder.id
                               ? 'border-rose-500'
                               : 'border-white/[0.1] hover:border-white/[0.28]'
                           }`}
                         >
-                          <div className="relative aspect-video w-full bg-black flex items-center justify-center overflow-hidden">
-                            {thumb && !brokenThumbs[file.id] ? (
-                              <img
-                                src={thumb}
-                                alt={file.name}
-                                referrerPolicy="no-referrer"
-                                loading="lazy"
-                                onError={() =>
-                                  setBrokenThumbs((prev) => ({ ...prev, [file.id]: true }))
-                                }
-                                className="w-full h-full object-contain bg-black"
-                              />
-                            ) : file.isImage ? (
-                              <ImageIcon className="w-8 h-8 text-zinc-700" />
-                            ) : (
-                              <VideoIcon className="w-8 h-8 text-zinc-700" />
-                            )}
-                          </div>
-
-                          <div className="p-3 border-t border-white/[0.08] space-y-1">
-                            <div className="text-xs font-medium text-white truncate">
-                              {file.name}
-                            </div>
-                            <div className="text-[11px] font-mono text-zinc-400 tabular-nums">
-                              {file.isVideo ? 'VIDEO' : file.isImage ? 'IMAGE' : 'FILE'}
-                              {file.size > 0 ? ` · ${formatBytesCompact(file.size)}` : ''}
-                              {durSec > 0 ? ` · ${formatTimecode(durSec)}` : ''}
-                            </div>
-                          </div>
+                          <Folder className="w-4 h-4 text-amber-400 shrink-0" />
+                          <span className="text-xs font-medium text-zinc-100 truncate">
+                            {folder.name}
+                          </span>
                         </button>
-                      );
-                    })}
+                      ))}
+                    </div>
+                  )}
+
+                  {mediaItems.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                      {mediaItems.map((file) => {
+                        const thumb = getItemThumbUrl(file);
+                        const active = selectedItem?.id === file.id;
+                        const durMs = Number(file.videoMediaMetadata?.durationMillis || 0);
+                        const durSec = durMs > 0 ? durMs / 1000 : 0;
+                        return (
+                          <button
+                            key={file.id}
+                            type="button"
+                            onClick={() => {
+                              setFocusedItemId(file.id);
+                              setSelectedItem(file);
+                            }}
+                            className={`border text-left cursor-pointer flex flex-col bg-[#0D0D12] transition-colors ${
+                              active
+                                ? 'border-rose-500'
+                                : 'border-white/[0.1] hover:border-white/[0.28]'
+                            }`}
+                          >
+                            <div className="relative aspect-video w-full bg-black flex items-center justify-center overflow-hidden">
+                              {thumb && !brokenThumbs[file.id] ? (
+                                <img
+                                  src={thumb}
+                                  alt={file.name}
+                                  referrerPolicy="no-referrer"
+                                  loading="lazy"
+                                  onError={() =>
+                                    setBrokenThumbs((prev) => ({ ...prev, [file.id]: true }))
+                                  }
+                                  className="w-full h-full object-contain bg-black"
+                                />
+                              ) : file.isImage ? (
+                                <ImageIcon className="w-8 h-8 text-zinc-700" />
+                              ) : file.isAudio ? (
+                                <Music className="w-8 h-8 text-zinc-700" />
+                              ) : (
+                                <VideoIcon className="w-8 h-8 text-zinc-700" />
+                              )}
+                            </div>
+
+                            <div className="p-3 border-t border-white/[0.08] space-y-1">
+                              <div className="text-xs font-medium text-white truncate">
+                                {file.name}
+                              </div>
+                              <div className="text-[11px] font-mono text-zinc-400 tabular-nums">
+                                {file.isVideo
+                                  ? t.typeVideo
+                                  : file.isImage
+                                    ? t.typeImage
+                                    : file.isAudio
+                                      ? t.typeAudio
+                                      : t.typeFile}
+                                {file.size > 0 ? ` · ${formatBytesCompact(file.size)}` : ''}
+                                {durSec > 0 ? ` · ${formatTimecode(durSec)}` : ''}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
               {nextPageToken && (
-                <div className="flex justify-center pt-2">
+                <div className="flex justify-center pt-1">
                   <button
                     type="button"
                     disabled={loadingFiles}
                     onClick={() => loadFolder({ pageToken: nextPageToken, append: true })}
                     className="h-9 px-5 bg-[#111115] border border-white/[0.14] hover:border-white text-xs font-mono text-white cursor-pointer"
                   >
-                    {loadingFiles ? 'Loading…' : 'Load More'}
+                    {loadingFiles ? t.loadingFolder : t.loadMoreBtn}
                   </button>
                 </div>
               )}
+            </main>
+          </div>
+
+          {/* Windows Explorer Footer Status Line (Unboxed Text, Zero Decorative Dots) */}
+          <footer className="px-4 py-1.5 border-t border-white/[0.08] bg-[#0B0B0F] text-[11px] font-mono text-zinc-400 flex flex-wrap items-center justify-between gap-2 tabular-nums shrink-0">
+            <div className="flex items-center gap-2">
+              <span>{t.itemsCount(mediaItems.length)}</span>
+              <span aria-hidden="true">·</span>
+              <span>{t.foldersCount(folderItems.length)}</span>
+              {selectedItem && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-zinc-200 truncate max-w-[260px]">{selectedItem.name}</span>
+                  {selectedItem.size > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{formatBytesCompact(selectedItem.size)}</span>
+                    </>
+                  )}
+                </>
+              )}
             </div>
-          )}
-        </main>
+
+            <span>
+              {dataSource === 'local' ? t.syncStatusLocal : t.syncStatusAppsScript}
+            </span>
+          </footer>
+        </div>
       )}
     </div>
   );

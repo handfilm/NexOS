@@ -235,8 +235,8 @@ export const SyncHubControlTab: React.FC<SyncHubControlTabProps> = ({ tenantId, 
                     ? 'সিঙ্ক হাব সক্রিয় হচ্ছে...'
                     : 'Connecting operator presence...'
                   : bn
-                    ? 'লাইভ সিঙ্কের জন্য সাইন-ইন করুন'
-                    : 'Sign in with Google for live WebSocket operator presence.'}
+                    ? 'লাইভ সিঙ্কের জন্য অপারেটর সেশন চালু করুন'
+                    : 'Connect operator session for live WebSocket presence.'}
               </div>
             )}
           </div>

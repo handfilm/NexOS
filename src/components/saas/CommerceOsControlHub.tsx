@@ -33,7 +33,6 @@ import {
   updateTenantDomain,
 } from '../../engine/commerceApiClient';
 import { useRealDataVault } from '../../engine/realDataVault';
-import { signInWithGoogle } from '../../lib/firebase';
 import { useBuilderStore } from '../../store/builderStore';
 import { SyncHubControlTab } from './SyncHubControlTab';
 
@@ -126,15 +125,6 @@ export const CommerceOsControlHub: React.FC = () => {
   useEffect(() => {
     void loadCommerceState();
   }, [state.account.uid]);
-
-  const handleGoogleLogin = async () => {
-    try {
-      await signInWithGoogle();
-      await loadCommerceState();
-    } catch {
-      // handled gracefully
-    }
-  };
 
   const handleCreateTenant = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -296,10 +286,10 @@ export const CommerceOsControlHub: React.FC = () => {
           {!signedIn ? (
             <button
               type="button"
-              onClick={handleGoogleLogin}
+              onClick={() => void loadCommerceState()}
               className="h-9 px-3.5 rounded-md bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold cursor-pointer"
             >
-              {bn ? 'Google দিয়ে লাইভ সেশন খুলুন' : 'Sign in with Google for Live Control'}
+              {bn ? 'লাইভ সেশন রিফ্রেশ' : 'Connect Live Session'}
             </button>
           ) : (
             <>
