@@ -1,21 +1,47 @@
-import React from 'react';
-import { Globe, Minus, Plus, Power } from 'lucide-react';
+import React, { useState } from 'react';
+import { Briefcase, Globe, Minus, Plus, Power } from 'lucide-react';
 import { tr } from '../../i18n/translations';
 import { useBuilderStore } from '../../store/builderStore';
 import { getShellTokens } from '../layout/themeTokens';
+import { B2bBuyerPortalPanel } from '../suppliers/B2bBuyerPortalPanel';
 
 export const MarketsPanel: React.FC = () => {
   const { state, dispatch } = useBuilderStore();
   const locale = state.locale;
+  const bn = locale === 'bn';
   const t = getShellTokens(state.osVisualMode);
+  const [showB2bPortal, setShowB2bPortal] = useState(false);
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>{tr(locale, 'marketsTitle')}</h1>
-        <div className={`text-xs font-mono mt-0.5 ${t.textMuted}`}>
-          {tr(locale, 'marketsSubtitle')}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className={`text-xl font-bold tracking-tight ${t.textPrimary}`}>{tr(locale, 'marketsTitle')}</h1>
+          <div className={`text-xs font-mono mt-0.5 ${t.textMuted}`}>
+            {tr(locale, 'marketsSubtitle')}
+          </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setShowB2bPortal((v) => !v)}
+          className={`h-9 px-3.5 rounded-md text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border ${
+            showB2bPortal
+              ? 'bg-[#e11d48] border-[#e11d48] text-white'
+              : 'bg-[#08080e] border-white/[0.12] text-zinc-200 hover:border-white/30'
+          }`}
+        >
+          <Briefcase className="w-3.5 h-3.5 text-[#facc15]" />
+          <span>
+            {showB2bPortal
+              ? bn
+                ? 'মার্কেট ওভারভিউ দেখুন'
+                : 'Hide B2B RFQ Portal'
+              : bn
+              ? 'B2B বায়ার পোর্টাল ও অটো RFQ খুলুন'
+              : 'Open B2B Buyer Portal & Auto RFQ'}
+          </span>
+        </button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -103,6 +129,8 @@ export const MarketsPanel: React.FC = () => {
           </div>
         ))}
       </div>
+
+      {showB2bPortal && <B2bBuyerPortalPanel />}
     </div>
   );
 };

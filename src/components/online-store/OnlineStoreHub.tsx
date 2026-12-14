@@ -13,6 +13,7 @@ import { RawxLiveActivityWidget } from '../rawx/RawxLiveActivityWidget';
 import { LiveTemplateCustomizer } from './LiveTemplateCustomizer';
 import { SectionMarketplaceView } from './SectionMarketplaceView';
 import { ThemesLibraryView } from './ThemesLibraryView';
+import { AiCreativeStudioPanel } from '../creative/AiCreativeStudioPanel';
 
 const SUB_VIEWS: OnlineStoreSubView[] = [
   'Themes',
@@ -21,6 +22,7 @@ const SUB_VIEWS: OnlineStoreSubView[] = [
   'Pages',
   'Preferences',
   'AI Swarm',
+  'Creative Studio',
 ];
 
 export const OnlineStoreHub: React.FC = () => {
@@ -213,6 +215,9 @@ export const OnlineStoreHub: React.FC = () => {
 
       {/* 6. AI Swarm Control Deck */}
       {sub === 'AI Swarm' && <AgenticSwarmDeck variant="panel" />}
+
+      {/* 7. AI Creative Studio */}
+      {sub === 'Creative Studio' && <AiCreativeStudioPanel />}
 
       {/* Live RAWx Cross-Tab Event Bridge */}
       <RawxLiveActivityWidget compact={sub === 'Live Customizer'} maxRows={5} />

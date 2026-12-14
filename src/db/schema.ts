@@ -423,6 +423,121 @@ export const tenantGatewayConfigs = pgTable(
   (table) => [uniqueIndex('gateway_cfg_tenant_provider_idx').on(table.tenantId, table.provider)]
 );
 
+export const syncOutboxEvents = pgTable(
+  'sync_outbox_events',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .references(() => tenants.id)
+      .notNull(),
+    entityType: text('entity_type').notNull(), // 'order' | 'product' | 'stock' | 'rfq' | 'creative' | 'barcode'
+    entityId: text('entity_id').notNull(),
+    sourceTier: text('source_tier').default('vault').notNull(), // 'vault' | 'firestore' | 'sql' | 'pos'
+    operation: text('operation').notNull(),
+    payloadJson: jsonb('payload_json').$type<Record<string, unknown>>().default({}).notNull(),
+    conflictDiffJson: jsonb('conflict_diff_json').$type<Record<string, unknown> | null>(),
+    status: text('status').default('synced').notNull(), // 'pending' | 'synced' | 'conflict' | 'replayed'
+    resolution: text('resolution'), // 'keep_sql' | 'keep_vault' | 'replay_outbox'
+    actorEmail: text('actor_email'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('sync_outbox_tenant_status_idx').on(table.tenantId, table.status),
+    index('sync_outbox_tenant_entity_idx').on(table.tenantId, table.entityType, table.entityId),
+  ]
+);
+
+export const creativeAssets = pgTable(
+  'creative_assets',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .references(() => tenants.id)
+      .notNull(),
+    sku: text('sku'),
+    brandLine: text('brand_line').default('HANDS & HEAD').notNull(), // 'HANDS & HEAD' | 'RAWx' | 'Arutemika'
+    arutemikaIsolated: boolean('arutemika_isolated').default(false).notNull(),
+    assetKind: text('asset_kind').notNull(), // 'packshot' | 'cutout_png' | 'lookbook' | 'campaign_banner' | 'audio_clip' | 'video_clip'
+    modelUsed: text('model_used').notNull(),
+    titleEn: text('title_en').notNull(),
+    titleBn: text('title_bn').notNull(),
+    copyEn: text('copy_en'),
+    copyBn: text('copy_bn'),
+    mediaUrl: text('media_url').notNull(),
+    mimeType: text('mime_type').default('image/png').notNull(),
+    aspectRatio: text('aspect_ratio').default('1:1').notNull(),
+    publishedSectionId: text('published_section_id'),
+    publishedCollectionId: text('published_collection_id'),
+    status: text('status').default('generated').notNull(), // 'generated' | 'published' | 'reverted'
+    actorEmail: text('actor_email'),
+    metadataJson: jsonb('metadata_json').$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('creative_assets_tenant_brand_idx').on(table.tenantId, table.brandLine),
+    index('creative_assets_tenant_sku_idx').on(table.tenantId, table.sku),
+  ]
+);
+
+export const b2bRfqThreads = pgTable(
+  'b2b_rfq_threads',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .references(() => tenants.id)
+      .notNull(),
+    rfqCode: text('rfq_code').notNull(),
+    supplierId: text('supplier_id').notNull(),
+    supplierName: text('supplier_name').notNull(),
+    buyerCompany: text('buyer_company').notNull(),
+    buyerEmail: text('buyer_email').notNull(),
+    brandLine: text('brand_line').default('HANDS & HEAD').notNull(), // 'HANDS & HEAD' | 'RAWx' | 'Arutemika'
+    arutemikaIsolated: boolean('arutemika_isolated').default(false).notNull(),
+    sku: text('sku').notNull(),
+    quantity: integer('quantity').notNull(),
+    currency: text('currency').default('USD').notNull(), // 'USD' | 'EUR' | 'GBP' | 'JPY'
+    targetUnitPriceMinor: bigint('target_unit_price_minor', { mode: 'number' }).default(0).notNull(),
+    quotedUnitPriceMinor: bigint('quoted_unit_price_minor', { mode: 'number' }).default(0).notNull(),
+    incoterm: text('incoterm').default('FOB Dhaka').notNull(),
+    complianceTagsJson: jsonb('compliance_tags_json').$type<string[]>().default([]).notNull(),
+    briefEn: text('brief_en').notNull(),
+    briefBn: text('brief_bn').notNull(),
+    messagesJson: jsonb('messages_json').$type<Array<Record<string, unknown>>>().default([]).notNull(),
+    status: text('status').default('dispatched').notNull(), // 'draft' | 'dispatched' | 'counter_offer' | 'accepted' | 'po_converted'
+    convertedOrderId: text('converted_order_id'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('b2b_rfq_tenant_code_idx').on(table.tenantId, table.rfqCode),
+    index('b2b_rfq_tenant_status_idx').on(table.tenantId, table.status),
+  ]
+);
+
+export const branchBarcodes = pgTable(
+  'branch_barcodes',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .references(() => tenants.id)
+      .notNull(),
+    barcode: text('barcode').notNull(),
+    productId: text('product_id').notNull(),
+    sku: text('sku').notNull(),
+    branchCode: text('branch_code').default('BD_D2C').notNull(),
+    labelFormat: text('label_format').default('EAN13').notNull(),
+    updatedByEmail: text('updated_by_email'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('branch_barcodes_tenant_code_branch_idx').on(table.tenantId, table.barcode, table.branchCode),
+    index('branch_barcodes_tenant_sku_idx').on(table.tenantId, table.sku),
+  ]
+);
+
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   memberships: many(tenantMemberships),
   branches: many(branches),

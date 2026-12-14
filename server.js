@@ -29,6 +29,8 @@ import { bangladeshD2COrders } from './scripts/populate-bangladesh-orders.js';
 import { adminAuth } from './src/lib/firebase-admin.ts';
 import { commerceRouter } from './src/server/commerceRouter.ts';
 import { hybridSwarmRouter } from './src/server/hybridSwarmRouter.ts';
+import { creativeStudioRouter } from './src/server/creativeStudioRouter.ts';
+import { attachRealtimeWebSocketGateway } from './src/server/realtimeWsGateway.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -119,6 +121,10 @@ app.use('/api/v1', commerceRouter);
 
 // Hybrid Real-Time Agentic Swarm SSE Stream & Multi-Turn Tool Orchestrator
 app.use('/api/gemini/swarm', hybridSwarmRouter);
+
+// AI Creative Studio & Generated Media Serving
+app.use('/api/creative', creativeStudioRouter);
+app.use('/generated-creative', express.static(path.join(__dirname, 'public', 'generated-creative')));
 
 // Explicit endpoint for service worker requests to guarantee 200 OK and prevent 404 update errors
 app.get(['/sw.js', '/service-worker.js'], (req, res) => {
@@ -6959,6 +6965,7 @@ const cloudRunPort = parseInt(process.env.PORT, 10) || 8080;
 const primaryServer = app.listen(internalPort, host, () => {
   console.log(`[NexOS] Container proxy ingress active on http://${host}:${internalPort}`);
 });
+attachRealtimeWebSocketGateway(primaryServer);
 
 primaryServer.on('error', (err) => {
   if (err.code !== 'EADDRINUSE') {

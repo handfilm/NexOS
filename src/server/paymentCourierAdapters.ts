@@ -4,20 +4,24 @@ export type PaymentProviderId = 'sslcommerz' | 'bkash' | 'nagad' | 'stripe' | 'c
 export type CourierProviderId = 'steadfast' | 'pathao' | 'redx' | 'dhl' | 'fedex';
 
 export function getServerGatewayReadiness() {
+  const payments = {
+    sslcommerz: Boolean(process.env['SSLCOMMERZ_STORE_ID'] && process.env['SSLCOMMERZ_STORE_PASSWD']),
+    bkash: Boolean(process.env['BKASH_APP_KEY'] && process.env['BKASH_APP_SECRET']),
+    nagad: Boolean(process.env['NAGAD_MERCHANT_NUMBER'] && process.env['NAGAD_MERCHANT_PRIVATE_KEY']),
+    stripe: Boolean(process.env['STRIPE_SECRET_KEY']),
+  };
+  const couriers = {
+    steadfast: Boolean(process.env['STEADFAST_API_KEY'] && process.env['STEADFAST_SECRET_KEY']),
+    pathao: Boolean(process.env['PATHAO_CLIENT_ID'] && process.env['PATHAO_CLIENT_SECRET']),
+    redx: Boolean(process.env['REDX_API_TOKEN']),
+    dhl: Boolean(process.env['DHL_API_KEY']),
+    fedex: Boolean(process.env['FEDEX_CLIENT_ID'] && process.env['FEDEX_CLIENT_SECRET']),
+  };
   return {
-    payments: {
-      sslcommerz: Boolean(process.env['SSLCOMMERZ_STORE_ID'] && process.env['SSLCOMMERZ_STORE_PASSWD']),
-      bkash: Boolean(process.env['BKASH_APP_KEY'] && process.env['BKASH_APP_SECRET']),
-      nagad: Boolean(process.env['NAGAD_MERCHANT_NUMBER'] && process.env['NAGAD_MERCHANT_PRIVATE_KEY']),
-      stripe: Boolean(process.env['STRIPE_SECRET_KEY']),
-    },
-    couriers: {
-      steadfast: Boolean(process.env['STEADFAST_API_KEY'] && process.env['STEADFAST_SECRET_KEY']),
-      pathao: Boolean(process.env['PATHAO_CLIENT_ID'] && process.env['PATHAO_CLIENT_SECRET']),
-      redx: Boolean(process.env['REDX_API_TOKEN']),
-      dhl: Boolean(process.env['DHL_API_KEY']),
-      fedex: Boolean(process.env['FEDEX_CLIENT_ID'] && process.env['FEDEX_CLIENT_SECRET']),
-    },
+    ...payments,
+    ...couriers,
+    payments,
+    couriers,
   };
 }
 
@@ -38,9 +42,11 @@ export async function initiatePaymentSession(params: {
     return {
       mode: 'live' as const,
       gatewayRef: `COD-${orderNumber}`,
+      sessionId: `COD-${orderNumber}`,
       checkoutUrl: null,
       clientSecret: null,
       status: 'cod_confirmed',
+      message: 'COD booking confirmed',
     };
   }
 
@@ -63,9 +69,11 @@ export async function initiatePaymentSession(params: {
       return {
         mode: 'live' as const,
         gatewayRef: pi.id,
+        sessionId: pi.id,
         checkoutUrl: null,
         clientSecret: pi.client_secret || null,
         status: 'requires_payment_method',
+        message: 'Stripe PaymentIntent initiated',
       };
     }
   }
@@ -103,9 +111,12 @@ export async function initiatePaymentSession(params: {
         return {
           mode: 'live' as const,
           gatewayRef: data.sessionkey || orderNumber,
+          sessionId: data.sessionkey || orderNumber,
           checkoutUrl: data.GatewayPageURL,
+          redirectUrl: data.GatewayPageURL,
           clientSecret: null,
           status: 'redirect_ready',
+          message: 'SSLCommerz hosted checkout ready',
         };
       }
     }
@@ -116,9 +127,11 @@ export async function initiatePaymentSession(params: {
   return {
     mode: 'sandbox' as const,
     gatewayRef: ref,
+    sessionId: ref,
     checkoutUrl: null,
     clientSecret: `sandbox_secret_${ref}`,
     status: 'sandbox_ready',
+    message: `${provider.toUpperCase()} sandbox session ready`,
   };
 }
 
@@ -157,19 +170,65 @@ export function quoteCourierRates(params: {
   const cleanCity = params.city.trim().toLowerCase();
   const inDhaka = cleanCity.includes('dhaka') || cleanCity.includes('gulshan') || cleanCity.includes('banani') || cleanCity.includes('dhanmondi');
   const weight = Math.max(0.5, params.weightKg || 1);
+  const readiness = getServerGatewayReadiness();
 
   if (isBd) {
-    const base = inDhaka ? 8000 : 14000;
+    const base = inDhaka ? 80 : 140;
     return [
-      { provider: 'steadfast' as const, label: 'Steadfast Courier', eta: inDhaka ? '24h Dhaka' : '48-72h BD', chargeMinor: base, currency: 'BDT' },
-      { provider: 'pathao' as const, label: 'Pathao Courier', eta: inDhaka ? 'Same-Day / 24h' : '48h BD', chargeMinor: base + 1000, currency: 'BDT' },
-      { provider: 'redx' as const, label: 'RedX Logistics', eta: inDhaka ? '24-36h' : '72h BD', chargeMinor: base - 500, currency: 'BDT' },
+      {
+        provider: 'steadfast' as const,
+        label: 'Steadfast Courier',
+        scope: 'domestic_bd' as const,
+        eta: inDhaka ? '24h Dhaka' : '48-72h BD',
+        estimatedDays: inDhaka ? '24h Dhaka' : '48-72h BD',
+        chargeMinor: base,
+        currency: 'BDT' as const,
+        mode: readiness.steadfast ? ('live' as const) : ('sandbox' as const),
+      },
+      {
+        provider: 'pathao' as const,
+        label: 'Pathao Courier',
+        scope: 'domestic_bd' as const,
+        eta: inDhaka ? 'Same-Day / 24h' : '48h BD',
+        estimatedDays: inDhaka ? 'Same-Day / 24h' : '48h BD',
+        chargeMinor: base + 10,
+        currency: 'BDT' as const,
+        mode: readiness.pathao ? ('live' as const) : ('sandbox' as const),
+      },
+      {
+        provider: 'redx' as const,
+        label: 'RedX Logistics',
+        scope: 'domestic_bd' as const,
+        eta: inDhaka ? '24-36h' : '72h BD',
+        estimatedDays: inDhaka ? '24-36h' : '72h BD',
+        chargeMinor: base - 5,
+        currency: 'BDT' as const,
+        mode: readiness.redx ? ('live' as const) : ('sandbox' as const),
+      },
     ];
   }
 
   return [
-    { provider: 'dhl' as const, label: 'DHL Express Worldwide', eta: '3-5 Business Days', chargeMinor: Math.round(3200 + weight * 1100), currency: 'USD' },
-    { provider: 'fedex' as const, label: 'FedEx International Priority', eta: '3-6 Business Days', chargeMinor: Math.round(2950 + weight * 1050), currency: 'USD' },
+    {
+      provider: 'dhl' as const,
+      label: 'DHL Express Worldwide',
+      scope: 'global' as const,
+      eta: '3-5 Business Days',
+      estimatedDays: '3-5 Business Days',
+      chargeMinor: Math.round(3200 + weight * 1100),
+      currency: 'USD' as const,
+      mode: readiness.dhl ? ('live' as const) : ('sandbox' as const),
+    },
+    {
+      provider: 'fedex' as const,
+      label: 'FedEx International Priority',
+      scope: 'global' as const,
+      eta: '3-6 Business Days',
+      estimatedDays: '3-6 Business Days',
+      chargeMinor: Math.round(2950 + weight * 1050),
+      currency: 'USD' as const,
+      mode: readiness.fedex ? ('live' as const) : ('sandbox' as const),
+    },
   ];
 }
 

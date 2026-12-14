@@ -564,6 +564,7 @@ const SUBVIEW_BN: Record<OnlineStoreSubView, string> = {
   'Section Library': 'সেকশন লাইব্রেরি',
   'Live Customizer': 'ফ্রন্ট-পেজ বিল্ডার',
   'AI Swarm': 'AI সোয়ার্ম',
+  'Creative Studio': 'AI ক্রিয়েটিভ স্টুডিও',
 };
 
 export function trSubView(locale: LocaleCode, sub: OnlineStoreSubView): string {

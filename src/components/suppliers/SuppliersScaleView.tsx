@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Archive,
+  Briefcase,
   ChevronLeft,
   ChevronRight,
   Columns,
@@ -12,6 +13,7 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
@@ -29,12 +31,14 @@ import { IngestionPipelineTab, ScaleSupplier } from '../../types/scaleEnterprise
 import { RevisionsDrawer } from '../cms/RevisionsDrawer';
 import { BulkCsvImportModal } from '../sync/BulkCsvImportModal';
 import { RealDataEmptyBanner } from '../sync/RealDataEmptyBanner';
+import { B2bBuyerPortalPanel } from './B2bBuyerPortalPanel';
 
 export const SuppliersScaleView: React.FC = () => {
   const { state, dispatch } = useBuilderStore();
   const vault = useRealDataVault();
   const bn = state.locale === 'bn';
 
+  const [viewMode, setViewMode] = useState<'registry' | 'b2b_portal'>('registry');
   const [query, setQuery] = useState('');
   const [archivedMode, setArchivedMode] = useState<'active' | 'archived'>('active');
   const [division, setDivision] = useState<string>('All');
@@ -238,7 +242,46 @@ export const SuppliersScaleView: React.FC = () => {
         </div>
       </div>
 
-      {vault.suppliers.length === 0 ? (
+      {/* Mode Switcher: Verified Suppliers Registry vs B2B Buyer Portal & Automated RFQ */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setViewMode('registry')}
+          className={`h-9 px-3.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
+            viewMode === 'registry'
+              ? 'bg-[#e11d48] border-[#e11d48] text-white'
+              : 'bg-[#08080e] border-white/[0.09] text-zinc-300 hover:text-white'
+          }`}
+        >
+          <Factory className="w-3.5 h-3.5" />
+          <span>
+            {bn
+              ? `সাপ্লায়ার ডিরেক্টরি (${vault.stats.suppliersCount.toLocaleString()})`
+              : `Verified Factory Registry (${vault.stats.suppliersCount.toLocaleString()})`}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('b2b_portal')}
+          className={`h-9 px-3.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
+            viewMode === 'b2b_portal'
+              ? 'bg-[#e11d48] border-[#e11d48] text-white'
+              : 'bg-[#08080e] border-white/[0.09] text-zinc-300 hover:text-white'
+          }`}
+        >
+          <Briefcase className="w-3.5 h-3.5 text-[#facc15]" />
+          <Sparkles className="w-3 h-3 text-[#facc15]" />
+          <span>
+            {bn
+              ? 'B2B বায়ার পোর্টাল ও অটো RFQ ক্যালকুলেটর'
+              : 'B2B Buyer Portal & Automated RFQ'}
+          </span>
+        </button>
+      </div>
+
+      {viewMode === 'b2b_portal' ? (
+        <B2bBuyerPortalPanel />
+      ) : vault.suppliers.length === 0 ? (
         <RealDataEmptyBanner entity="suppliers" onOpenPipeline={openPipeline} />
       ) : (
         <>

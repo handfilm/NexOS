@@ -53,7 +53,8 @@ export type OnlineStoreSubView =
   | 'Preferences'
   | 'Section Library'
   | 'Live Customizer'
-  | 'AI Swarm';
+  | 'AI Swarm'
+  | 'Creative Studio';
 
 export interface MediaAssetItem {
   id: string;

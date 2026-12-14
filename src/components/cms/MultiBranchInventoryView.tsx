@@ -1,6 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowUpDown, Minus, Plus, Search } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowUpDown, Barcode, Minus, Plus, Search } from 'lucide-react';
 import { useCmsGateway } from '../../engine/cmsSyncGateway';
+import {
+  type BranchBarcodeRow,
+  fetchBranchBarcodes,
+  isFirebaseUserSignedIn,
+  registerBranchBarcode,
+  scanBarcodePos,
+} from '../../engine/commerceApiClient';
 import {
   adjustVaultProductBranchStock,
   useRealDataVault,
@@ -23,7 +30,19 @@ export const MultiBranchInventoryView: React.FC = () => {
   const vault = useRealDataVault();
   const cms = useCmsGateway();
   const bn = state.locale === 'bn';
+  const tenantId = state.activeTenantId || 'hh-flagship';
   const [query, setQuery] = useState('');
+  const [barcodes, setBarcodes] = useState<BranchBarcodeRow[]>([]);
+  const [newBarcodeCode, setNewBarcodeCode] = useState('');
+  const [newBarcodeSku, setNewBarcodeSku] = useState('');
+  const [newBarcodeBranch, setNewBarcodeBranch] = useState<Exclude<BranchId, 'ALL'>>('BD_D2C');
+
+  useEffect(() => {
+    if (!isFirebaseUserSignedIn()) return;
+    void fetchBranchBarcodes(tenantId)
+      .then((res) => setBarcodes(res.barcodes || []))
+      .catch(() => {});
+  }, [tenantId]);
 
   const products = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -52,10 +71,39 @@ export const MultiBranchInventoryView: React.FC = () => {
       delta,
       delta > 0 ? 'Warehouse Restock' : 'Warehouse Allocation'
     );
+    if (isFirebaseUserSignedIn()) {
+      void scanBarcodePos(tenantId, {
+        codeOrSku: sku,
+        branchCode: branchId,
+        delta,
+        reason: delta > 0 ? 'warehouse_restock' : 'warehouse_allocation',
+      }).catch(() => {});
+    }
     dispatch({
       type: 'SET_TOAST',
       payload: `${sku} · ${branchId === 'EU_WHOLESALE' ? 'GLOBAL_B2B' : branchId === 'JP_EXPORT' ? 'JAPAN_EXPORT' : 'BD_D2C'} ${delta > 0 ? `+${delta}` : delta}`,
     });
+  };
+
+  const handleRegisterBarcode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const sku = newBarcodeSku || vault.products[0]?.sku;
+    const prod = vault.products.find((p) => p.sku === sku);
+    if (!newBarcodeCode.trim() || !prod || !isFirebaseUserSignedIn()) return;
+    try {
+      const res = await registerBranchBarcode(tenantId, {
+        barcode: newBarcodeCode.trim(),
+        productId: prod.id,
+        sku: prod.sku,
+        branchCode: newBarcodeBranch,
+        labelFormat: 'EAN-13',
+      });
+      setBarcodes((prev) => [res.barcode, ...prev.filter((b) => b.barcode !== res.barcode.barcode)]);
+      setNewBarcodeCode('');
+      dispatch({ type: 'SET_TOAST', payload: `Barcode ${res.barcode.barcode} → ${prod.sku}` });
+    } catch (err) {
+      dispatch({ type: 'SET_TOAST', payload: err instanceof Error ? err.message : 'Barcode save failed' });
+    }
   };
 
   return (
@@ -197,6 +245,67 @@ export const MultiBranchInventoryView: React.FC = () => {
             ))
           )}
         </div>
+      </div>
+
+      {/* Cloud SQL Branch Barcode Mapping */}
+      <div className="rounded-lg hh-section-shell p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-white">
+            <Barcode className="w-4 h-4 text-[#facc15]" />
+            <span>{bn ? 'শাখাভিত্তিক বারকোড ও SKU রেজিস্ট্রি' : 'Branch Barcode Registry (SQL Synced)'}</span>
+          </div>
+          <span className="text-[11px] font-mono text-zinc-400">{barcodes.length} mapped</span>
+        </div>
+
+        <form onSubmit={handleRegisterBarcode} className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+          <input
+            type="text"
+            value={newBarcodeCode}
+            onChange={(e) => setNewBarcodeCode(e.target.value)}
+            placeholder={bn ? 'EAN-13 / QR কোড' : 'EAN-13 / Code-128'}
+            className="h-9 px-2.5 rounded bg-[#06060b] border border-white/15 font-mono text-white outline-none"
+          />
+          <select
+            value={newBarcodeSku || vault.products[0]?.sku || ''}
+            onChange={(e) => setNewBarcodeSku(e.target.value)}
+            className="h-9 px-2.5 rounded bg-[#06060b] border border-white/15 text-white outline-none"
+          >
+            {vault.products.slice(0, 40).map((p) => (
+              <option key={p.id} value={p.sku}>
+                {p.sku} · {p.title.slice(0, 24)}
+              </option>
+            ))}
+          </select>
+          <select
+            value={newBarcodeBranch}
+            onChange={(e) => setNewBarcodeBranch(e.target.value as Exclude<BranchId, 'ALL'>)}
+            className="h-9 px-2.5 rounded bg-[#06060b] border border-white/15 font-mono text-white outline-none"
+          >
+            {BRANCH_META.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            className="h-9 px-3 rounded bg-[#e11d48] hover:bg-[#be123c] text-white font-bold cursor-pointer"
+          >
+            {bn ? 'বারকোড সেভ করুন' : 'Bind Barcode'}
+          </button>
+        </form>
+
+        {barcodes.length > 0 && (
+          <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded bg-[#06060b] max-h-40 overflow-y-auto text-xs font-mono">
+            {barcodes.map((bc) => (
+              <div key={bc.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                <span className="text-[#facc15] font-bold">{bc.barcode}</span>
+                <span className="text-white">{bc.sku}</span>
+                <span className="text-zinc-400">{bc.branchCode}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

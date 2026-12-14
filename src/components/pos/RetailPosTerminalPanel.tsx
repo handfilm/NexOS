@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Barcode,
+  Camera,
+  CameraOff,
   Check,
   CreditCard,
   Minus,
@@ -19,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  type BranchBarcodeRow,
   type CommerceOrderRow,
   type CommerceOverviewResponse,
   type CourierProviderId,
@@ -29,7 +32,9 @@ import {
   bookCourierShipment,
   closePosShift,
   createAcidCheckoutSession,
+  createAutonomousCheckout,
   enqueuePosOutboxSale,
+  fetchBranchBarcodes,
   fetchCommerceOverview,
   fetchCommerceSession,
   fetchCourierQuotes,
@@ -37,6 +42,8 @@ import {
   isFirebaseUserSignedIn,
   listPosOutboxSales,
   openPosShift,
+  registerBranchBarcode,
+  scanBarcodePos,
   syncCatalogToSql,
 } from '../../engine/commerceApiClient';
 import { createVaultOrder, useRealDataVault } from '../../engine/realDataVault';
@@ -102,6 +109,17 @@ export const RetailPosTerminalPanel: React.FC = () => {
 
   // Shifts, Outbox & Cloud Overview
   const [overview, setOverview] = useState<CommerceOverviewResponse | null>(null);
+  const [branchBarcodes, setBranchBarcodes] = useState<BranchBarcodeRow[]>([]);
+  const [camScannerOpen, setCamScannerOpen] = useState(false);
+  const [camScannerErr, setCamScannerErr] = useState<string | null>(null);
+  const [unmappedBarcode, setUnmappedBarcode] = useState<string | null>(null);
+  const [bindSkuTarget, setBindSkuTarget] = useState<string>('');
+  const [posAutoCourier, setPosAutoCourier] = useState(false);
+  const [posCourierProvider, setPosCourierProvider] = useState<CourierProviderId>('steadfast');
+  const camVideoRef = useRef<HTMLVideoElement | null>(null);
+  const camStreamRef = useRef<MediaStream | null>(null);
+  const camScanTimerRef = useRef<number | null>(null);
+
   const [outboxItems, setOutboxItems] = useState<PosOutboxSale[]>([]);
   const [shiftOpeningCash, setShiftOpeningCash] = useState<number>(5000);
   const [shiftClosingCash, setShiftClosingCash] = useState<number>(0);
@@ -141,8 +159,12 @@ export const RetailPosTerminalPanel: React.FC = () => {
         sess.tenants[0]?.id ||
         'hh-flagship';
       setSqlTenantId(preferred);
-      const ov = await fetchCommerceOverview(preferred);
+      const [ov, bc] = await Promise.all([
+        fetchCommerceOverview(preferred),
+        fetchBranchBarcodes(preferred).catch(() => ({ ok: true, barcodes: [] })),
+      ]);
       setOverview(ov);
+      setBranchBarcodes(bc.barcodes || []);
     } catch {
       // keep register usable offline
     }
@@ -222,28 +244,150 @@ export const RetailPosTerminalPanel: React.FC = () => {
     });
   };
 
-  const handleBarcodeSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const code = barcodeInput.trim().toLowerCase();
+  const processScannedCode = (rawCode: string) => {
+    const code = rawCode.trim().toLowerCase();
     if (!code) return;
-    const match = vault.products.find(
-      (p) => !p.archived && (p.sku.toLowerCase() === code || p.id.toLowerCase() === code)
-    );
+    const mapped = branchBarcodes.find((b) => b.barcode.toLowerCase() === code);
+    const match =
+      (mapped && vault.products.find((p) => !p.archived && p.sku.toLowerCase() === mapped.sku.toLowerCase())) ||
+      vault.products.find(
+        (p) => !p.archived && (p.sku.toLowerCase() === code || p.id.toLowerCase() === code)
+      );
     if (match) {
       addProductToCart(match);
+      setUnmappedBarcode(null);
       if (state.soundAlertEnabled) playOrderDopamineRing('order');
       setBarcodeInput('');
+      if (isOnline && signedIn) {
+        void scanBarcodePos(sqlTenantId, {
+          codeOrSku: rawCode.trim(),
+          branchCode,
+          delta: 0,
+          reason: 'pos_scan_lookup',
+        }).catch(() => {});
+      }
       dispatch({
         type: 'SET_TOAST',
         payload: bn ? `স্ক্যানড: ${match.sku}` : `Scanned: ${match.sku}`,
       });
     } else {
-      setCatalogSearch(barcodeInput.trim());
+      setUnmappedBarcode(rawCode.trim());
+      setBindSkuTarget(vault.products[0]?.sku || '');
+      setCatalogSearch(rawCode.trim());
       dispatch({
         type: 'SET_TOAST',
-        payload: bn ? `SKU পাওয়া যায়নি — ক্যাটালগে খোঁজা হচ্ছে` : `SKU not exact match — filtered catalog`,
+        payload: bn
+          ? `বারকোড/SKU "${rawCode.trim()}" ম্যাপিং পাওয়া যায়নি`
+          : `Unmapped barcode "${rawCode.trim()}" — bind to SKU below`,
       });
     }
+  };
+
+  const stopCameraScanner = () => {
+    if (camScanTimerRef.current !== null) {
+      window.clearInterval(camScanTimerRef.current);
+      camScanTimerRef.current = null;
+    }
+    if (camStreamRef.current) {
+      camStreamRef.current.getTracks().forEach((t) => t.stop());
+      camStreamRef.current = null;
+    }
+    setCamScannerOpen(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (camScanTimerRef.current !== null) window.clearInterval(camScanTimerRef.current);
+      if (camStreamRef.current) camStreamRef.current.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  const startCameraScanner = async () => {
+    if (camScannerOpen) {
+      stopCameraScanner();
+      return;
+    }
+    setCamScannerErr(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCamScannerErr(bn ? 'ক্যামেরা API উপলব্ধ নয়' : 'Browser camera unavailable.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false,
+      });
+      camStreamRef.current = stream;
+      setCamScannerOpen(true);
+      window.setTimeout(() => {
+        if (camVideoRef.current) {
+          camVideoRef.current.srcObject = stream;
+          void camVideoRef.current.play().catch(() => {});
+        }
+      }, 60);
+
+      const BarcodeDet = (window as unknown as {
+        BarcodeDetector?: new (opts: { formats: string[] }) => {
+          detect: (src: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
+        };
+      }).BarcodeDetector;
+
+      if (BarcodeDet) {
+        const detector = new BarcodeDet({
+          formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'qr_code', 'upc_a'],
+        });
+        camScanTimerRef.current = window.setInterval(() => {
+          const vid = camVideoRef.current;
+          if (!vid || vid.readyState < 2) return;
+          void detector
+            .detect(vid)
+            .then((codes) => {
+              const hit = codes?.[0]?.rawValue;
+              if (hit) {
+                processScannedCode(hit);
+                stopCameraScanner();
+              }
+            })
+            .catch(() => {});
+        }, 450);
+      } else {
+        setCamScannerErr(
+          bn
+            ? 'ক্যামেরা লাইভ হয়েছে (BarcodeDetector সাপোর্ট না থাকলে HID/টাইপ ব্যবহার করুন)।'
+            : 'Camera live. Use HID scanner or type barcode if native BarcodeDetector is unsupported.'
+        );
+      }
+    } catch (err) {
+      setCamScannerErr(err instanceof Error ? err.message : 'Camera permission denied');
+    }
+  };
+
+  const handleBindNewBarcode = async () => {
+    if (!unmappedBarcode || !bindSkuTarget) return;
+    const prod = vault.products.find((p) => p.sku === bindSkuTarget);
+    if (!prod) return;
+    if (isOnline && signedIn) {
+      try {
+        const res = await registerBranchBarcode(sqlTenantId, {
+          barcode: unmappedBarcode,
+          productId: prod.id,
+          sku: prod.sku,
+          branchCode,
+          labelFormat: 'EAN-13',
+        });
+        setBranchBarcodes((prev) => [res.barcode, ...prev.filter((b) => b.barcode !== unmappedBarcode)]);
+      } catch {
+        // still add product to cart locally
+      }
+    }
+    addProductToCart(prod);
+    setUnmappedBarcode(null);
+    setBarcodeInput('');
+  };
+
+  const handleBarcodeSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    processScannedCode(barcodeInput);
   };
 
   const subtotalBdt = cart.reduce((sum, item) => sum + item.unitPriceBdt * item.qty, 0);
@@ -324,8 +468,20 @@ export const RetailPosTerminalPanel: React.FC = () => {
             };
           })
         );
-        const res = await createAcidCheckoutSession(sqlTenantId, checkoutPayload);
-        finalOrderNumber = res.order.orderNumber;
+        if (posAutoCourier) {
+          const autoRes = await createAutonomousCheckout(sqlTenantId, {
+            ...checkoutPayload,
+            autoDispatchCourier: true,
+            courierProvider: posCourierProvider,
+            destinationCountry: posCourierProvider === 'dhl' || posCourierProvider === 'fedex' ? 'DE' : 'BD',
+            city: 'Dhaka',
+            weightKg: 1.0,
+          });
+          finalOrderNumber = autoRes.order.orderNumber;
+        } else {
+          const res = await createAcidCheckoutSession(sqlTenantId, checkoutPayload);
+          finalOrderNumber = res.order.orderNumber;
+        }
         syncedToSql = true;
         void refreshCloudState();
       } catch {
@@ -710,27 +866,74 @@ export const RetailPosTerminalPanel: React.FC = () => {
           <div className="lg:col-span-7 space-y-3">
             <form
               onSubmit={handleBarcodeSubmit}
-              className="p-3 rounded-lg bg-[#08080e] border border-white/[0.09] flex flex-wrap items-center gap-2"
+              className="p-3 rounded-lg bg-[#08080e] border border-white/[0.09] space-y-2.5"
             >
-              <Barcode className="w-4 h-4 text-[#facc15] shrink-0" />
-              <input
-                ref={barcodeRef}
-                type="text"
-                value={barcodeInput}
-                onChange={(e) => setBarcodeInput(e.target.value)}
-                placeholder={
-                  bn
-                    ? 'বারকোড স্ক্যান করুন অথবা SKU লিখে Enter চাপুন (যেমন RAWX-420-BLK)...'
-                    : 'Scan HID barcode or type exact SKU + Enter...'
-                }
-                className="flex-1 min-w-[180px] h-9 px-3 rounded bg-[#06060b] border border-white/[0.1] text-xs font-mono text-white outline-none"
-              />
-              <button
-                type="submit"
-                className="h-9 px-3.5 rounded bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold cursor-pointer"
-              >
-                {bn ? 'স্ক্যান যুক্ত' : 'Add SKU'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Barcode className="w-4 h-4 text-[#facc15] shrink-0" />
+                <input
+                  ref={barcodeRef}
+                  type="text"
+                  value={barcodeInput}
+                  onChange={(e) => setBarcodeInput(e.target.value)}
+                  placeholder={
+                    bn
+                      ? 'বারকোড স্ক্যান করুন অথবা SKU লিখে Enter চাপুন (যেমন RAWX-420-BLK)...'
+                      : 'Scan HID barcode or type exact SKU + Enter...'
+                  }
+                  className="flex-1 min-w-[180px] h-9 px-3 rounded bg-[#06060b] border border-white/[0.1] text-xs font-mono text-white outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => void startCameraScanner()}
+                  className={`h-9 px-3 rounded border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                    camScannerOpen
+                      ? 'bg-[#e11d48]/20 border-[#e11d48]/50 text-rose-200'
+                      : 'bg-[#0d0d16] border-white/15 text-zinc-200'
+                  }`}
+                >
+                  {camScannerOpen ? <CameraOff className="w-3.5 h-3.5" /> : <Camera className="w-3.5 h-3.5 text-[#10b981]" />}
+                  <span>{camScannerOpen ? (bn ? 'ক্যামেরা বন্ধ' : 'Stop Cam') : (bn ? 'ক্যামেরা স্ক্যান' : 'Cam Scan')}</span>
+                </button>
+                <button
+                  type="submit"
+                  className="h-9 px-3.5 rounded bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold cursor-pointer"
+                >
+                  {bn ? 'স্ক্যান যুক্ত' : 'Add SKU'}
+                </button>
+              </div>
+
+              {camScannerOpen && (
+                <div className="p-2 rounded bg-[#06060b] border border-emerald-500/30 space-y-1.5">
+                  <video ref={camVideoRef} muted playsInline className="w-full max-h-44 rounded object-cover bg-black" />
+                  {camScannerErr && <div className="text-[11px] text-amber-300 font-mono">{camScannerErr}</div>}
+                </div>
+              )}
+
+              {unmappedBarcode && (
+                <div className="p-2.5 rounded bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-mono text-amber-200">
+                    {bn ? `নতুন বারকোড "${unmappedBarcode}"` : `New barcode "${unmappedBarcode}"`}
+                  </span>
+                  <select
+                    value={bindSkuTarget}
+                    onChange={(e) => setBindSkuTarget(e.target.value)}
+                    className="h-8 px-2 rounded bg-[#06060b] border border-white/15 text-white text-xs"
+                  >
+                    {vault.products.slice(0, 30).map((p) => (
+                      <option key={p.id} value={p.sku}>
+                        {p.sku} · {p.title.slice(0, 28)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => void handleBindNewBarcode()}
+                    className="h-8 px-3 rounded bg-[#10b981] text-[#050507] font-bold text-[11px] cursor-pointer"
+                  >
+                    {bn ? 'বাইন্ড ও যুক্ত করুন' : 'Bind & Add to Cart'}
+                  </button>
+                </div>
+              )}
             </form>
 
             {/* Search + Category Filter */}
@@ -1019,6 +1222,30 @@ export const RetailPosTerminalPanel: React.FC = () => {
                     <span>{bn ? 'সর্বমোট বিল' : 'NET PAYABLE'}</span>
                     <span className="text-[#facc15] tabular-nums">৳{totalBdt.toLocaleString()}</span>
                   </div>
+                </div>
+
+                <div className="p-2.5 rounded bg-[#06060b] border border-white/[0.08] space-y-1.5 text-[11px]">
+                  <label className="flex items-center justify-between gap-2 cursor-pointer text-zinc-200">
+                    <span>{bn ? 'বিক্রয়ের সাথে স্বয়ংক্রিয় কুরিয়ার বুকিং' : 'Auto-Dispatch Courier on Sale'}</span>
+                    <input
+                      type="checkbox"
+                      checked={posAutoCourier}
+                      onChange={(e) => setPosAutoCourier(e.target.checked)}
+                    />
+                  </label>
+                  {posAutoCourier && (
+                    <select
+                      value={posCourierProvider}
+                      onChange={(e) => setPosCourierProvider(e.target.value as CourierProviderId)}
+                      className="w-full h-7 px-2 rounded bg-[#0d0d16] border border-white/10 font-mono text-zinc-200 outline-none"
+                    >
+                      <option value="steadfast">Steadfast Courier</option>
+                      <option value="pathao">Pathao Parcel</option>
+                      <option value="redx">RedX Logistics</option>
+                      <option value="dhl">DHL Express</option>
+                      <option value="fedex">FedEx Express</option>
+                    </select>
+                  )}
                 </div>
 
                 <button

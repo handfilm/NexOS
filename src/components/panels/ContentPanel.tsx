@@ -10,6 +10,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -32,9 +33,10 @@ import {
 } from '../../types/cms';
 import { MetaobjectKind } from '../../types/platform';
 import { RevisionsDrawer } from '../cms/RevisionsDrawer';
+import { AiCreativeStudioPanel } from '../creative/AiCreativeStudioPanel';
 import { getShellTokens } from '../layout/themeTokens';
 
-type ContentTab = 'pages' | 'posts' | 'media' | 'menus' | 'metaobjects';
+type ContentTab = 'pages' | 'posts' | 'media' | 'menus' | 'metaobjects' | 'creative';
 
 const METAOBJECT_KINDS: { id: MetaobjectKind; label: string; labelBn: string }[] = [
   { id: 'size_chart', label: 'Size Charts', labelBn: 'সাইজ চার্ট' },
@@ -167,6 +169,7 @@ export const ContentPanel: React.FC = () => {
     { id: 'media', label: 'Media', labelBn: 'মিডিয়া', icon: <Film className="w-3.5 h-3.5" /> },
     { id: 'menus', label: 'Menus', labelBn: 'মেনু', icon: <Menu className="w-3.5 h-3.5" /> },
     { id: 'metaobjects', label: 'Metaobjects', labelBn: 'মেটা', icon: <Database className="w-3.5 h-3.5" /> },
+    { id: 'creative', label: 'AI Creative Studio', labelBn: 'AI ক্রিয়েটিভ', icon: <Sparkles className="w-3.5 h-3.5 text-[#facc15]" /> },
   ];
 
   return (
@@ -182,37 +185,39 @@ export const ContentPanel: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex p-0.5 rounded-md border border-white/[0.09] bg-[#08080e] text-[11px] font-mono">
+        {tab !== 'creative' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex p-0.5 rounded-md border border-white/[0.09] bg-[#08080e] text-[11px] font-mono">
+              <button
+                type="button"
+                onClick={() => setArchivedTab('active')}
+                className={`px-2.5 py-1 rounded cursor-pointer ${
+                  archivedTab === 'active' ? 'bg-white text-[#06060b] font-bold' : 'text-zinc-400'
+                }`}
+              >
+                {bn ? 'সক্রিয়' : 'Active'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setArchivedTab('archived')}
+                className={`px-2.5 py-1 rounded cursor-pointer ${
+                  archivedTab === 'archived' ? 'bg-white text-[#06060b] font-bold' : 'text-zinc-400'
+                }`}
+              >
+                {bn ? 'আর্কাইভ' : 'Archived'}
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => setArchivedTab('active')}
-              className={`px-2.5 py-1 rounded cursor-pointer ${
-                archivedTab === 'active' ? 'bg-white text-[#06060b] font-bold' : 'text-zinc-400'
-              }`}
+              onClick={handleCreateAction}
+              className="h-9 px-3.5 rounded-md bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              {bn ? 'সক্রিয়' : 'Active'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setArchivedTab('archived')}
-              className={`px-2.5 py-1 rounded cursor-pointer ${
-                archivedTab === 'archived' ? 'bg-white text-[#06060b] font-bold' : 'text-zinc-400'
-              }`}
-            >
-              {bn ? 'আর্কাইভ' : 'Archived'}
+              <Plus className="w-3.5 h-3.5" />
+              <span>{bn ? 'নতুন তৈরি' : 'New Entry'}</span>
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={handleCreateAction}
-            className="h-9 px-3.5 rounded-md bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{bn ? 'নতুন তৈরি' : 'New Entry'}</span>
-          </button>
-        </div>
+        )}
       </div>
 
       {/* Sub-Tabs */}
@@ -1043,6 +1048,8 @@ export const ContentPanel: React.FC = () => {
           onClose={() => setRevTarget(null)}
         />
       )}
+
+      {tab === 'creative' && <AiCreativeStudioPanel />}
     </div>
   );
 };

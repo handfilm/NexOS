@@ -15,7 +15,9 @@ import {
 } from 'lucide-react';
 import { MEDIA_POOL } from '../../data/mockStoreData';
 import {
+  type CourierProviderId,
   createAcidCheckoutSession,
+  createAutonomousCheckout,
   isFirebaseUserSignedIn,
   syncCatalogToSql,
 } from '../../engine/commerceApiClient';
@@ -27,6 +29,7 @@ import { SectionInstance, TemplatePageKey, ViewportMode } from '../../types/buil
 import { StoreThemeRecord } from '../../types/cms';
 import { ScaleProduct } from '../../types/scaleEnterprise';
 import { SectionRenderer } from './SectionRenderer';
+import { StorefrontAiCopilot } from './StorefrontAiCopilot';
 
 export type StorefrontSelectTarget =
   | { kind: 'announcement' }
@@ -101,7 +104,15 @@ export const StorefrontLiveStage: React.FC<StorefrontLiveStageProps> = ({
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('Banani, Dhaka');
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'Nagad' | 'bKash' | 'SSLCommerz' | 'Stripe'>('COD');
+  const [autoDispatchCourier, setAutoDispatchCourier] = useState(true);
+  const [courierProvider, setCourierProvider] = useState<CourierProviderId>('steadfast');
   const [placedOrderNumber, setPlacedOrderNumber] = useState<string | null>(null);
+  const [placedDispatchSlip, setPlacedDispatchSlip] = useState<{
+    trackingCode: string;
+    provider: string;
+    summaryEn: string;
+    summaryBn: string;
+  } | null>(null);
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterJoined, setNewsletterJoined] = useState(false);
 
@@ -254,9 +265,13 @@ export const StorefrontLiveStage: React.FC<StorefrontLiveStageProps> = ({
       notes: appliedPromoCode ? `Promo: ${appliedPromoCode}` : null,
     });
 
+    setPlacedDispatchSlip(null);
     if (isFirebaseUserSignedIn()) {
       const cartSnapshot = [...cart];
       const apiProvider = apiMethodMap[paymentMethod];
+      const useAutoCourier = autoDispatchCourier;
+      const chosenCourier = courierProvider;
+      const addr = customerAddress.trim() || 'Dhaka';
       void (async () => {
         try {
           await syncCatalogToSql(
@@ -269,24 +284,58 @@ export const StorefrontLiveStage: React.FC<StorefrontLiveStageProps> = ({
               branchId: 'BD_D2C',
             }))
           );
-          await createAcidCheckoutSession('hh-flagship', {
-            idempotencyKey: `sf-${order.orderNumber}-${Date.now().toString(36)}`,
-            channel: 'storefront',
-            branchCode: 'BD_D2C',
-            currency: 'BDT',
-            customerName: customerName.trim() || 'Online Buyer',
-            customerPhone: customerPhone.trim() || undefined,
-            customerAddress: customerAddress.trim() || 'Dhaka',
-            paymentMethod: apiProvider,
-            discountMinor: discountBdt,
-            shippingMinor: deliveryFeeBdt,
-            lineItems: cartSnapshot.map((c) => ({
-              sku: c.sku,
-              title: c.title,
-              qty: c.qty,
-              unitPriceMinor: c.priceBdt,
-            })),
-          });
+          if (useAutoCourier) {
+            const autoRes = await createAutonomousCheckout('hh-flagship', {
+              idempotencyKey: `sf-${order.orderNumber}-${Date.now().toString(36)}`,
+              channel: 'storefront',
+              branchCode: 'BD_D2C',
+              currency: 'BDT',
+              customerName: customerName.trim() || 'Online Buyer',
+              customerPhone: customerPhone.trim() || '01700000000',
+              customerAddress: addr,
+              paymentMethod: apiProvider,
+              discountMinor: discountBdt,
+              shippingMinor: deliveryFeeBdt,
+              autoDispatchCourier: true,
+              courierProvider: chosenCourier,
+              destinationCountry: chosenCourier === 'dhl' || chosenCourier === 'fedex' ? 'DE' : 'BD',
+              city: addr.split(',')[0]?.trim() || 'Dhaka',
+              weightKg: Math.max(0.5, cartSnapshot.reduce((s, c) => s + c.qty * 0.6, 0)),
+              lineItems: cartSnapshot.map((c) => ({
+                sku: c.sku,
+                title: c.title,
+                qty: c.qty,
+                unitPriceMinor: c.priceBdt,
+              })),
+            });
+            if (autoRes.dispatchSlip) {
+              setPlacedDispatchSlip({
+                trackingCode: autoRes.dispatchSlip.trackingCode,
+                provider: autoRes.dispatchSlip.provider,
+                summaryEn: autoRes.dispatchSlip.summaryEn,
+                summaryBn: autoRes.dispatchSlip.summaryBn,
+              });
+            }
+          } else {
+            await createAcidCheckoutSession('hh-flagship', {
+              idempotencyKey: `sf-${order.orderNumber}-${Date.now().toString(36)}`,
+              channel: 'storefront',
+              branchCode: 'BD_D2C',
+              currency: 'BDT',
+              customerName: customerName.trim() || 'Online Buyer',
+              customerPhone: customerPhone.trim() || undefined,
+              customerAddress: addr,
+              paymentMethod: apiProvider,
+              discountMinor: discountBdt,
+              shippingMinor: deliveryFeeBdt,
+              lineItems: cartSnapshot.map((c) => ({
+                sku: c.sku,
+                title: c.title,
+                qty: c.qty,
+                unitPriceMinor: c.priceBdt,
+              })),
+            });
+          }
         } catch {
           // Local vault order already recorded
         }
@@ -969,13 +1018,23 @@ export const StorefrontLiveStage: React.FC<StorefrontLiveStageProps> = ({
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {placedOrderNumber && (
-                <div className="p-4 rounded-lg bg-[#0d0d16] border border-emerald-500/40 space-y-1">
+                <div className="p-4 rounded-lg bg-[#0d0d16] border border-emerald-500/40 space-y-1.5">
                   <div className="text-xs font-bold text-emerald-400">
                     {bn ? 'অর্ডার কনফার্ম হয়েছে!' : 'Order Confirmed & Synced Live!'}
                   </div>
                   <div className="text-xs font-mono text-zinc-200">
                     {placedOrderNumber} · {bn ? 'Orders প্যানেলে যুক্ত হয়েছে' : 'Synced to Orders Vault'}
                   </div>
+                  {placedDispatchSlip && (
+                    <div className="pt-1.5 mt-1 border-t border-white/10 text-[11px] font-mono text-amber-200 space-y-0.5">
+                      <div>
+                        AWB: {placedDispatchSlip.trackingCode} ({placedDispatchSlip.provider.toUpperCase()})
+                      </div>
+                      <div className="text-zinc-300">
+                        {bn ? placedDispatchSlip.summaryBn : placedDispatchSlip.summaryEn}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1095,6 +1154,33 @@ export const StorefrontLiveStage: React.FC<StorefrontLiveStageProps> = ({
                     />
                   </div>
 
+                  {/* Autonomous Courier Dispatch Option */}
+                  <div className="p-2.5 rounded-lg bg-[#06060b] border border-white/[0.08] space-y-2 text-[11px]">
+                    <label className="flex items-center justify-between gap-2 cursor-pointer">
+                      <span className="font-semibold text-zinc-200">
+                        {bn ? 'স্বয়ংক্রিয় কুরিয়ার বুকিং ও AWB' : 'Auto-Dispatch Courier & Issue AWB'}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={autoDispatchCourier}
+                        onChange={(e) => setAutoDispatchCourier(e.target.checked)}
+                      />
+                    </label>
+                    {autoDispatchCourier && (
+                      <select
+                        value={courierProvider}
+                        onChange={(e) => setCourierProvider(e.target.value as CourierProviderId)}
+                        className="w-full h-8 px-2 rounded bg-[#0d0d16] border border-white/10 font-mono text-zinc-200 outline-none"
+                      >
+                        <option value="steadfast">Steadfast Courier (Dhaka / BD)</option>
+                        <option value="pathao">Pathao Parcel (Same-Day BD)</option>
+                        <option value="redx">RedX Logistics (Nationwide BD)</option>
+                        <option value="dhl">DHL Express (EU / JP / Global)</option>
+                        <option value="fedex">FedEx International Priority</option>
+                      </select>
+                    )}
+                  </div>
+
                   {/* Payment Choice */}
                   <div className="grid grid-cols-3 gap-1.5 text-[11px]">
                     {(
@@ -1157,6 +1243,21 @@ export const StorefrontLiveStage: React.FC<StorefrontLiveStageProps> = ({
             </div>
           </div>
         </div>
+      )}
+      {!compactThumbnail && interactiveMode && (
+        <StorefrontAiCopilot
+          bn={bn}
+          accentHex={theme.themeSettings.accentHex}
+          products={activeProducts}
+          onAddSkuToBag={(sku, qty = 1) => {
+            const idx = activeProducts.findIndex((p) => p.sku.toLowerCase() === sku.toLowerCase());
+            const found = idx >= 0 ? activeProducts[idx] : activeProducts[0];
+            if (!found) return;
+            for (let i = 0; i < qty; i++) {
+              addToCart(found, Math.max(0, idx), i === 0);
+            }
+          }}
+        />
       )}
     </div>
   );

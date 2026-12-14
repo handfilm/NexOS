@@ -38,6 +38,12 @@ import {
 } from '../types/cms';
 
 export const OWNER_EMAIL = 'handfilm.ai@gmail.com';
+export const OWNER_EMAILS = ['handfilm.ai@gmail.com', 'ayonf05@gmail.com'] as const;
+
+export function isOwnerEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return OWNER_EMAILS.includes(email.trim().toLowerCase() as (typeof OWNER_EMAILS)[number]);
+}
 const IDB_NAME = 'hh_unified_cms_v1';
 const IDB_VERSION = 1;
 const IDB_STORE = 'cms';
@@ -568,7 +574,7 @@ function notifyGateway() {
 }
 
 export function getCmsPermissions(role: CmsTeamRole | null, userEmail: string | null) {
-  const isOwner = Boolean(userEmail && userEmail.trim().toLowerCase() === OWNER_EMAIL);
+  const isOwner = isOwnerEmail(userEmail);
   const effRole: CmsTeamRole = isOwner ? 'owner' : role || 'viewer';
   return {
     isOwner,
@@ -657,7 +663,7 @@ function getCollectionItems<T extends { id: string }>(col: CmsCollectionKey): T[
 async function resolveTeamRole(user: User): Promise<CmsTeamRole | null> {
   const email = (user.email || '').trim().toLowerCase();
   if (!email) return null;
-  if (email === OWNER_EMAIL) return 'owner';
+  if (isOwnerEmail(email)) return 'owner';
   try {
     const key = normalizeEmailKey(email);
     const snap = await getDoc(doc(db, 'team_roles', key));
@@ -784,11 +790,11 @@ function attachCloudListeners(role: CmsTeamRole, userEmail: string) {
   attachVaultEntity('orders');
   attachVaultEntity('products');
   attachVaultEntity('suppliers');
-  if (userEmail.toLowerCase() === OWNER_EMAIL || role === 'owner' || role === 'admin' || role === 'fulfillment') {
+  if (isOwnerEmail(userEmail) || role === 'owner' || role === 'admin' || role === 'fulfillment') {
     attachVaultEntity('customers');
   }
 
-  if (userEmail.toLowerCase() === OWNER_EMAIL || role === 'owner' || role === 'admin') {
+  if (isOwnerEmail(userEmail) || role === 'owner' || role === 'admin') {
     try {
       const trQ = query(collection(db, 'team_roles'), limit(100));
       firestoreUnsubs.push(
@@ -1197,8 +1203,8 @@ export async function upsertTeamRole(input: {
     id: key,
     email: cleanEmail,
     displayName: input.displayName?.trim() || cleanEmail.split('@')[0],
-    role: cleanEmail === OWNER_EMAIL ? 'owner' : input.role,
-    active: cleanEmail === OWNER_EMAIL ? true : input.active,
+    role: isOwnerEmail(cleanEmail) ? 'owner' : input.role,
+    active: isOwnerEmail(cleanEmail) ? true : input.active,
     invitedByEmail: gatewayState.userEmail || OWNER_EMAIL,
     createdAt: existing?.createdAt || ts,
     updatedAt: ts,
@@ -1227,7 +1233,7 @@ export async function upsertTeamRole(input: {
 
 export async function revokeTeamRole(emailOrId: string): Promise<void> {
   const clean = emailOrId.trim().toLowerCase();
-  if (clean === OWNER_EMAIL || clean === normalizeEmailKey(OWNER_EMAIL)) return;
+  if (isOwnerEmail(clean) || OWNER_EMAILS.some((e) => clean === normalizeEmailKey(e))) return;
   const target = gatewayState.teamRoles.find((r) => r.id === clean || r.email === clean);
   if (!target) return;
   await upsertTeamRole({

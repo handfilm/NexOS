@@ -1,9 +1,12 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
+  b2bRfqThreads,
+  branchBarcodes,
   branches,
   branchStock,
   courierShipments,
+  creativeAssets,
   customers,
   inventoryMovements,
   ledgerAccounts,
@@ -14,6 +17,7 @@ import {
   posShifts,
   products,
   stockReservations,
+  syncOutboxEvents,
   tenantGatewayConfigs,
   tenantMemberships,
   tenants,
@@ -21,7 +25,7 @@ import {
   vendorPayouts,
   webhookInbox,
 } from './schema.ts';
-import { PLATFORM_OWNER_EMAIL } from '../middleware/auth.ts';
+import { isPlatformOwnerEmail, PLATFORM_OWNER_EMAIL } from '../middleware/auth.ts';
 
 function cleanId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -72,7 +76,7 @@ export async function getOrCreateUserAndTenants(
 ) {
   try {
     const normalizedEmail = email.trim().toLowerCase();
-    const isPlatformOwner = normalizedEmail === PLATFORM_OWNER_EMAIL;
+    const isPlatformOwner = isPlatformOwnerEmail(normalizedEmail);
 
     const [userRow] = await db
       .insert(users)
@@ -185,7 +189,7 @@ export async function assertTenantAccess(
       throw new Error('TENANT_NOT_FOUND');
     }
     const cleanEmail = email.trim().toLowerCase();
-    if (cleanEmail === PLATFORM_OWNER_EMAIL || tenant.ownerUid === uid) {
+    if (isPlatformOwnerEmail(cleanEmail) || tenant.ownerUid === uid) {
       return { tenant, role: 'owner' };
     }
     const [member] = await db
@@ -816,52 +820,119 @@ export async function settleOrderFromWebhook(params: {
 export async function getCommerceOverview(tenantId: string) {
   try {
     await ensureTenantChartAndBranches(tenantId);
-    const [orderRows, shipmentRows, ledgerRows, branchRows, gatewayRows, vendorRows, activeShifts] =
-      await Promise.all([
-        db.select().from(orders).where(eq(orders.tenantId, tenantId)).orderBy(desc(orders.createdAt)).limit(25),
-        db
-          .select()
-          .from(courierShipments)
-          .where(eq(courierShipments.tenantId, tenantId))
-          .orderBy(desc(courierShipments.createdAt))
-          .limit(25),
-        db
-          .select()
-          .from(ledgerEntries)
-          .where(eq(ledgerEntries.tenantId, tenantId))
-          .orderBy(desc(ledgerEntries.createdAt))
-          .limit(40),
-        db.select().from(branches).where(eq(branches.tenantId, tenantId)),
-        db.select().from(tenantGatewayConfigs).where(eq(tenantGatewayConfigs.tenantId, tenantId)),
-        db
-          .select()
-          .from(marketplaceVendors)
-          .where(eq(marketplaceVendors.tenantId, tenantId))
-          .orderBy(desc(marketplaceVendors.createdAt)),
-        db
-          .select()
-          .from(posShifts)
-          .where(and(eq(posShifts.tenantId, tenantId), eq(posShifts.status, 'open')))
-          .orderBy(desc(posShifts.openedAt))
-          .limit(5),
-      ]);
+    const [
+      orderRows,
+      shipmentRows,
+      accountRows,
+      ledgerRows,
+      branchRows,
+      gatewayRows,
+      vendorRows,
+      activeShifts,
+      syncEvents,
+      creativeRows,
+      rfqRows,
+      barcodeRows,
+    ] = await Promise.all([
+      db.select().from(orders).where(eq(orders.tenantId, tenantId)).orderBy(desc(orders.createdAt)).limit(25),
+      db
+        .select()
+        .from(courierShipments)
+        .where(eq(courierShipments.tenantId, tenantId))
+        .orderBy(desc(courierShipments.createdAt))
+        .limit(25),
+      db.select().from(ledgerAccounts).where(eq(ledgerAccounts.tenantId, tenantId)),
+      db
+        .select()
+        .from(ledgerEntries)
+        .where(eq(ledgerEntries.tenantId, tenantId))
+        .orderBy(desc(ledgerEntries.createdAt))
+        .limit(40),
+      db.select().from(branches).where(eq(branches.tenantId, tenantId)),
+      db.select().from(tenantGatewayConfigs).where(eq(tenantGatewayConfigs.tenantId, tenantId)),
+      db
+        .select()
+        .from(marketplaceVendors)
+        .where(eq(marketplaceVendors.tenantId, tenantId))
+        .orderBy(desc(marketplaceVendors.createdAt)),
+      db
+        .select()
+        .from(posShifts)
+        .where(and(eq(posShifts.tenantId, tenantId), eq(posShifts.status, 'open')))
+        .orderBy(desc(posShifts.openedAt))
+        .limit(5),
+      db
+        .select()
+        .from(syncOutboxEvents)
+        .where(eq(syncOutboxEvents.tenantId, tenantId))
+        .orderBy(desc(syncOutboxEvents.createdAt))
+        .limit(30),
+      db
+        .select()
+        .from(creativeAssets)
+        .where(eq(creativeAssets.tenantId, tenantId))
+        .orderBy(desc(creativeAssets.createdAt))
+        .limit(30),
+      db
+        .select()
+        .from(b2bRfqThreads)
+        .where(eq(b2bRfqThreads.tenantId, tenantId))
+        .orderBy(desc(b2bRfqThreads.updatedAt))
+        .limit(30),
+      db
+        .select()
+        .from(branchBarcodes)
+        .where(eq(branchBarcodes.tenantId, tenantId))
+        .orderBy(desc(branchBarcodes.updatedAt))
+        .limit(50),
+    ]);
 
     const totalDebit = ledgerRows.reduce((s, r) => s + Number(r.debitMinor || 0), 0);
     const totalCredit = ledgerRows.reduce((s, r) => s + Number(r.creditMinor || 0), 0);
     const totalOrdersRevenue = orderRows.reduce((s, o) => s + Number(o.totalMinor || 0), 0);
 
+    const normalizedLedgerEntries = ledgerRows.map((r) => ({
+      ...r,
+      referenceType: r.refType,
+      referenceId: r.refId,
+    }));
+
+    const normalizedVendors = vendorRows.map((v) => ({
+      ...v,
+      commissionPct: Number(v.commissionPct),
+      balanceMinor: Number(v.payoutBalanceMinor || 0),
+    }));
+
+    const normalizedShifts = activeShifts.map((s) => ({
+      ...s,
+      cashSalesMinor: Number(s.cashTotalMinor || 0),
+      cardMfsSalesMinor: Number(s.digitalTotalMinor || 0),
+    }));
+
     return {
       orders: orderRows,
       shipments: shipmentRows,
-      ledgerEntries: ledgerRows,
+      couriers: shipmentRows,
+      ledgerAccounts: accountRows,
+      ledgerEntries: normalizedLedgerEntries,
+      ledgerTotals: {
+        debitMinor: totalDebit,
+        creditMinor: totalCredit,
+        balanced: totalDebit === totalCredit,
+      },
       ledgerBalanced: totalDebit === totalCredit,
       totalDebitMinor: totalDebit,
       totalCreditMinor: totalCredit,
       totalOrdersRevenueMinor: totalOrdersRevenue,
       branches: branchRows,
       gateways: gatewayRows,
-      vendors: vendorRows,
-      openShifts: activeShifts,
+      gatewayConfigs: gatewayRows,
+      vendors: normalizedVendors,
+      openShifts: normalizedShifts,
+      syncEvents,
+      creativeAssets: creativeRows,
+      b2bRfqs: rfqRows,
+      barcodes: barcodeRows,
     };
   } catch (error) {
     console.error('Failed to load commerce overview:', error);
@@ -1137,7 +1208,11 @@ export async function resolvePublicStorefrontByHostOrSlug(host: string, slug?: s
         defaultLocale: tenant.defaultLocale,
       },
       branches: storeBranches,
-      products: storeProducts,
+      products: storeProducts.map((p) => ({
+        ...p,
+        priceMinor: p.priceBdt,
+        fobUsdCents: p.fobUsdMinor,
+      })),
       enabledGateways: publicGateways
         .filter((g) => g.enabled)
         .map((g) => ({ category: g.category, provider: g.provider, mode: g.mode })),
@@ -1146,4 +1221,501 @@ export async function resolvePublicStorefrontByHostOrSlug(host: string, slug?: s
     console.error('Failed to resolve public storefront:', error);
     throw new Error('Failed to resolve storefront workspace.', { cause: error });
   }
+}
+
+// ============================================================================
+// NEXT-LEVEL SERVICES: BARCODES, 3-TIER SYNC HUB, CREATIVE STUDIO & B2B RFQ
+// ============================================================================
+
+export async function listBranchBarcodes(tenantId: string) {
+  await ensureTenantChartAndBranches(tenantId);
+  return db
+    .select()
+    .from(branchBarcodes)
+    .where(eq(branchBarcodes.tenantId, tenantId))
+    .orderBy(desc(branchBarcodes.updatedAt))
+    .limit(200);
+}
+
+export async function upsertBranchBarcodeRecord(input: {
+  tenantId: string;
+  barcode: string;
+  productId: string;
+  sku: string;
+  branchCode: string;
+  labelFormat?: string;
+  actorEmail?: string;
+}) {
+  await ensureTenantChartAndBranches(input.tenantId);
+  const cleanCode = input.barcode.trim();
+  const branchCode = input.branchCode || 'BD_D2C';
+  const id = `${input.tenantId}__${branchCode}__${cleanCode}`.slice(0, 120);
+  const [row] = await db
+    .insert(branchBarcodes)
+    .values({
+      id,
+      tenantId: input.tenantId,
+      barcode: cleanCode,
+      productId: input.productId,
+      sku: input.sku,
+      branchCode,
+      labelFormat: input.labelFormat || 'EAN13',
+      updatedByEmail: input.actorEmail || null,
+    })
+    .onConflictDoUpdate({
+      target: [branchBarcodes.tenantId, branchBarcodes.barcode, branchBarcodes.branchCode],
+      set: {
+        productId: input.productId,
+        sku: input.sku,
+        labelFormat: input.labelFormat || 'EAN13',
+        updatedByEmail: input.actorEmail || null,
+        updatedAt: new Date(),
+      },
+    })
+    .returning();
+  return row;
+}
+
+export async function scanBarcodeAndAdjustStock(input: {
+  tenantId: string;
+  codeOrSku: string;
+  branchCode: string;
+  delta?: number;
+  reason?: string;
+  actorEmail?: string;
+}) {
+  await ensureTenantChartAndBranches(input.tenantId);
+  const cleanCode = input.codeOrSku.trim();
+  const branchCode = input.branchCode || 'BD_D2C';
+  const delta = Math.round(Number(input.delta ?? 0));
+
+  // Look up by registered barcode first, then by SKU
+  const [mapped] = await db
+    .select()
+    .from(branchBarcodes)
+    .where(and(eq(branchBarcodes.tenantId, input.tenantId), eq(branchBarcodes.barcode, cleanCode)))
+    .limit(1);
+
+  const skuToMatch = mapped?.sku || cleanCode;
+  const [prod] = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.tenantId, input.tenantId), eq(products.sku, skuToMatch)))
+    .limit(1);
+
+  const resolvedSku = prod?.sku || skuToMatch;
+  const resolvedProductId = prod?.id || mapped?.productId || `prod_${resolvedSku}`;
+
+  let stockRow = null;
+  let movement = null;
+
+  if (delta !== 0) {
+    const out = await db.transaction(async (tx) => {
+      const [existingStock] = await tx
+        .select()
+        .from(branchStock)
+        .where(
+          and(
+            eq(branchStock.tenantId, input.tenantId),
+            eq(branchStock.sku, resolvedSku),
+            eq(branchStock.branchCode, branchCode)
+          )
+        )
+        .for('update');
+
+      const prevQty = existingStock?.onHand ?? 20;
+      const nextQty = Math.max(0, prevQty + delta);
+
+      if (existingStock) {
+        const [updated] = await tx
+          .update(branchStock)
+          .set({ onHand: nextQty, updatedAt: new Date() })
+          .where(eq(branchStock.id, existingStock.id))
+          .returning();
+        stockRow = updated;
+      } else if (prod) {
+        const [inserted] = await tx
+          .insert(branchStock)
+          .values({
+            tenantId: input.tenantId,
+            productId: prod.id,
+            sku: resolvedSku,
+            branchCode,
+            onHand: nextQty,
+            reserved: 0,
+            safetyStock: 5,
+          })
+          .returning();
+        stockRow = inserted;
+      }
+
+      const [mv] = await tx
+        .insert(inventoryMovements)
+        .values({
+          id: cleanId('mv'),
+          tenantId: input.tenantId,
+          productId: resolvedProductId,
+          sku: resolvedSku,
+          branchCode,
+          delta,
+          previousQty: prevQty,
+          nextQty,
+          reason: input.reason || 'POS Barcode Scan Adjustment',
+          actorEmail: input.actorEmail || null,
+          refId: cleanCode,
+        })
+        .returning();
+
+      return { stockRow, mv };
+    });
+    stockRow = out.stockRow;
+    movement = out.mv;
+  } else {
+    const [existingStock] = await db
+      .select()
+      .from(branchStock)
+      .where(
+        and(
+          eq(branchStock.tenantId, input.tenantId),
+          eq(branchStock.sku, resolvedSku),
+          eq(branchStock.branchCode, branchCode)
+        )
+      )
+      .limit(1);
+    stockRow = existingStock || null;
+  }
+
+  return {
+    matched: Boolean(mapped || prod),
+    barcode: mapped || null,
+    product: prod || null,
+    sku: resolvedSku,
+    branchCode,
+    branchStock: stockRow,
+    movement,
+  };
+}
+
+export async function recordSyncOutboxEvent(input: {
+  tenantId: string;
+  entityType: string;
+  entityId: string;
+  sourceTier: 'vault' | 'firestore' | 'sql' | 'pos';
+  operation: string;
+  payloadJson?: Record<string, unknown>;
+  conflictDiffJson?: Record<string, unknown> | null;
+  status?: 'pending' | 'synced' | 'conflict' | 'replayed';
+  actorEmail?: string;
+}) {
+  await ensureTenantChartAndBranches(input.tenantId);
+  const [created] = await db
+    .insert(syncOutboxEvents)
+    .values({
+      id: cleanId('sync'),
+      tenantId: input.tenantId,
+      entityType: input.entityType,
+      entityId: input.entityId,
+      sourceTier: input.sourceTier,
+      operation: input.operation,
+      payloadJson: input.payloadJson || {},
+      conflictDiffJson: input.conflictDiffJson ?? null,
+      status: input.status || 'synced',
+      actorEmail: input.actorEmail || null,
+    })
+    .returning();
+  return created;
+}
+
+export async function getSyncStatusSummary(tenantId: string) {
+  await ensureTenantChartAndBranches(tenantId);
+  const [events, orderCountRows, productCountRows, rfqCountRows, creativeCountRows] = await Promise.all([
+    db
+      .select()
+      .from(syncOutboxEvents)
+      .where(eq(syncOutboxEvents.tenantId, tenantId))
+      .orderBy(desc(syncOutboxEvents.createdAt))
+      .limit(60),
+    db.select({ c: sql<number>`count(*)::int` }).from(orders).where(eq(orders.tenantId, tenantId)),
+    db.select({ c: sql<number>`count(*)::int` }).from(products).where(eq(products.tenantId, tenantId)),
+    db.select({ c: sql<number>`count(*)::int` }).from(b2bRfqThreads).where(eq(b2bRfqThreads.tenantId, tenantId)),
+    db.select({ c: sql<number>`count(*)::int` }).from(creativeAssets).where(eq(creativeAssets.tenantId, tenantId)),
+  ]);
+
+  const pendingCount = events.filter((e) => e.status === 'pending').length;
+  const conflictCount = events.filter((e) => e.status === 'conflict').length;
+
+  return {
+    tenantId,
+    sqlConnected: true,
+    counts: {
+      orders: orderCountRows[0]?.c ?? 0,
+      products: productCountRows[0]?.c ?? 0,
+      rfqs: rfqCountRows[0]?.c ?? 0,
+      creativeAssets: creativeCountRows[0]?.c ?? 0,
+    },
+    pendingCount,
+    conflictCount,
+    events,
+  };
+}
+
+export async function reconcileSyncEventRecord(
+  tenantId: string,
+  eventId: string,
+  resolution: 'keep_sql' | 'keep_vault' | 'replay_outbox',
+  actorEmail?: string
+) {
+  const nextStatus = resolution === 'replay_outbox' ? 'replayed' : 'synced';
+  const [updated] = await db
+    .update(syncOutboxEvents)
+    .set({
+      status: nextStatus,
+      resolution,
+      actorEmail: actorEmail || undefined,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(syncOutboxEvents.id, eventId), eq(syncOutboxEvents.tenantId, tenantId)))
+    .returning();
+  return updated || null;
+}
+
+export async function listCreativeAssetRecords(tenantId: string, brandLine?: string) {
+  await ensureTenantChartAndBranches(tenantId);
+  if (brandLine && brandLine !== 'ALL') {
+    return db
+      .select()
+      .from(creativeAssets)
+      .where(and(eq(creativeAssets.tenantId, tenantId), eq(creativeAssets.brandLine, brandLine)))
+      .orderBy(desc(creativeAssets.createdAt))
+      .limit(80);
+  }
+  return db
+    .select()
+    .from(creativeAssets)
+    .where(eq(creativeAssets.tenantId, tenantId))
+    .orderBy(desc(creativeAssets.createdAt))
+    .limit(80);
+}
+
+export async function createCreativeAssetRecord(input: {
+  tenantId: string;
+  sku?: string | null;
+  brandLine: 'HANDS & HEAD' | 'RAWx' | 'Arutemika';
+  arutemikaIsolated: boolean;
+  assetKind: string;
+  modelUsed: string;
+  titleEn: string;
+  titleBn: string;
+  copyEn?: string | null;
+  copyBn?: string | null;
+  mediaUrl: string;
+  mimeType: string;
+  aspectRatio: string;
+  actorEmail?: string;
+  metadataJson?: Record<string, unknown>;
+}) {
+  await ensureTenantChartAndBranches(input.tenantId);
+  const [created] = await db
+    .insert(creativeAssets)
+    .values({
+      id: cleanId('crv'),
+      tenantId: input.tenantId,
+      sku: input.sku || null,
+      brandLine: input.brandLine,
+      arutemikaIsolated: input.brandLine === 'Arutemika' ? true : input.arutemikaIsolated,
+      assetKind: input.assetKind,
+      modelUsed: input.modelUsed,
+      titleEn: input.titleEn,
+      titleBn: input.titleBn,
+      copyEn: input.copyEn || null,
+      copyBn: input.copyBn || null,
+      mediaUrl: input.mediaUrl,
+      mimeType: input.mimeType,
+      aspectRatio: input.aspectRatio,
+      status: 'generated',
+      actorEmail: input.actorEmail || null,
+      metadataJson: input.metadataJson || {},
+    })
+    .returning();
+  return created;
+}
+
+export async function updateCreativeAssetPublishState(
+  tenantId: string,
+  assetId: string,
+  status: 'published' | 'reverted',
+  publishedSectionId?: string | null,
+  publishedCollectionId?: string | null
+) {
+  const [updated] = await db
+    .update(creativeAssets)
+    .set({
+      status,
+      publishedSectionId: publishedSectionId ?? null,
+      publishedCollectionId: publishedCollectionId ?? null,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(creativeAssets.id, assetId), eq(creativeAssets.tenantId, tenantId)))
+    .returning();
+  return updated || null;
+}
+
+export async function listB2bRfqThreadRecords(tenantId: string) {
+  await ensureTenantChartAndBranches(tenantId);
+  return db
+    .select()
+    .from(b2bRfqThreads)
+    .where(eq(b2bRfqThreads.tenantId, tenantId))
+    .orderBy(desc(b2bRfqThreads.updatedAt))
+    .limit(100);
+}
+
+export async function createB2bRfqThreadRecord(input: {
+  tenantId: string;
+  supplierId: string;
+  supplierName: string;
+  buyerCompany: string;
+  buyerEmail: string;
+  brandLine: 'HANDS & HEAD' | 'RAWx' | 'Arutemika';
+  arutemikaIsolated: boolean;
+  sku: string;
+  quantity: number;
+  currency: 'USD' | 'EUR' | 'GBP' | 'JPY';
+  targetUnitPriceMinor: number;
+  incoterm: string;
+  complianceTags: string[];
+  briefEn: string;
+  briefBn: string;
+}) {
+  await ensureTenantChartAndBranches(input.tenantId);
+  const rfqCode = `RFQ-${Date.now().toString().slice(-6)}`;
+  const initialMessage = {
+    id: cleanId('msg'),
+    sender: 'buyer',
+    actor: input.buyerEmail,
+    unitPriceMinor: input.targetUnitPriceMinor,
+    currency: input.currency,
+    textEn: input.briefEn,
+    textBn: input.briefBn,
+    createdAt: new Date().toISOString(),
+  };
+
+  const [created] = await db
+    .insert(b2bRfqThreads)
+    .values({
+      id: cleanId('rfq'),
+      tenantId: input.tenantId,
+      rfqCode,
+      supplierId: input.supplierId,
+      supplierName: input.supplierName,
+      buyerCompany: input.buyerCompany,
+      buyerEmail: input.buyerEmail,
+      brandLine: input.brandLine,
+      arutemikaIsolated: input.brandLine === 'Arutemika' ? true : input.arutemikaIsolated,
+      sku: input.sku,
+      quantity: Math.max(1, Math.round(input.quantity)),
+      currency: input.currency,
+      targetUnitPriceMinor: Math.max(0, Math.round(input.targetUnitPriceMinor)),
+      quotedUnitPriceMinor: Math.max(0, Math.round(input.targetUnitPriceMinor)),
+      incoterm: input.incoterm || 'FOB Dhaka',
+      complianceTagsJson: input.complianceTags,
+      briefEn: input.briefEn,
+      briefBn: input.briefBn,
+      messagesJson: [initialMessage],
+      status: 'dispatched',
+    })
+    .returning();
+  return created;
+}
+
+export async function appendB2bRfqReplyRecord(input: {
+  tenantId: string;
+  rfqId: string;
+  sender: 'buyer' | 'factory';
+  actor: string;
+  quotedUnitPriceMinor?: number;
+  textEn: string;
+  textBn: string;
+  nextStatus?: 'counter_offer' | 'accepted';
+}) {
+  const [existing] = await db
+    .select()
+    .from(b2bRfqThreads)
+    .where(and(eq(b2bRfqThreads.id, input.rfqId), eq(b2bRfqThreads.tenantId, input.tenantId)))
+    .limit(1);
+  if (!existing) throw new Error('RFQ_NOT_FOUND');
+
+  const msg = {
+    id: cleanId('msg'),
+    sender: input.sender,
+    actor: input.actor,
+    unitPriceMinor: input.quotedUnitPriceMinor ?? existing.quotedUnitPriceMinor,
+    currency: existing.currency,
+    textEn: input.textEn,
+    textBn: input.textBn,
+    createdAt: new Date().toISOString(),
+  };
+
+  const nextMessages = [...(existing.messagesJson || []), msg];
+  const [updated] = await db
+    .update(b2bRfqThreads)
+    .set({
+      messagesJson: nextMessages,
+      quotedUnitPriceMinor: input.quotedUnitPriceMinor ?? existing.quotedUnitPriceMinor,
+      status: input.nextStatus || (input.sender === 'factory' ? 'counter_offer' : existing.status),
+      updatedAt: new Date(),
+    })
+    .where(eq(b2bRfqThreads.id, existing.id))
+    .returning();
+  return updated;
+}
+
+export async function convertB2bRfqToPoRecord(
+  tenantId: string,
+  rfqId: string,
+  actorEmail: string
+) {
+  const [rfq] = await db
+    .select()
+    .from(b2bRfqThreads)
+    .where(and(eq(b2bRfqThreads.id, rfqId), eq(b2bRfqThreads.tenantId, tenantId)))
+    .limit(1);
+  if (!rfq) throw new Error('RFQ_NOT_FOUND');
+
+  const unitPriceMinor = Number(rfq.quotedUnitPriceMinor || rfq.targetUnitPriceMinor || 1450);
+  const branchCode = rfq.currency === 'JPY' ? 'JP_EXPORT' : 'EU_WHOLESALE';
+
+  const committed = await commitAcidOrderAndLedger({
+    tenantId,
+    idempotencyKey: `po_${rfq.id}`,
+    channel: 'b2b',
+    branchCode,
+    currency: rfq.currency,
+    customerId: null,
+    customerName: `${rfq.buyerCompany} · PO (${rfq.rfqCode})`,
+    customerAddress: `${rfq.incoterm} · Factory: ${rfq.supplierName}`,
+    paymentMethod: 'stripe',
+    markPaidImmediately: false,
+    lineItems: [
+      {
+        sku: rfq.sku,
+        title: `${rfq.brandLine} · ${rfq.sku} (${rfq.supplierName})`,
+        qty: rfq.quantity,
+        unitPriceMinor,
+      },
+    ],
+    actorEmail,
+  });
+
+  const [updatedRfq] = await db
+    .update(b2bRfqThreads)
+    .set({
+      status: 'po_converted',
+      convertedOrderId: committed.order.id,
+      updatedAt: new Date(),
+    })
+    .where(eq(b2bRfqThreads.id, rfq.id))
+    .returning();
+
+  return { rfq: updatedRfq, order: committed.order };
 }

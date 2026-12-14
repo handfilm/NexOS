@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Activity,
   Building2,
   Check,
   Database,
@@ -34,8 +35,9 @@ import {
 import { useRealDataVault } from '../../engine/realDataVault';
 import { signInWithGoogle } from '../../lib/firebase';
 import { useBuilderStore } from '../../store/builderStore';
+import { SyncHubControlTab } from './SyncHubControlTab';
 
-type HubTab = 'tenants' | 'ledger' | 'gateways' | 'marketplace';
+type HubTab = 'tenants' | 'ledger' | 'gateways' | 'marketplace' | 'sync';
 
 const LICENSING_LABELS: Record<
   LicensingMode,
@@ -334,6 +336,7 @@ export const CommerceOsControlHub: React.FC = () => {
             ['gateways', Wallet, bn ? 'পেমেন্ট (bKash/Nagad/SSL/Stripe) ও কুরিয়ার' : 'Payments & BD/Global Couriers'],
             ['ledger', Scale, bn ? 'ACID অর্ডার ও ডাবল-এন্ট্রি লেজার' : 'ACID Orders & Double-Entry Ledger'],
             ['marketplace', Users, bn ? 'মার্কেটপ্লেস ভেন্ডর ও পেআউট' : 'Marketplace Vendors & Payouts'],
+            ['sync', Activity, bn ? '৩-স্তর রিয়েল-টাইম সিঙ্ক ও আউটবক্স' : '3-Tier Sync Hub & Outbox'],
           ] as const
         ).map(([id, Icon, label]) => (
           <button
@@ -809,6 +812,11 @@ export const CommerceOsControlHub: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Tab 5: Real-Time 3-Tier Sync Hub & Outbox */}
+      {tab === 'sync' && (
+        <SyncHubControlTab tenantId={selectedTenantId} signedIn={signedIn} />
       )}
     </section>
   );

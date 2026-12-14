@@ -394,6 +394,71 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["tenantId", "domain", "updatedAt"]
+    },
+    "CreativeAsset": {
+      "title": "CreativeAsset",
+      "description": "AI Creative Studio generated visual, audio, and video campaign asset with brand isolation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "sku": { "type": "string", "maxLength": 120 },
+        "brandLine": { "type": "string", "enum": ["HANDS & HEAD", "RAWx", "Arutemika"] },
+        "arutemikaIsolated": { "type": "boolean" },
+        "assetKind": { "type": "string", "enum": ["packshot", "cutout_png", "lookbook", "campaign_banner", "audio_clip", "video_clip"] },
+        "modelUsed": { "type": "string", "maxLength": 80 },
+        "titleEn": { "type": "string", "maxLength": 240 },
+        "titleBn": { "type": "string", "maxLength": 240 },
+        "mediaUrl": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["generated", "published", "reverted"] },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "brandLine", "assetKind", "titleEn", "titleBn", "mediaUrl", "status", "updatedAt"]
+    },
+    "B2bRfqThread": {
+      "title": "B2bRfqThread",
+      "description": "B2B Buyer Portal & Automated Supplier RFQ negotiation thread",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "rfqCode": { "type": "string", "maxLength": 80 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "maxLength": 240 },
+        "brandLine": { "type": "string", "enum": ["HANDS & HEAD", "RAWx", "Arutemika"] },
+        "sku": { "type": "string", "maxLength": 120 },
+        "quantity": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD", "EUR", "GBP", "JPY"] },
+        "status": { "type": "string", "enum": ["draft", "dispatched", "counter_offer", "accepted", "po_converted"] },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "rfqCode", "supplierId", "sku", "quantity", "currency", "status", "updatedAt"]
+    },
+    "WorkspaceLock": {
+      "title": "WorkspaceLock",
+      "description": "Real-time multi-operator editing presence & optimistic concurrency lock",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "resourceKey": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 240 },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "resourceKey", "ownerUid", "expiresAt", "updatedAt"]
+    },
+    "SyncConflict": {
+      "title": "SyncConflict",
+      "description": "3-tier Vault / Firestore / Cloud SQL reconciliation diff record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "entityType": { "type": "string", "maxLength": 64 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["open", "resolved_sql", "resolved_vault", "replayed"] },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "entityType", "entityId", "status", "updatedAt"]
     }
   },
   "firestore": {
@@ -436,6 +501,14 @@
     "/tenants/{tenantId}/cms_media/{mediaId}": { "schema": "CmsMedia", "description": "Tenant-scoped media assets" },
     "/tenants/{tenantId}/cms_menus/{menuId}": { "schema": "CmsMenu", "description": "Tenant-scoped navigation menus" },
     "/tenants/{tenantId}/cms_metaobjects/{metaId}": { "schema": "CmsMetaobject", "description": "Tenant-scoped metaobjects" },
-    "/tenants/{tenantId}/collections/{collectionId}": { "schema": "Collection", "description": "Tenant-scoped collections" }
+    "/tenants/{tenantId}/collections/{collectionId}": { "schema": "Collection", "description": "Tenant-scoped collections" },
+    "/creative_assets/{assetId}": { "schema": "CreativeAsset", "description": "AI Creative Studio assets with brand isolation" },
+    "/b2b_rfqs/{rfqId}": { "schema": "B2bRfqThread", "description": "B2B automated supplier RFQ threads" },
+    "/workspace_locks/{lockId}": { "schema": "WorkspaceLock", "description": "Multi-operator active workspace locks" },
+    "/sync_conflicts/{conflictId}": { "schema": "SyncConflict", "description": "3-tier sync diff & conflict records" },
+    "/tenants/{tenantId}/creative_assets/{assetId}": { "schema": "CreativeAsset", "description": "Tenant-scoped creative assets" },
+    "/tenants/{tenantId}/b2b_rfqs/{rfqId}": { "schema": "B2bRfqThread", "description": "Tenant-scoped B2B RFQ threads" },
+    "/tenants/{tenantId}/workspace_locks/{lockId}": { "schema": "WorkspaceLock", "description": "Tenant-scoped workspace locks" },
+    "/tenants/{tenantId}/sync_conflicts/{conflictId}": { "schema": "SyncConflict", "description": "Tenant-scoped sync conflicts" }
   }
 }

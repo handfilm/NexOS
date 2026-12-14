@@ -549,3 +549,318 @@ export async function flushPosOutboxSales(
   }
   return res;
 }
+
+// ── Next-Level Autonomous Checkout, Barcode Scan, Sync Hub & B2B RFQ Clients ──
+
+export interface AutonomousCheckoutPayload extends CheckoutPayloadInput {
+  autoDispatchCourier?: boolean;
+  courierProvider?: CourierProviderId;
+  destinationCountry?: string;
+  city?: string;
+  weightKg?: number;
+}
+
+export async function createAutonomousCheckout(
+  tenantId: string,
+  payload: AutonomousCheckoutPayload
+): Promise<{
+  ok: boolean;
+  deduplicated: boolean;
+  order: CommerceOrderRow;
+  paymentSession: {
+    mode: 'live' | 'sandbox';
+    gatewayRef: string;
+    sessionId: string;
+    checkoutUrl: string | null;
+    status: string;
+    message: string;
+  };
+  shipment: CourierShipmentRow | null;
+  dispatchSlip: {
+    orderNumber: string;
+    consignmentId: string;
+    trackingCode: string;
+    provider: string;
+    summaryEn: string;
+    summaryBn: string;
+  } | null;
+}> {
+  return apiJson('/api/v1/checkout/autonomous', tenantId, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface BranchBarcodeRow {
+  id: string;
+  barcode: string;
+  productId: string;
+  sku: string;
+  branchCode: string;
+  labelFormat: string;
+  updatedAt: string;
+}
+
+export async function fetchBranchBarcodes(
+  tenantId: string
+): Promise<{ ok: boolean; barcodes: BranchBarcodeRow[] }> {
+  return apiJson('/api/v1/barcodes', tenantId);
+}
+
+export async function registerBranchBarcode(
+  tenantId: string,
+  payload: {
+    barcode: string;
+    productId: string;
+    sku: string;
+    branchCode: string;
+    labelFormat?: string;
+  }
+): Promise<{ ok: boolean; barcode: BranchBarcodeRow }> {
+  return apiJson('/api/v1/barcodes', tenantId, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function scanBarcodePos(
+  tenantId: string,
+  payload: { codeOrSku: string; branchCode: string; delta?: number; reason?: string }
+): Promise<{
+  ok: boolean;
+  matched: boolean;
+  sku: string;
+  branchCode: string;
+  branchStock: { onHand: number; reserved: number } | null;
+}> {
+  return apiJson('/api/v1/pos/scan', tenantId, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface SyncOutboxEventRow {
+  id: string;
+  tenantId: string;
+  entityType: string;
+  entityId: string;
+  sourceTier: string;
+  operation: string;
+  payloadJson: Record<string, unknown>;
+  conflictDiffJson: Record<string, unknown> | null;
+  status: 'pending' | 'synced' | 'conflict' | 'replayed';
+  resolution: string | null;
+  actorEmail: string | null;
+  createdAt: string;
+}
+
+export interface SyncStatusSummaryResponse {
+  ok: boolean;
+  tenantId: string;
+  sqlConnected: boolean;
+  counts: {
+    orders: number;
+    products: number;
+    rfqs: number;
+    creativeAssets: number;
+  };
+  pendingCount: number;
+  conflictCount: number;
+  events: SyncOutboxEventRow[];
+}
+
+export async function fetchSyncStatus(tenantId: string): Promise<SyncStatusSummaryResponse> {
+  return apiJson('/api/v1/sync/status', tenantId);
+}
+
+export async function logSyncOutboxEventClient(
+  tenantId: string,
+  payload: {
+    entityType: string;
+    entityId: string;
+    sourceTier?: 'vault' | 'firestore' | 'sql' | 'pos';
+    operation: string;
+    payloadJson?: Record<string, unknown>;
+    conflictDiffJson?: Record<string, unknown> | null;
+    status?: 'pending' | 'synced' | 'conflict' | 'replayed';
+  }
+): Promise<{ ok: boolean; event: SyncOutboxEventRow }> {
+  return apiJson('/api/v1/sync/outbox', tenantId, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function reconcileSyncEventClient(
+  tenantId: string,
+  eventId: string,
+  resolution: 'keep_sql' | 'keep_vault' | 'replay_outbox'
+): Promise<{ ok: boolean; event: SyncOutboxEventRow }> {
+  return apiJson('/api/v1/sync/reconcile', tenantId, {
+    method: 'POST',
+    body: JSON.stringify({ eventId, resolution }),
+  });
+}
+
+export interface CreativeAssetRow {
+  id: string;
+  tenantId: string;
+  sku: string | null;
+  brandLine: 'HANDS & HEAD' | 'RAWx' | 'Arutemika';
+  arutemikaIsolated: boolean;
+  assetKind: 'packshot' | 'cutout_png' | 'lookbook' | 'campaign_banner' | 'audio_clip' | 'video_clip';
+  modelUsed: string;
+  titleEn: string;
+  titleBn: string;
+  copyEn: string | null;
+  copyBn: string | null;
+  mediaUrl: string;
+  mimeType: string;
+  aspectRatio: string;
+  publishedSectionId: string | null;
+  publishedCollectionId: string | null;
+  status: 'generated' | 'published' | 'reverted';
+  createdAt: string;
+}
+
+export async function fetchCreativeAssets(
+  tenantId: string,
+  brandLine?: string
+): Promise<{ ok: boolean; assets: CreativeAssetRow[] }> {
+  const qs = brandLine ? `?brandLine=${encodeURIComponent(brandLine)}` : '';
+  return apiJson(`/api/v1/creative/assets${qs}`, tenantId);
+}
+
+export async function generateCreativeStudioAsset(
+  tenantId: string,
+  payload: {
+    sku?: string;
+    skuTitle?: string;
+    skuSpecs?: string;
+    brandLine: 'HANDS & HEAD' | 'RAWx' | 'Arutemika';
+    arutemikaIsolated: boolean;
+    assetKind: 'packshot' | 'cutout_png' | 'lookbook' | 'campaign_banner' | 'audio_clip' | 'video_clip';
+    prompt: string;
+    aspectRatio?: '1:1' | '16:9' | '9:16' | '3:4' | '4:3';
+    transparentBg?: boolean;
+    referenceImageDataUrl?: string;
+  }
+): Promise<{ ok: boolean; asset: CreativeAssetRow }> {
+  return apiJson('/api/creative/generate', tenantId, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function publishCreativeAsset(
+  tenantId: string,
+  assetId: string,
+  sectionId?: string,
+  collectionId?: string
+): Promise<{ ok: boolean; asset: CreativeAssetRow }> {
+  return apiJson(`/api/v1/creative/assets/${encodeURIComponent(assetId)}/publish`, tenantId, {
+    method: 'POST',
+    body: JSON.stringify({ sectionId, collectionId }),
+  });
+}
+
+export async function revertCreativeAsset(
+  tenantId: string,
+  assetId: string
+): Promise<{ ok: boolean; asset: CreativeAssetRow }> {
+  return apiJson(`/api/v1/creative/assets/${encodeURIComponent(assetId)}/revert`, tenantId, {
+    method: 'POST',
+  });
+}
+
+export interface B2bRfqMessage {
+  id: string;
+  sender: 'buyer' | 'factory';
+  actor: string;
+  unitPriceMinor: number;
+  currency: string;
+  textEn: string;
+  textBn: string;
+  createdAt: string;
+}
+
+export interface B2bRfqThreadRow {
+  id: string;
+  rfqCode: string;
+  supplierId: string;
+  supplierName: string;
+  buyerCompany: string;
+  buyerEmail: string;
+  brandLine: 'HANDS & HEAD' | 'RAWx' | 'Arutemika';
+  arutemikaIsolated: boolean;
+  sku: string;
+  quantity: number;
+  currency: 'USD' | 'EUR' | 'GBP' | 'JPY';
+  targetUnitPriceMinor: number;
+  quotedUnitPriceMinor: number;
+  incoterm: string;
+  complianceTagsJson: string[];
+  briefEn: string;
+  briefBn: string;
+  messagesJson: B2bRfqMessage[];
+  status: 'draft' | 'dispatched' | 'counter_offer' | 'accepted' | 'po_converted';
+  convertedOrderId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function fetchB2bRfqs(
+  tenantId: string
+): Promise<{ ok: boolean; rfqs: B2bRfqThreadRow[] }> {
+  return apiJson('/api/v1/b2b/rfqs', tenantId);
+}
+
+export async function createB2bRfq(
+  tenantId: string,
+  payload: {
+    supplierId: string;
+    supplierName: string;
+    buyerCompany: string;
+    brandLine: 'HANDS & HEAD' | 'RAWx' | 'Arutemika';
+    arutemikaIsolated: boolean;
+    sku: string;
+    quantity: number;
+    currency: 'USD' | 'EUR' | 'GBP' | 'JPY';
+    targetUnitPriceMinor: number;
+    incoterm: string;
+    complianceTags: string[];
+    briefEn: string;
+    briefBn: string;
+  }
+): Promise<{ ok: boolean; rfq: B2bRfqThreadRow }> {
+  return apiJson('/api/v1/b2b/rfqs', tenantId, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function replyB2bRfq(
+  tenantId: string,
+  rfqId: string,
+  payload: {
+    sender: 'buyer' | 'factory';
+    quotedUnitPriceMinor?: number;
+    textEn: string;
+    textBn: string;
+    nextStatus?: 'counter_offer' | 'accepted';
+  }
+): Promise<{ ok: boolean; rfq: B2bRfqThreadRow }> {
+  return apiJson(`/api/v1/b2b/rfqs/${encodeURIComponent(rfqId)}/reply`, tenantId, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function convertB2bRfqToPo(
+  tenantId: string,
+  rfqId: string
+): Promise<{ ok: boolean; rfq: B2bRfqThreadRow; order: CommerceOrderRow }> {
+  return apiJson(`/api/v1/b2b/rfqs/${encodeURIComponent(rfqId)}/convert-po`, tenantId, {
+    method: 'POST',
+  });
+}
