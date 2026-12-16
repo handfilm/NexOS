@@ -703,3 +703,476 @@ hybridSwarmRouter.post('/stream/continue', async (req, res) => {
     if (!res.writableEnded) res.end();
   }
 });
+
+// ── Customer Discovery & Top Lead Ranking (Gemini / Claude / Webhook) ──
+
+function isSafeDiscoveryHttpsUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    if (parsed.protocol !== 'https:') return false;
+    const h = parsed.hostname.toLowerCase();
+    if (
+      !h ||
+      h === 'localhost' ||
+      h === '127.0.0.1' ||
+      h === '::1' ||
+      h.endsWith('.local') ||
+      h.endsWith('.internal') ||
+      h === 'metadata.google.internal' ||
+      /^10\./.test(h) ||
+      /^192\.168\./.test(h) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(h) ||
+      /^169\.254\./.test(h)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+interface ServerDiscoveredLead {
+  id: string;
+  name: string;
+  company?: string;
+  email?: string;
+  phone?: string;
+  city?: string;
+  country?: string;
+  category: string;
+  segment: string;
+  score: number;
+  matchReason: string;
+  source: 'Gemini AI' | 'Claude AI' | 'Webhook';
+  sourceUrl?: string;
+}
+
+function normalizeServerLeads(
+  rawList: unknown,
+  defaultCategory: string,
+  defaultSegment: string,
+  source: ServerDiscoveredLead['source'],
+  limit: number
+): ServerDiscoveredLead[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: ServerDiscoveredLead[] = [];
+  for (let i = 0; i < rawList.length && out.length < limit; i++) {
+    const item = rawList[i] as Record<string, unknown> | null;
+    if (!item || typeof item !== 'object') continue;
+    const name = String(item['name'] || item['company'] || item['title'] || '').trim();
+    if (!name) continue;
+    const rawScore = Number(item['score'] ?? item['relevanceScore'] ?? 70);
+    const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(100, Math.round(rawScore))) : 70;
+    out.push({
+      id: String(item['id'] || `disc_${source.toLowerCase().replace(/\s+/g, '_')}_${Date.now()}_${i}`),
+      name,
+      company: item['company'] ? String(item['company']).trim() : undefined,
+      email: item['email'] ? String(item['email']).trim() : undefined,
+      phone: item['phone'] ? String(item['phone']).trim() : undefined,
+      city: item['city'] ? String(item['city']).trim() : undefined,
+      country: item['country'] ? String(item['country']).trim() : undefined,
+      category: String(item['category'] || defaultCategory),
+      segment: String(item['segment'] || defaultSegment),
+      score,
+      matchReason:
+        String(item['matchReason'] || item['reason'] || item['notes'] || 'Matched apparel/leather discovery criteria').trim(),
+      source,
+      sourceUrl: item['sourceUrl'] || item['url'] ? String(item['sourceUrl'] || item['url']).trim() : undefined,
+    });
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+
+function parseJsonObjectOrArray(rawText: string): unknown {
+  const cleaned = String(rawText || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  if (!cleaned) return [];
+  return JSON.parse(cleaned);
+}
+
+hybridSwarmRouter.get('/discovery-status', (_req, res) => {
+  res.json({
+    ok: true,
+    geminiConfigured: Boolean((process.env['GEMINI_API_KEY'] || '').trim()),
+    claudeConfigured: Boolean((process.env['ANTHROPIC_API_KEY'] || '').trim()),
+  });
+});
+
+hybridSwarmRouter.post('/discover-leads', async (req, res) => {
+  try {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const category = String(body['category'] || 'All').trim() || 'All';
+    const segment = String(body['segment'] || 'All').trim() || 'All';
+    const query = String(body['query'] || '').trim();
+    const provider = String(body['provider'] || 'gemini').trim().toLowerCase();
+    const webhookUrl = String(body['webhookUrl'] || '').trim();
+    const batchLimit = Math.min(50, Math.max(5, Number(body['batchLimit']) || 20));
+    const localSummary = Array.isArray(body['localCandidates']) ? body['localCandidates'].slice(0, 15) : [];
+
+    // 1. Custom HTTPS Webhook / Apps Script Endpoint
+    if (provider === 'webhook') {
+      if (!isSafeDiscoveryHttpsUrl(webhookUrl)) {
+        return res.status(400).json({
+          ok: false,
+          error: 'Discovery webhook URL must be a valid public https:// URL.',
+        });
+      }
+      const upstream = await fetch(webhookUrl, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'HandsAndHead-LeadDiscovery/1.0',
+        },
+        body: JSON.stringify({
+          source: 'admin.handsandhead.com',
+          action: 'discover_leads',
+          category,
+          segment,
+          query,
+          batchLimit,
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+
+      if (upstream.url && !isSafeDiscoveryHttpsUrl(upstream.url)) {
+        return res.status(400).json({
+          ok: false,
+          error: 'Discovery webhook redirected to a restricted host.',
+        });
+      }
+
+      const rawText = await upstream.text().catch(() => '');
+      let parsed: Record<string, unknown> | null = null;
+      try {
+        parsed = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : null;
+      } catch {
+        parsed = null;
+      }
+
+      if (!upstream.ok || (parsed && parsed['ok'] === false)) {
+        const msg = extractReadableSwarmError(
+          parsed?.['error'] ?? parsed?.['message'] ?? rawText,
+          `Discovery webhook returned HTTP ${upstream.status}`
+        );
+        return res.status(upstream.ok ? 400 : upstream.status).json({ ok: false, error: msg });
+      }
+
+      const rawItems =
+        parsed?.['leads'] ??
+        parsed?.['items'] ??
+        parsed?.['prospects'] ??
+        parsed?.['customers'] ??
+        (Array.isArray(parsed) ? parsed : []);
+
+      const leads = normalizeServerLeads(rawItems, category, segment, 'Webhook', batchLimit);
+      return res.json({
+        ok: true,
+        provider: 'webhook',
+        leads,
+        citations: [],
+      });
+    }
+
+    // 2. Claude (Anthropic) Server-Side Discovery
+    if (provider === 'claude') {
+      const anthropicKey = (process.env['ANTHROPIC_API_KEY'] || '').trim();
+      if (!anthropicKey) {
+        return res.status(503).json({
+          ok: false,
+          code: 'ANTHROPIC_KEY_MISSING',
+          error: 'ANTHROPIC_API_KEY is not configured in server secrets. Configure it in Settings > Secrets or use Store/CRM Vault, Gemini AI, or a Discovery Webhook.',
+        });
+      }
+
+      const claudePrompt = [
+        `You are a B2B & retail apparel buyer discovery analyst for HANDS & HEAD (Dhaka leathercraft & heavyweight apparel manufacturer/exporter).`,
+        `Target Category: ${category}`,
+        `Target Segment: ${segment}`,
+        `Search Criteria: ${query || 'buyers needing T-shirts, hoodies, trousers, sweatshirts, or B2B leather/apparel'}`,
+        `Max Leads: ${Math.min(batchLimit, 15)}`,
+        localSummary.length > 0 ? `Existing CRM context sample: ${JSON.stringify(localSummary)}` : '',
+        `Return ONLY a valid JSON array of lead objects (no markdown, no explanation). Each object must have: name, company, email (only if verified/known else empty string), phone (optional), city, country, category, segment, score (integer 0-100), matchReason (clear 1-sentence reason), sourceUrl (if applicable). Return [] if no real leads apply — never fabricate personal phone numbers or fake data.`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const claudeModel = (process.env['CLAUDE_MODEL'] || '').trim() || 'claude-sonnet-4-20250514';
+      const claudeRes = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': anthropicKey,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model: claudeModel,
+          max_tokens: 1800,
+          messages: [{ role: 'user', content: claudePrompt }],
+        }),
+        signal: AbortSignal.timeout(25000),
+      });
+
+      const rawClaude = await claudeRes.text().catch(() => '');
+      let claudeJson: Record<string, unknown> | null = null;
+      try {
+        claudeJson = rawClaude ? (JSON.parse(rawClaude) as Record<string, unknown>) : null;
+      } catch {
+        claudeJson = null;
+      }
+
+      if (!claudeRes.ok) {
+        const msg = extractReadableSwarmError(
+          claudeJson?.['error'] ?? claudeJson?.['message'] ?? rawClaude,
+          `Claude API failed (HTTP ${claudeRes.status})`
+        );
+        return res.status(claudeRes.status).json({ ok: false, error: msg });
+      }
+
+      const contentBlocks = Array.isArray(claudeJson?.['content'])
+        ? (claudeJson?.['content'] as Array<{ type?: string; text?: string }>)
+        : [];
+      const textOut = contentBlocks
+        .filter((b) => b.type === 'text' && typeof b.text === 'string')
+        .map((b) => b.text)
+        .join('\n');
+
+      const parsedArr = parseJsonObjectOrArray(textOut);
+      const list = Array.isArray(parsedArr)
+        ? parsedArr
+        : Array.isArray((parsedArr as Record<string, unknown>)?.['leads'])
+          ? (parsedArr as Record<string, unknown>)['leads']
+          : [];
+      const leads = normalizeServerLeads(list, category, segment, 'Claude AI', batchLimit);
+      return res.json({
+        ok: true,
+        provider: 'claude',
+        leads,
+        citations: [],
+      });
+    }
+
+    // 3. Gemini Interactions API + Google Search Grounding
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        ok: false,
+        code: 'API_KEY_MISSING',
+        error: 'GEMINI_API_KEY is not configured in server secrets. Configure it in Settings > Secrets, or switch to Store/CRM Vault or Webhook discovery.',
+      });
+    }
+
+    const discoveryInput = [
+      `Find and rank up to ${Math.min(batchLimit, 15)} real prospective B2B/apparel retailers, boutiques, streetwear labels, corporate buyers, or wholesale distributors matching HANDS & HEAD products.`,
+      `Category Focus: ${category}`,
+      `Buyer Segment: ${segment}`,
+      `Search Query: ${query || 'apparel buyers, heavyweight T-shirts, hoodies, trousers, sweatshirts, B2B leather goods'}`,
+      localSummary.length > 0 ? `Current top CRM accounts to complement (do not duplicate): ${JSON.stringify(localSummary.slice(0, 8))}` : '',
+      `Only return real organizations/brands verifiable via web search with public website/contact details (never invent personal phone numbers or fake placeholder companies). Return JSON matching the requested schema.`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const leadSchema = {
+      type: 'object',
+      properties: {
+        leads: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+              company: { type: 'string' },
+              email: { type: 'string' },
+              city: { type: 'string' },
+              country: { type: 'string' },
+              category: { type: 'string' },
+              segment: { type: 'string' },
+              score: { type: 'number' },
+              matchReason: { type: 'string' },
+              sourceUrl: { type: 'string' },
+            },
+            required: ['name', 'category', 'score', 'matchReason'],
+          },
+        },
+      },
+      required: ['leads'],
+    };
+
+    const interaction = await ai.interactions.create({
+      model: SWARM_MODEL,
+      input: discoveryInput,
+      system_instruction:
+        'You are a B2B & Apparel Buyer Discovery Analyst. Use Google Search to locate real brands, boutiques, and wholesale buyers relevant to T-shirts, hoodies, trousers, sweatshirts, or leather apparel. Score each 0-100 and explain the match reason clearly.',
+      tools: [{ type: 'google_search' }],
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: leadSchema,
+      },
+      store: false,
+    });
+
+    const citations: Array<{ url: string; title?: string }> = [];
+    for (const step of interaction.steps ?? []) {
+      if (step.type === 'model_output') {
+        for (const block of step.content ?? []) {
+          if (block.type === 'text') {
+            for (const ann of block.annotations ?? []) {
+              if (ann.type === 'url_citation' && ann.url) {
+                citations.push({ url: ann.url, title: ann.title });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const parsedJson = parseJsonObjectOrArray(interaction.output_text || '{"leads":[]}');
+    const rawList = Array.isArray(parsedJson)
+      ? parsedJson
+      : parsedJson && typeof parsedJson === 'object' && Array.isArray((parsedJson as Record<string, unknown>)['leads'])
+        ? (parsedJson as Record<string, unknown>)['leads']
+        : [];
+
+    const leads = normalizeServerLeads(rawList, category, segment, 'Gemini AI', batchLimit);
+    return res.json({
+      ok: true,
+      provider: 'gemini',
+      leads,
+      citations: citations.slice(0, 8),
+    });
+  } catch (err: unknown) {
+    const message = extractReadableSwarmError(err, 'Lead discovery failed.');
+    return res.status(502).json({
+      ok: false,
+      error: message,
+    });
+  }
+});
+
+// ── Product-Driven Personalized Draft Generation (Gemini Interactions API) ──
+
+hybridSwarmRouter.post('/draft-messages', async (req, res) => {
+  try {
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        ok: false,
+        code: 'API_KEY_MISSING',
+        error:
+          'GEMINI_API_KEY is not configured in server secrets. Use instant template drafts or configure GEMINI_API_KEY in Settings > Secrets.',
+      });
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const product = (body['product'] || {}) as Record<string, unknown>;
+    const tone = String(body['tone'] || 'drop').trim();
+    const note = String(body['note'] || '').trim();
+    const rawLeads = Array.isArray(body['leads']) ? body['leads'].slice(0, 20) : [];
+
+    if (!product['title'] || rawLeads.length === 0) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Select a product and at least one lead before generating AI drafts.',
+      });
+    }
+
+    const leadsDigest = rawLeads.map((item) => {
+      const l = (item || {}) as Record<string, unknown>;
+      return {
+        leadId: String(l['leadId'] || l['id'] || ''),
+        name: String(l['name'] || l['leadName'] || 'Buyer'),
+        company: String(l['company'] || ''),
+        segment: String(l['segment'] || ''),
+        category: String(l['category'] || ''),
+        city: String(l['city'] || ''),
+        country: String(l['country'] || ''),
+        matchReason: String(l['matchReason'] || ''),
+      };
+    });
+
+    const productSummary = {
+      title: String(product['title'] || ''),
+      category: String(product['category'] || ''),
+      priceDisplay: String(product['priceDisplay'] || ''),
+      sizes: Array.isArray(product['sizes']) ? product['sizes'] : [],
+      variantsSummary: String(product['variantsSummary'] || ''),
+      productUrl: String(product['productUrl'] || 'https://shop.handsandhead.com'),
+    };
+
+    const draftSchema = {
+      type: 'object',
+      properties: {
+        drafts: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              leadId: { type: 'string' },
+              message: { type: 'string' },
+            },
+            required: ['leadId', 'message'],
+          },
+        },
+      },
+      required: ['drafts'],
+    };
+
+    const promptInput = [
+      `Generate concise, high-conversion personalized outreach/update drafts for each selected lead.`,
+      `Tone: ${tone}`,
+      note ? `Operator Note: ${note}` : '',
+      `Synced Product: ${JSON.stringify(productSummary)}`,
+      `Selected Leads: ${JSON.stringify(leadsDigest)}`,
+      `Rules: Mention the lead's name/company or fit naturally, state the exact product title, price, available sizes/variants, and include the exact shop.handsandhead.com product URL (${productSummary.productUrl}). Keep each draft 2-3 clear sentences without emojis or markdown. Return one draft per leadId.`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const interaction = await ai.interactions.create({
+      model: SWARM_MODEL,
+      input: promptInput,
+      system_instruction:
+        'You are the Merchandising & Clienteling Copywriter for HANDS & HEAD (shop.handsandhead.com). Write concise, respectful, personalized WhatsApp/email outreach drafts referencing exact product pricing, sizes, and storefront URLs. Never use italics, hype, or fabricated discounts.',
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: draftSchema,
+      },
+      store: false,
+    });
+
+    const parsedJson = parseJsonObjectOrArray(interaction.output_text || '{"drafts":[]}');
+    const rawDrafts = Array.isArray(parsedJson)
+      ? parsedJson
+      : parsedJson && typeof parsedJson === 'object' && Array.isArray((parsedJson as Record<string, unknown>)['drafts'])
+        ? ((parsedJson as Record<string, unknown>)['drafts'] as Array<Record<string, unknown>>)
+        : [];
+
+    const drafts = rawDrafts
+      .map((d) => ({
+        leadId: String(d['leadId'] || '').trim(),
+        message: String(d['message'] || '').trim(),
+      }))
+      .filter((d) => d.leadId && d.message);
+
+    return res.json({
+      ok: true,
+      drafts,
+    });
+  } catch (err: unknown) {
+    const message = extractReadableSwarmError(err, 'AI draft generation failed.');
+    return res.status(502).json({
+      ok: false,
+      error: message,
+    });
+  }
+});
+
+
+

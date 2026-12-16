@@ -2243,14 +2243,6 @@ export const NativeVaultApp: React.FC<NativeVaultAppProps> = ({
                                   }
                                   className="w-full h-full object-contain bg-[#07070b]"
                                 />
-                              ) : !active && file.isVideo && file.directStreamUrl ? (
-                                <video
-                                  src={file.directStreamUrl}
-                                  preload="metadata"
-                                  muted
-                                  playsInline
-                                  className="w-full h-full object-contain bg-[#07070b] pointer-events-none"
-                                />
                               ) : file.isImage ? (
                                 <ImageIcon className="w-8 h-8 text-zinc-700" />
                               ) : file.isAudio ? (

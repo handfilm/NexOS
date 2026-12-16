@@ -153,20 +153,16 @@ function isImageAsset(item: DopamineVaultAsset): boolean {
 
 /**
  * Renders inactive Vault grid thumbnail with `object-fit: contain`.
- * Video items use `<video preload="metadata">` (no buffering) with crisp `object-contain` poster fallback.
+ * Idle cards never mount `<video>` elements so only one active `<video>` is mounted at a time.
  */
 const VaultGridThumb: React.FC<{
   item: DopamineVaultAsset;
   previewSrc: string;
 }> = React.memo(({ item, previewSrc }) => {
   const isImage = isImageAsset(item);
-  const [videoMetaReady, setVideoMetaReady] = useState(false);
-  const [videoErrored, setVideoErrored] = useState(false);
   const [imgErrored, setImgErrored] = useState(false);
 
   useEffect(() => {
-    setVideoMetaReady(false);
-    setVideoErrored(false);
     setImgErrored(false);
   }, [item.fileId, previewSrc]);
 
@@ -191,31 +187,18 @@ const VaultGridThumb: React.FC<{
 
   return (
     <div className="relative w-full aspect-video bg-black flex items-center justify-center overflow-hidden">
-      {!imgErrored && item.thumbnailUrl && (!videoMetaReady || videoErrored) && (
+      {!imgErrored && item.thumbnailUrl ? (
         <img
           src={item.thumbnailUrl}
           alt={item.fileName}
           referrerPolicy="no-referrer"
           loading="lazy"
           onError={() => setImgErrored(true)}
-          className="absolute inset-0 w-full h-full object-contain bg-black"
+          className="w-full h-full object-contain bg-black"
         />
+      ) : (
+        <VideoIcon className="w-7 h-7 text-zinc-700" />
       )}
-      {!videoErrored && (
-        <video
-          src={previewSrc}
-          poster={item.thumbnailUrl}
-          preload="metadata"
-          muted
-          playsInline
-          onLoadedMetadata={() => setVideoMetaReady(true)}
-          onError={() => setVideoErrored(true)}
-          className={`w-full h-full object-contain bg-black ${
-            videoMetaReady ? 'opacity-100' : 'opacity-0'
-          }`}
-        />
-      )}
-      {imgErrored && videoErrored && <VideoIcon className="w-7 h-7 text-zinc-700" />}
     </div>
   );
 });
@@ -1131,10 +1114,13 @@ export const DopamineDrivePanel: React.FC<DopamineDrivePanelProps> = ({
                     key={`${selectedAsset.fileId}-${activeCandidate.url}`}
                     src={activeCandidate.url}
                     poster={selectedAsset.thumbnailUrl}
-                    preload="auto"
-                    controls={false}
+                    preload="metadata"
+                    controls
                     playsInline
-                    onClick={togglePlay}
+                    {...({
+                      'webkit-playsinline': 'true',
+                      'x5-playsinline': 'true',
+                    } as React.VideoHTMLAttributes<HTMLVideoElement>)}
                     onTimeUpdate={(e) => {
                       const t = e.currentTarget.currentTime;
                       setCurrentTime(t);

@@ -265,11 +265,14 @@ export const ScreeningDeck: React.FC<ScreeningDeckProps> = ({
           <video
             ref={videoRef}
             src={streamUrl}
-            controls={false}
+            controls
             muted={muted}
             playsInline
+            {...({
+              'webkit-playsinline': 'true',
+              'x5-playsinline': 'true',
+            } as React.VideoHTMLAttributes<HTMLVideoElement>)}
             preload="metadata"
-            onClick={togglePlay}
             onLoadedMetadata={(e) => {
               const d = e.currentTarget.duration;
               if (Number.isFinite(d) && d > 0) {
